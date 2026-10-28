@@ -20,6 +20,8 @@ import type { Gender } from "./copy.ts";
 
 const ML_API = "https://api.mercadolibre.com";
 const PUBLISH_BATCH = 5;
+/** Dominio de la guía de talles de ML por categoría (solo las verificadas). Una guía es por dominio. */
+const CHART_DOMAIN: Record<string, string> = { MLA416005: "SANDALS_AND_CLOGS", MLA415194: "HEELS_AND_WEDGES" };
 
 /** ML arma el título sumando color y talle al family_name ("... Negro 38 Ar"); el tope del título es 60. */
 function familyMaxLen(color: string | null | undefined): number {
@@ -241,9 +243,11 @@ serve(async (req) => {
     });
     if (!desc.ok) { await fail(`descripcion:${desc.error}`); continue; }
 
+    const chartDomain = CHART_DOMAIN[mapping.ml_category_id as string];
+    if (!chartDomain) { await fail("sin_dominio_de_guia_para_la_categoria"); continue; }
     const { data: grid } = await sb.from("meli_size_charts")
       .select("ml_chart_id, ml_rows").eq("size_chart_id", p.size_chart_id).eq("gender", p.meli_gender)
-      .eq("brand", fam.value.brand).eq("status", "created").order("created_at", { ascending: false }).limit(1).maybeSingle();
+      .eq("brand", fam.value.brand).eq("domain_id", chartDomain).eq("status", "created").order("created_at", { ascending: false }).limit(1).maybeSingle();
     const gridRowId = grid?.ml_rows ? (grid.ml_rows as Record<string, string>)[row.size] : null;
     if (!grid || !gridRowId) { await fail("sin_guia_de_talles_en_meli"); continue; }
 

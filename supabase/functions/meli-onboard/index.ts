@@ -24,8 +24,8 @@ const ML_API = "https://api.mercadolibre.com";
 const LISTING_TYPE = "gold_pro";
 const MAX_PRODUCTS = 3;
 const TIME_BUDGET_MS = 90_000;
-/** Dominio de la guía de talles de ML por categoría (solo las verificadas). */
-const CHART_DOMAIN: Record<string, string> = { MLA416005: "SANDALS_AND_CLOGS" };
+/** Dominio de la guía de talles de ML por categoría (solo las verificadas). Una guía es por dominio. */
+const CHART_DOMAIN: Record<string, string> = { MLA416005: "SANDALS_AND_CLOGS", MLA415194: "HEELS_AND_WEDGES" };
 
 function json(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), {
@@ -66,7 +66,7 @@ async function onboardOne(sb: any, token: string, sellerId: string | number): Pr
   // 2) Guía de talles en ML.
   const { data: chart } = await sb.from("meli_size_charts").select("id, status, error")
     .eq("size_chart_id", job.size_chart_id).eq("size_chart_version", job.size_chart_version)
-    .eq("gender", job.gender).eq("brand", job.brand).maybeSingle();
+    .eq("gender", job.gender).eq("brand", job.brand).eq("domain_id", domain).maybeSingle();
   if (!chart) {
     await sb.from("meli_size_charts").insert({
       size_chart_id: job.size_chart_id, size_chart_version: job.size_chart_version, domain_id: domain,

@@ -22,6 +22,8 @@ import type { Gender } from "../meli-publish/copy.ts";
 const ML_API = "https://api.mercadolibre.com";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_PER_HOUR = 40;
+/** Dominio de la guía de talles de ML por categoría (solo las verificadas). Una guía es por dominio. */
+const CHART_DOMAIN: Record<string, string> = { MLA416005: "SANDALS_AND_CLOGS", MLA415194: "HEELS_AND_WEDGES" };
 
 function json(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), {
@@ -63,8 +65,15 @@ serve(async (req) => {
   if (!p.meli_gender || !(p.meli_gender in GENDER_LABEL)) return json(422, { error: "falta_genero" });
 
   const { data: cat } = await sb.rpc("fn_meli_category_for", { p_product_id: productId });
-  const mapping = Array.isArray(cat) ? cat[0] : cat;
-  if (!mapping) return json(422, { error: "sin_categoria_meli" });
+  const baseMapping = Array.isArray(cat) ? cat[0] : cat;
+  if (!baseMapping) return json(422, { error: "sin_categoria_meli" });
+  // Calibración: se puede probar el producto en otra categoría conocida (solo valida, no publica).
+  const overrideCat = input?.category_id == null ? null : String(input.category_id);
+  if (overrideCat && !(overrideCat in CHART_DOMAIN)) return json(400, { error: "category_id_no_permitido" });
+  const overrideFt = input?.footwear_type == null ? null : String(input.footwear_type).slice(0, 40);
+  const mapping = overrideCat
+    ? { ...baseMapping, ml_category_id: overrideCat, footwear_type: overrideFt ?? baseMapping.footwear_type }
+    : baseMapping;
 
   const ids = [p.capellada_material_id, p.base_material_id, p.base_altura_id].filter(Boolean);
   const { data: feats } = ids.length
@@ -105,7 +114,8 @@ serve(async (req) => {
   const brandForGrid = fam.value.brand;
   const { data: grid } = await sb.from("meli_size_charts")
     .select("ml_chart_id, ml_rows").eq("size_chart_id", p.size_chart_id).eq("gender", p.meli_gender)
-    .eq("brand", brandForGrid).eq("status", "created").order("created_at", { ascending: false }).limit(1).maybeSingle();
+    .eq("brand", brandForGrid).eq("domain_id", CHART_DOMAIN[mapping.ml_category_id as string] ?? "SANDALS_AND_CLOGS")
+    .eq("status", "created").order("created_at", { ascending: false }).limit(1).maybeSingle();
   const gridRowId = grid?.ml_rows ? (grid.ml_rows as Record<string, string>)[sizeRow.size] : null;
   if (!grid || !gridRowId) return json(422, { error: "sin_guia_de_talles_en_meli" });
 

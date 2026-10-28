@@ -123,5 +123,5 @@ $function$;
 revoke all on function public.rpc_meli_onboard_trigger() from public, anon, authenticated;
 revoke all on function public.rpc_meli_publish_trigger() from public, anon, authenticated;
 
-select cron.schedule('meli-onboard', '*/5 * * * *', $$select public.rpc_meli_onboard_trigger();$$);
+select cron.schedule('meli-onboard', '*/2 * * * *', $$select public.rpc_meli_onboard_trigger();$$);
 select cron.schedule('meli-publish', '* * * * *', $$select public.rpc_meli_publish_trigger();$$);

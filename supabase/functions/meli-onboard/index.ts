@@ -1,16 +1,18 @@
 /**
  * Edge Function: meli-onboard
  *
- * Alta automática (migración 396). Se llama por cron cada 5 minutos, SIN parámetros: toma UN producto habilitado
- * para Mercado Libre (fn_meli_onboard_next) con datos completos y variantes activas sin ítems, y:
+ * Alta automática (migración 396). Se llama por cron cada 2 minutos, SIN parámetros. En cada vuelta procesa hasta
+ * MAX_PRODUCTS productos (con un tope de tiempo), uno tras otro. Para cada producto habilitado para Mercado Libre con
+ * datos completos y variantes activas sin ítems (fn_meli_onboard_next):
  *   1) valida categoría (no "a revisar") y tabla de talles de largo del pie;
  *   2) si falta la guía de talles en ML (género x marca), pide crearla (meli_size_charts 'pending' + meli-chart)
- *      y termina: la próxima vuelta sigue cuando exista;
+ *      y corta la vuelta: la próxima sigue cuando exista;
  *   3) calcula el precio de cada color con consultas REALES a ML (listing_prices y shipping_options/free) para que
  *      lo recibido sea el precio de FyL con redondeo y +2 % de tolerancia (price.ts); si ningún precio redondo
  *      cae en la ventana NO publica y lo anota en meli_onboard_issues;
  *   4) carga las filas `pending` de meli_listings. La publicación (activa) la hace meli-publish por cron.
- * Cualquier problema se anota en meli_onboard_issues (la alerta por WhatsApp lee esa tabla) y no se publica nada.
+ * Cualquier problema se anota en meli_onboard_issues (la alerta por WhatsApp lee esa tabla) y no se publica nada de
+ * ese producto. Idempotente ante corridas solapadas (filas con upsert ignoreDuplicates; guía con clave única).
  * No devuelve datos de ML. Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
  */
 
@@ -20,6 +22,8 @@ import { solvePrice } from "./price.ts";
 
 const ML_API = "https://api.mercadolibre.com";
 const LISTING_TYPE = "gold_pro";
+const MAX_PRODUCTS = 3;
+const TIME_BUDGET_MS = 90_000;
 /** Dominio de la guía de talles de ML por categoría (solo las verificadas). */
 const CHART_DOMAIN: Record<string, string> = { MLA416005: "SANDALS_AND_CLOGS" };
 
@@ -37,27 +41,20 @@ async function mlGet(path: string, token: string) {
   return { status: res.status, body };
 }
 
-serve(async (req) => {
-  if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
-  const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
-    auth: { persistSession: false },
-  });
-  const { data: tok } = await sb.from("meli_oauth_tokens").select("seller_id, access_token, expires_at").limit(1).maybeSingle();
-  if (!tok) return json(503, { error: "sin_token" });
-  if (new Date(tok.expires_at).getTime() < Date.now() + 60_000) return json(503, { error: "token_vencido" });
-  const token = tok.access_token as string;
+type Outcome = { status: "none" } | { status: "queued"; queued: number } | { status: "issue"; kind: string } | { status: "waiting" } | { status: "error" };
 
+async function onboardOne(sb: any, token: string, sellerId: string | number): Promise<Outcome> {
   const { data: job, error: jobErr } = await sb.rpc("fn_meli_onboard_next");
-  if (jobErr) return json(500, { error: "lectura_fallida" });
-  if (!job) return json(200, { ok: true, product: null });
+  if (jobErr) return { status: "error" };
+  if (!job) return { status: "none" };
 
   const productId = job.product_id as string;
-  const issue = async (kind: string, detail: string) => {
+  const issue = async (kind: string, detail: string): Promise<Outcome> => {
     await sb.from("meli_onboard_issues").upsert(
       { product_id: productId, kind, detail: detail.slice(0, 500), last_seen_at: new Date().toISOString(), resolved_at: null },
       { onConflict: "product_id,kind" },
     );
-    return json(200, { ok: false, issue: kind });
+    return { status: "issue", kind };
   };
 
   if (!job.ml_category_id) return await issue("sin_categoria", `Tag1/Tag2 sin categoría de ML (producto ${job.name})`);
@@ -78,9 +75,9 @@ serve(async (req) => {
     await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/meli-chart`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ process_pending: true }),
     });
-    return json(200, { ok: true, waiting: "guia_de_talles" });
+    return { status: "waiting" };
   }
-  if (chart.status === "pending") return json(200, { ok: true, waiting: "guia_de_talles" });
+  if (chart.status === "pending") return { status: "waiting" };
   if (chart.status === "error") return await issue("guia_de_talles_error", `No se pudo crear la guía de talles: ${String(chart.error ?? "").slice(0, 300)}`);
 
   // 3) Precio por color con consultas reales.
@@ -90,7 +87,7 @@ serve(async (req) => {
       `/sites/MLA/listing_prices?price=${price}&listing_type_id=${LISTING_TYPE}&category_id=${job.ml_category_id}&currency_id=ARS` +
         `&billable_weight=${Number(job.weight_g)}&shipping_mode=me2&logistic_type=drop_off`, token);
     const sh = await mlGet(
-      `/users/${tok.seller_id}/shipping_options/free?dimensions=${encodeURIComponent(dims)}&verbose=true&item_price=${price}` +
+      `/users/${sellerId}/shipping_options/free?dimensions=${encodeURIComponent(dims)}&verbose=true&item_price=${price}` +
         `&listing_type_id=${LISTING_TYPE}&mode=me2&condition=new&logistic_type=drop_off&free_shipping=true` +
         `&category_id=${job.ml_category_id}&currency_id=ARS`, token);
     const saleFee = Number(lp.body?.sale_fee_amount);
@@ -127,5 +124,27 @@ serve(async (req) => {
   if (insErr) return await issue("carga_de_filas_fallida", insErr.message);
 
   await sb.from("meli_onboard_issues").update({ resolved_at: new Date().toISOString() }).eq("product_id", productId).is("resolved_at", null);
-  return json(200, { ok: true, product: job.name, queued: rows.length });
+  return { status: "queued", queued: rows.length };
+}
+
+serve(async (req) => {
+  if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
+  const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+    auth: { persistSession: false },
+  });
+  const { data: tok } = await sb.from("meli_oauth_tokens").select("seller_id, access_token, expires_at").limit(1).maybeSingle();
+  if (!tok) return json(503, { error: "sin_token" });
+  if (new Date(tok.expires_at).getTime() < Date.now() + 60_000) return json(503, { error: "token_vencido" });
+
+  const started = Date.now();
+  const summary = { products: 0, queued_items: 0, issues: 0, waiting: false };
+  for (let i = 0; i < MAX_PRODUCTS && Date.now() - started < TIME_BUDGET_MS; i++) {
+    const r = await onboardOne(sb, tok.access_token as string, tok.seller_id);
+    if (r.status === "none" || r.status === "error") break;
+    if (r.status === "waiting") { summary.waiting = true; break; }
+    if (r.status === "issue") { summary.issues++; continue; }
+    summary.products++;
+    summary.queued_items += r.queued;
+  }
+  return json(200, { ok: true, ...summary });
 });

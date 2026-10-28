@@ -19,6 +19,7 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { mapFootToSizes } from "../meli-publish/copy.ts";
 
 const ML_API = "https://api.mercadolibre.com";
 const DOMAIN_RE = /^MLA-[A-Z0-9_]{2,60}$/;
@@ -80,19 +81,23 @@ serve(async (req) => {
       };
 
       const { data: chart } = await sb.from("size_charts")
-        .select("id, name, measure_type, version, archived_at").eq("id", row.size_chart_id).maybeSingle();
+        .select("id, name, measure_type, version, archived_at, foot_allowance_cm").eq("id", row.size_chart_id).maybeSingle();
       if (!chart || chart.archived_at || chart.version !== row.size_chart_version) { await fail("tabla_cambio_o_archivada"); continue; }
       if (chart.measure_type !== "largo_pie" && chart.measure_type !== "largo_plantilla") { await fail("tipo_de_tabla_desconocido"); continue; }
       const { data: st } = await sb.from("meli_settings").select("insole_to_foot_cm").eq("id", true).maybeSingle();
-      const offset = chart.measure_type === "largo_plantilla" ? Number(st?.insole_to_foot_cm ?? 1.5) : 0;
+      const allowance = chart.measure_type === "largo_plantilla" ? Number(chart.foot_allowance_cm ?? st?.insole_to_foot_cm ?? 1) : 0;
       const { data: rows } = await sb.from("size_chart_rows")
         .select("size_label, measure_cm, position").eq("size_chart_id", chart.id).order("position");
       if (!rows?.length || rows.some((r) => r.measure_cm == null)) { await fail("tabla_incompleta"); continue; }
       const g = GENDER_ML[row.gender];
       if (!g) { await fail("genero_invalido"); continue; }
-      // ML pide el largo del PIE: si la tabla es de plantilla se resta el ajuste (una décima de precisión).
-      const foot = (cm: unknown) => Math.round((Number(cm) - offset) * 10) / 10;
-      if (rows.some((r) => !(foot(r.measure_cm) > 0))) { await fail("largo_de_pie_invalido"); continue; }
+      // El talle de ML es el del PIE calculado (ver mapFootToSizes): la guía lleva talle de ML + largo del pie.
+      const { data: std } = await sb.from("foot_size_standard").select("size, foot_cm").order("size");
+      const mapped = mapFootToSizes(
+        rows.map((r) => ({ label: String(r.size_label), cm: Number(r.measure_cm) })),
+        chart.measure_type, allowance, (std ?? []).map((x) => ({ size: Number(x.size), foot_cm: Number(x.foot_cm) })),
+      );
+      if (!mapped.ok) { await fail(mapped.error); continue; }
 
       const name = `${String(chart.name)} ${g.name}`.replace(/[^\p{L}\p{N} ]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
       const body = {
@@ -104,10 +109,10 @@ serve(async (req) => {
           { id: "GENDER", values: [{ id: g.id, name: g.name }] },
           { id: "BRAND", values: [{ name: row.brand }] },
         ],
-        rows: rows.map((r) => ({
+        rows: mapped.footRows.map((r) => ({
           attributes: [
-            { id: "AR_SIZE", values: [{ name: `${r.size_label} AR` }] },
-            { id: "FOOT_LENGTH", values: [{ name: `${foot(r.measure_cm)} cm` }] },
+            { id: "AR_SIZE", values: [{ name: `${r.label} AR` }] },
+            { id: "FOOT_LENGTH", values: [{ name: `${r.cm} cm` }] },
           ],
         })),
       };
@@ -124,14 +129,17 @@ serve(async (req) => {
       // Id de fila de ML por talle: se busca por AR_SIZE ("36 AR"); si no, por orden.
       const mlRows: Record<string, string> = {};
       const respRows: any[] = Array.isArray(res.body.rows) ? res.body.rows : [];
-      rows.forEach((r, i) => {
+      // ml_rows: talle MARCADO en el calzado -> id de fila de ML (la fila es la del talle de ML correspondiente).
+      for (const r of rows) {
+        const mlSize = mapped.sizeMap[String(r.size_label).trim()];
         const hit = respRows.find((rr) =>
-          (rr.attributes ?? []).some((a: any) => a.id === "AR_SIZE" && (a.values ?? []).some((v: any) => v.name === `${r.size_label} AR`))
-        ) ?? respRows[i];
+          (rr.attributes ?? []).some((a: any) => a.id === "AR_SIZE" && (a.values ?? []).some((v: any) => v.name === `${mlSize} AR`))
+        );
         if (hit?.id) mlRows[String(r.size_label)] = String(hit.id);
-      });
+      }
       await sb.from("meli_size_charts").update({
         status: "created", ml_chart_id: String(res.body.id), ml_rows: mlRows, ml_response: res.body, error: null,
+        size_map: mapped.sizeMap, foot_rows: mapped.footRows, allowance_cm: allowance,
       }).eq("id", row.id);
       results.push({ id: row.id, status: "created", ml_chart_id: String(res.body.id), rows: Object.keys(mlRows).length });
     }

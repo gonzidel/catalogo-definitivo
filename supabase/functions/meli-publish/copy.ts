@@ -190,6 +190,73 @@ export function footLengthCm(measureType: string, measureCm: number, insoleToFoo
   return Math.round((Number(measureCm) - off) * 10) / 10;
 }
 
+export type FootMapRow = { label: string; cm: number };
+export type FootMapResult =
+  | {
+      ok: true;
+      /** Talle marcado -> talle de ML. */
+      sizeMap: Record<string, number>;
+      /** Filas de la guía de ML: talle de ML y largo del pie. */
+      footRows: Array<{ label: string; cm: number }>;
+      /** Corrimiento de la tabla: talle de ML = talle marcado + shift (-1 = el calzado calza un talle más chico). */
+      shift: number;
+      /** Mayor diferencia (en talles) entre lo que pide una fila y el corrimiento de la tabla. >= 2 = medidas dispares. */
+      maxDeviation: number;
+    }
+  | { ok: false; error: string };
+
+/**
+ * Talle de Mercado Libre de cada fila de una tabla de FyL (NEGOCIO CONFIRMADO 2026-10-28): el talle de ML es el que
+ * corresponde al PIE calculado (medida del calzado menos holgura si la tabla es de plantilla), no el número marcado: un 36 con
+ * 24 cm de plantilla y 1 cm de holgura da pie 23 cm = talle estándar 35.
+ * Cada fila pide su talle estándar más cercano; como los talles de un calzado pueden avanzar a otro paso que el estándar
+ * (0,5 cm contra 0,67 cm), mover fila por fila haría chocar talles. Por eso se aplica UN corrimiento a toda la tabla: la
+ * mediana (redondeada) de lo que pide cada fila. Así los talles quedan en orden, de a uno y sin choques. El talle MARCADO se
+ * conserva en `sizeMap` (marcado -> ML) para descontar el stock del talle real.
+ * Falla si un talle no es un número entero, si el pie queda a más de 0,4 cm de todo talle de la referencia o si el pie es inválido.
+ */
+export function mapFootToSizes(
+  rows: FootMapRow[],
+  measureType: string,
+  allowanceCm: number,
+  standard: Array<{ size: number; foot_cm: number }>,
+): FootMapResult {
+  if (!rows.length) return { ok: false, error: "tabla_vacia" };
+  const off = measureType === "largo_plantilla" ? allowanceCm : 0;
+  const parsed: Array<{ label: string; n: number; foot: number; want: number }> = [];
+  for (const r of rows) {
+    const label = String(r.label).trim();
+    if (!/^\d{1,2}$/.test(label)) return { ok: false, error: `talle_no_numerico:${label}` };
+    const foot = Math.round((Number(r.cm) - off) * 10) / 10;
+    if (!(foot > 0)) return { ok: false, error: `largo_de_pie_invalido:${label}` };
+    let best: { size: number; diff: number } | null = null;
+    for (const s of standard) {
+      const diff = Math.abs(Number(s.foot_cm) - foot);
+      if (!best || diff < best.diff) best = { size: Number(s.size), diff };
+    }
+    if (!best || best.diff > 0.4) return { ok: false, error: `pie_fuera_de_referencia:${label}` };
+    parsed.push({ label, n: Number(label), foot, want: best.size });
+  }
+  const deltas = parsed.map((r) => r.want - r.n).sort((x, y) => x - y);
+  const mid = deltas.length >> 1;
+  const median = deltas.length % 2 ? deltas[mid] : (deltas[mid - 1] + deltas[mid]) / 2;
+  const shift = Math.round(median);
+  const sizeMap: Record<string, number> = {};
+  const seen = new Set<number>();
+  const footRows: Array<{ label: string; cm: number }> = [];
+  let maxDeviation = 0;
+  for (const r of parsed) {
+    const mlSize = r.n + shift;
+    if (seen.has(mlSize)) return { ok: false, error: `talles_repetidos:${r.label}` };
+    seen.add(mlSize);
+    sizeMap[r.label] = mlSize;
+    footRows.push({ label: String(mlSize), cm: r.foot });
+    maxDeviation = Math.max(maxDeviation, Math.abs(r.want - r.n - shift));
+  }
+  footRows.sort((x, y) => Number(x.label) - Number(y.label));
+  return { ok: true, sizeMap, footRows, shift, maxDeviation };
+}
+
 export type SizeRow = { label: string; cm: number };
 
 export type DescriptionInput = {

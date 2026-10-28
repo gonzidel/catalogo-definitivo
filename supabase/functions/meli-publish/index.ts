@@ -68,7 +68,13 @@ async function loadCopy(sb: any, variantId: string): Promise<{ error: string } |
   });
   if (!fam.ok) return { error: `family_name:${fam.error}` };
 
-  const chartRows = await footChartRows(sb, p.size_chart_id);
+  const { data: sc } = await sb.from("size_charts").select("version").eq("id", p.size_chart_id).maybeSingle();
+  const { data: g } = await sb.from("meli_size_charts").select("foot_rows")
+    .eq("size_chart_id", p.size_chart_id).eq("gender", p.meli_gender).eq("brand", fam.value.brand)
+    .eq("size_chart_version", sc?.version ?? -1).eq("status", "created").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  const chartRows = Array.isArray(g?.foot_rows)
+    ? (g!.foot_rows as Array<{ label: string; cm: number }>).map((r) => ({ label: String(r.label), cm: Number(r.cm) }))
+    : await footChartRows(sb, p.size_chart_id);
   const desc = buildDescription({
     tipo: tag1, detalle: tag2, genero: p.meli_gender as Gender, marca: p.meli_brand, modelo: p.name,
     color: variant.color, capellada: featName(p.capellada_material_id), materialBase: featName(p.base_material_id),
@@ -237,21 +243,26 @@ serve(async (req) => {
     });
     if (!fam.ok) { await fail(`family_name:${fam.error}`); continue; }
 
-    const chartRows = await footChartRows(sb, p.size_chart_id);
+    const chartDomain = CHART_DOMAIN[mapping.ml_category_id as string];
+    if (!chartDomain) { await fail("sin_dominio_de_guia_para_la_categoria"); continue; }
+    const { data: sc } = await sb.from("size_charts").select("version").eq("id", p.size_chart_id).maybeSingle();
+    const { data: grid } = await sb.from("meli_size_charts")
+      .select("ml_chart_id, ml_rows, size_map, foot_rows").eq("size_chart_id", p.size_chart_id).eq("gender", p.meli_gender)
+      .eq("brand", fam.value.brand).eq("domain_id", chartDomain).eq("size_chart_version", sc?.version ?? -1)
+      .eq("status", "created").order("created_at", { ascending: false }).limit(1).maybeSingle();
+    const gridRowId = grid?.ml_rows ? (grid.ml_rows as Record<string, string>)[row.size] : null;
+    if (!grid || !gridRowId) { await fail("sin_guia_de_talles_en_meli"); continue; }
+    // Talle de ML = el del pie calculado (puede diferir del marcado en el calzado); el stock sigue siendo el del talle marcado.
+    const mlSize = (grid.size_map as Record<string, number> | null)?.[row.size] ?? Number(row.size);
+    const chartRows = Array.isArray(grid.foot_rows)
+      ? (grid.foot_rows as Array<{ label: string; cm: number }>).map((r) => ({ label: String(r.label), cm: Number(r.cm) }))
+      : await footChartRows(sb, p.size_chart_id);
     const desc = buildDescription({
       tipo: tag1, detalle: tag2, genero: p.meli_gender as Gender, marca: p.meli_brand, modelo: p.name,
       color: variant.color, capellada: featName(p.capellada_material_id), materialBase: featName(p.base_material_id),
       alturaBase: featName(p.base_altura_id), sizeRows: chartRows, headline: fam.value.familyName,
     });
     if (!desc.ok) { await fail(`descripcion:${desc.error}`); continue; }
-
-    const chartDomain = CHART_DOMAIN[mapping.ml_category_id as string];
-    if (!chartDomain) { await fail("sin_dominio_de_guia_para_la_categoria"); continue; }
-    const { data: grid } = await sb.from("meli_size_charts")
-      .select("ml_chart_id, ml_rows").eq("size_chart_id", p.size_chart_id).eq("gender", p.meli_gender)
-      .eq("brand", fam.value.brand).eq("domain_id", chartDomain).eq("status", "created").order("created_at", { ascending: false }).limit(1).maybeSingle();
-    const gridRowId = grid?.ml_rows ? (grid.ml_rows as Record<string, string>)[row.size] : null;
-    if (!grid || !gridRowId) { await fail("sin_guia_de_talles_en_meli"); continue; }
 
     const { data: pics } = await sb.from("variant_images").select("secure_url, url, position").eq("variant_id", row.variant_id).order("position");
     const pictures = (pics ?? []).map((x) => ({ source: x.secure_url || x.url })).filter((x) => x.source);
@@ -262,7 +273,7 @@ serve(async (req) => {
       { id: "MODEL", value_name: p.name },
       { id: "GENDER", value_name: GENDER_LABEL[p.meli_gender as Gender] },
       { id: "COLOR", value_name: variant.color },
-      { id: "SIZE", value_name: `${row.size} AR` },
+      { id: "SIZE", value_name: `${mlSize} AR` },
       { id: "SELLER_SKU", value_name: row.sku },
       { id: "SIZE_GRID_ID", value_name: String(grid.ml_chart_id) },
       { id: "SIZE_GRID_ROW_ID", value_name: gridRowId },

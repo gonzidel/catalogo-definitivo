@@ -30,3 +30,6 @@ verify_jwt = false
 
 [functions.meli-notifications]
 verify_jwt = false
+
+[functions.meli-onboard]
+verify_jwt = false

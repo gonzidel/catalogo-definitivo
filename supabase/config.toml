@@ -6,3 +6,27 @@ verify_jwt = true
 
 [functions.facturante-webhook]
 verify_jwt = false
+
+[functions.meli-oauth-callback]
+verify_jwt = false
+
+[functions.meli-token-refresh]
+verify_jwt = false
+
+[functions.meli-probe]
+verify_jwt = false
+
+[functions.meli-validate]
+verify_jwt = false
+
+[functions.meli-chart]
+verify_jwt = false
+
+[functions.meli-publish]
+verify_jwt = false
+
+[functions.meli-sync]
+verify_jwt = false
+
+[functions.meli-notifications]
+verify_jwt = false

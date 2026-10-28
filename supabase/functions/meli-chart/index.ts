@@ -99,7 +99,8 @@ serve(async (req) => {
       );
       if (!mapped.ok) { await fail(mapped.error); continue; }
 
-      const name = `${String(chart.name)} ${g.name}`.replace(/[^\p{L}\p{N} ]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+      // ML exige nombres únicos entre guías con las mismas características: la versión de la tabla lo garantiza.
+      const name = `${String(chart.name)} v${chart.version} ${g.name}`.replace(/[^\p{L}\p{N} ]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
       const body = {
         names: { MLA: name },
         domain_id: row.domain_id,

@@ -59,7 +59,7 @@ async function onboardOne(sb: any, token: string, sellerId: string | number): Pr
 
   if (!job.ml_category_id) return await issue("sin_categoria", `Tag1/Tag2 sin categoría de ML (producto ${job.name})`);
   if (job.category_review) return await issue("categoria_a_revisar", `Categoría ${job.ml_category_id} marcada para revisar (producto ${job.name})`);
-  if (job.measure_type !== "largo_pie") return await issue("tabla_de_talles_no_largo_pie", `La tabla de talles no es de largo del pie (producto ${job.name})`);
+  if (job.measure_type !== "largo_pie" && job.measure_type !== "largo_plantilla") return await issue("tabla_de_talles_tipo_desconocido", `Tipo de tabla de talles desconocido (producto ${job.name})`);
   const domain = CHART_DOMAIN[job.ml_category_id as string];
   if (!domain) return await issue("guia_de_talles_dominio_desconocido", `Sin dominio de guía de talles para ${job.ml_category_id} (producto ${job.name})`);
 

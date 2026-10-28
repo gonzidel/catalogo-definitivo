@@ -82,12 +82,17 @@ serve(async (req) => {
       const { data: chart } = await sb.from("size_charts")
         .select("id, name, measure_type, version, archived_at").eq("id", row.size_chart_id).maybeSingle();
       if (!chart || chart.archived_at || chart.version !== row.size_chart_version) { await fail("tabla_cambio_o_archivada"); continue; }
-      if (chart.measure_type !== "largo_pie") { await fail("tabla_no_es_largo_pie"); continue; }
+      if (chart.measure_type !== "largo_pie" && chart.measure_type !== "largo_plantilla") { await fail("tipo_de_tabla_desconocido"); continue; }
+      const { data: st } = await sb.from("meli_settings").select("insole_to_foot_cm").eq("id", true).maybeSingle();
+      const offset = chart.measure_type === "largo_plantilla" ? Number(st?.insole_to_foot_cm ?? 1.5) : 0;
       const { data: rows } = await sb.from("size_chart_rows")
         .select("size_label, measure_cm, position").eq("size_chart_id", chart.id).order("position");
       if (!rows?.length || rows.some((r) => r.measure_cm == null)) { await fail("tabla_incompleta"); continue; }
       const g = GENDER_ML[row.gender];
       if (!g) { await fail("genero_invalido"); continue; }
+      // ML pide el largo del PIE: si la tabla es de plantilla se resta el ajuste (una décima de precisión).
+      const foot = (cm: unknown) => Math.round((Number(cm) - offset) * 10) / 10;
+      if (rows.some((r) => !(foot(r.measure_cm) > 0))) { await fail("largo_de_pie_invalido"); continue; }
 
       const name = `${String(chart.name)} ${g.name}`.replace(/[^\p{L}\p{N} ]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60);
       const body = {
@@ -102,7 +107,7 @@ serve(async (req) => {
         rows: rows.map((r) => ({
           attributes: [
             { id: "AR_SIZE", values: [{ name: `${r.size_label} AR` }] },
-            { id: "FOOT_LENGTH", values: [{ name: `${Number(r.measure_cm)} cm` }] },
+            { id: "FOOT_LENGTH", values: [{ name: `${foot(r.measure_cm)} cm` }] },
           ],
         })),
       };

@@ -181,6 +181,15 @@ export function buildFamilyName(input: FamilyNameInput): Result<FamilyNameOutput
   return { ok: true, value: { familyName: name, dropped, brand } };
 }
 
+/**
+ * Largo del PIE que ML pide en la guía de talles. Si la tabla de FyL es de largo de plantilla, el pie es la plantilla
+ * menos un ajuste fijo (meli_settings.insole_to_foot_cm, 1,5 cm por defecto). Una décima de precisión.
+ */
+export function footLengthCm(measureType: string, measureCm: number, insoleToFootCm: number): number {
+  const off = measureType === "largo_plantilla" ? insoleToFootCm : 0;
+  return Math.round((Number(measureCm) - off) * 10) / 10;
+}
+
 export type SizeRow = { label: string; cm: number };
 
 export type DescriptionInput = {

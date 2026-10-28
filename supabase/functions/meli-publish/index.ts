@@ -15,7 +15,7 @@
 
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { buildDescription, buildFamilyName, GENDER_LABEL, parseHeightCm } from "./copy.ts";
+import { buildDescription, buildFamilyName, footLengthCm, GENDER_LABEL, parseHeightCm } from "./copy.ts";
 import type { Gender } from "./copy.ts";
 
 const ML_API = "https://api.mercadolibre.com";
@@ -24,6 +24,16 @@ const PUBLISH_BATCH = 5;
 const CHART_DOMAIN: Record<string, string> = { MLA416005: "SANDALS_AND_CLOGS", MLA415194: "HEELS_AND_WEDGES" };
 
 /** ML arma el título sumando color y talle al family_name ("... Negro 38 Ar"); el tope del título es 60. */
+/** Filas de la tabla de talles con el largo del PIE (si la tabla es de plantilla se resta el ajuste). */
+async function footChartRows(sb: any, sizeChartId: string | null): Promise<Array<{ label: string; cm: number }>> {
+  if (!sizeChartId) return [];
+  const { data: ch } = await sb.from("size_charts").select("measure_type").eq("id", sizeChartId).maybeSingle();
+  const { data: st } = await sb.from("meli_settings").select("insole_to_foot_cm").eq("id", true).maybeSingle();
+  const offset = Number(st?.insole_to_foot_cm ?? 1.5);
+  const { data: rows } = await sb.from("size_chart_rows").select("size_label, measure_cm, position").eq("size_chart_id", sizeChartId).order("position");
+  return (rows ?? []).map((r: any) => ({ label: r.size_label, cm: footLengthCm(String(ch?.measure_type ?? "largo_pie"), Number(r.measure_cm), offset) }));
+}
+
 function familyMaxLen(color: string | null | undefined): number {
   return Math.max(60 - (String(color ?? "").length + 7), 10);
 }
@@ -58,11 +68,7 @@ async function loadCopy(sb: any, variantId: string): Promise<{ error: string } |
   });
   if (!fam.ok) return { error: `family_name:${fam.error}` };
 
-  let chartRows: Array<{ label: string; cm: number }> = [];
-  if (p.size_chart_id) {
-    const { data: rows } = await sb.from("size_chart_rows").select("size_label, measure_cm, position").eq("size_chart_id", p.size_chart_id).order("position");
-    chartRows = (rows ?? []).map((r: any) => ({ label: r.size_label, cm: Number(r.measure_cm) }));
-  }
+  const chartRows = await footChartRows(sb, p.size_chart_id);
   const desc = buildDescription({
     tipo: tag1, detalle: tag2, genero: p.meli_gender as Gender, marca: p.meli_brand, modelo: p.name,
     color: variant.color, capellada: featName(p.capellada_material_id), materialBase: featName(p.base_material_id),
@@ -231,11 +237,7 @@ serve(async (req) => {
     });
     if (!fam.ok) { await fail(`family_name:${fam.error}`); continue; }
 
-    let chartRows: Array<{ label: string; cm: number }> = [];
-    if (p.size_chart_id) {
-      const { data: rows } = await sb.from("size_chart_rows").select("size_label, measure_cm, position").eq("size_chart_id", p.size_chart_id).order("position");
-      chartRows = (rows ?? []).map((r) => ({ label: r.size_label, cm: Number(r.measure_cm) }));
-    }
+    const chartRows = await footChartRows(sb, p.size_chart_id);
     const desc = buildDescription({
       tipo: tag1, detalle: tag2, genero: p.meli_gender as Gender, marca: p.meli_brand, modelo: p.name,
       color: variant.color, capellada: featName(p.capellada_material_id), materialBase: featName(p.base_material_id),

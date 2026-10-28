@@ -8,7 +8,7 @@
  * Por cada ítem: (1) calcula el estado deseado con fn_meli_desired_state (si no corresponde publicar, aborta);
  * (2) arma el pedido; (3) lo valida con POST /items/validate y aborta ante cualquier causa de tipo "error";
  * (4) crea el ítem con POST /items; (5) carga la descripción en texto plano; (6) guarda ml_item_id, título y
- * permalink. Procesa de a UNO por llamada. No devuelve datos de ML ni tokens.
+ * permalink. Procesa hasta PUBLISH_BATCH (5) ítems por llamada, uno tras otro. No devuelve datos de ML ni tokens.
  *
  * Secrets: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY. El token sale de meli_oauth_tokens.
  */
@@ -19,6 +19,7 @@ import { buildDescription, buildFamilyName, GENDER_LABEL, parseHeightCm } from "
 import type { Gender } from "./copy.ts";
 
 const ML_API = "https://api.mercadolibre.com";
+const PUBLISH_BATCH = 5;
 
 /** ML arma el título sumando color y talle al family_name ("... Negro 38 Ar"); el tope del título es 60. */
 function familyMaxLen(color: string | null | undefined): number {
@@ -171,7 +172,7 @@ serve(async (req) => {
   }
   if (input?.process_pending !== true) return json(400, { error: "accion_no_permitida" });
 
-  const { data: pending } = await sb.from("meli_listings").select("*").eq("status", "pending").is("error", null).limit(1);
+  const { data: pending } = await sb.from("meli_listings").select("*").eq("status", "pending").is("error", null).limit(PUBLISH_BATCH);
   const results: Array<Record<string, unknown>> = [];
 
   for (const row of pending ?? []) {

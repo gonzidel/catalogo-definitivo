@@ -21,6 +21,8 @@ import type { Gender } from "./copy.ts";
 const ML_API = "https://api.mercadolibre.com";
 const PUBLISH_BATCH = 5;
 /** Dominio de la guía de talles de ML por categoría (solo las verificadas). Una guía es por dominio. */
+// Imagen común de la guía de talles (tabla 35 al 40 y cómo medir el pie), alojada en el bucket público meli-assets.
+const SIZE_GUIDE_IMAGE = "https://dtfznewwvsadkorxwzft.supabase.co/storage/v1/object/public/meli-assets/guia-de-talles-fyl.jpg";
 const CHART_DOMAIN: Record<string, string> = { MLA416005: "SANDALS_AND_CLOGS", MLA415194: "HEELS_AND_WEDGES", MLA415192: "FLATS" };
 
 /** ML arma el título sumando color y talle al family_name ("... Negro 38 Ar"); el tope del título es 60. */
@@ -214,6 +216,23 @@ serve(async (req) => {
     await sb.from("meli_api_probe").insert({ label: "meli_item_attach_grid", request: `/items/${itemId}`, status: r.status, body: r.body });
     return json(200, { ok: r.status >= 200 && r.status < 300, status: r.status, error: r.body?.message ?? null });
   }
+  // Acción: agregar al final de las fotos de un ítem publicado la imagen de la guía de talles (una sola vez por ítem).
+  if (typeof input?.add_size_guide_image === "string") {
+    const itemId = input.add_size_guide_image;
+    if (!/^MLA\d{6,14}$/.test(itemId)) return json(400, { error: "item_invalido" });
+    const { data: l } = await sb.from("meli_listings").select("id, status").eq("ml_item_id", itemId).maybeSingle();
+    if (!l || l.status !== "published") return json(404, { error: "item_no_registrado" });
+    const { data: done } = await sb.from("meli_api_probe").select("id").eq("label", "meli_item_size_guide_image")
+      .eq("request", itemId).gte("status", 200).lt("status", 300).limit(1).maybeSingle();
+    if (done) return json(200, { ok: true, unchanged: true });
+    const got = await ml(`/items/${itemId}`, token);
+    const current = ((got.body?.pictures ?? []) as Array<{ id: string }>).map((p) => ({ id: p.id }));
+    if (!current.length) return json(422, { error: "item_sin_fotos" });
+    if (current.length >= 12) return json(422, { error: "maximo_de_fotos" });
+    const r = await ml(`/items/${itemId}`, token, "PUT", { pictures: [...current, { source: SIZE_GUIDE_IMAGE }] });
+    await sb.from("meli_api_probe").insert({ label: "meli_item_size_guide_image", request: itemId, status: r.status, body: r.body?.message ? { message: r.body.message } : null });
+    return json(200, { ok: r.status >= 200 && r.status < 300, status: r.status, error: r.body?.message ?? null });
+  }
   if (input?.process_pending !== true) return json(400, { error: "accion_no_permitida" });
 
   const { data: pending } = await sb.from("meli_listings").select("*").eq("status", "pending").is("error", null).limit(PUBLISH_BATCH);
@@ -297,6 +316,7 @@ serve(async (req) => {
     const { data: pics } = await sb.from("variant_images").select("secure_url, url, position").eq("variant_id", row.variant_id).order("position");
     const pictures = (pics ?? []).map((x) => ({ source: x.secure_url || x.url })).filter((x) => x.source);
     if (!pictures.length) { await fail("sin_fotos"); continue; }
+    pictures.push({ source: SIZE_GUIDE_IMAGE });
 
     const attrs: Array<Record<string, unknown>> = [
       { id: "BRAND", value_name: fam.value.brand },

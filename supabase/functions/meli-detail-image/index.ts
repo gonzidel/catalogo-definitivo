@@ -11,7 +11,7 @@
  *     mode: "preview" | "final" }                         preview: guarda en meli-assets/previews/<modelo>/<variante>.jpg
  *                                                         final:   guarda en meli-assets/detail/<variante>.jpg
  *
- * Seguridad: solo trabaja con variantes que ya están en public.meli_listings; tope de 40 análisis por hora;
+ * Seguridad: solo trabaja con variantes de productos habilitados para ML (meli_enabled); tope de 80 análisis por hora;
  * el modelo solo puede ser un nombre gpt-*. Secrets: OPENAI_API_KEY, SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY.
  */
 
@@ -23,7 +23,7 @@ const OPENAI_KEY = Deno.env.get("OPENAI_API_KEY");
 const DEFAULT_MODEL = "gpt-4o-mini";
 const MODEL_RE = /^gpt-[a-z0-9.\-]{1,30}$/;
 const MAX_VARIANTS = 4;
-const HOURLY_CAP = 40;
+const HOURLY_CAP = 80;
 const OUT_SIZE = 1200;
 const BUCKET = "meli-assets";
 
@@ -98,8 +98,9 @@ serve(async (req) => {
   const results: Array<Record<string, unknown>> = [];
   for (const variantId of ids) {
     const fail = (error: string) => results.push({ variant_id: variantId, ok: false, error });
-    const { data: pub } = await sb.from("meli_listings").select("id").eq("variant_id", variantId).eq("status", "published").limit(1).maybeSingle();
-    if (!pub) { fail("variante_no_publicada_en_ml"); continue; }
+    const { data: pv } = await sb.from("product_variants").select("product_id").eq("id", variantId).maybeSingle();
+    const { data: prod } = await sb.from("products").select("meli_enabled").eq("id", pv?.product_id).maybeSingle();
+    if (!prod?.meli_enabled) { fail("producto_no_habilitado_para_ml"); continue; }
     const { data: pics } = await sb.from("variant_images").select("secure_url, url, position").eq("variant_id", variantId).order("position").limit(2);
     const urls = (pics ?? []).map((p: any) => p.secure_url || p.url).filter(Boolean) as string[];
     if (!urls.length) { fail("sin_fotos"); continue; }

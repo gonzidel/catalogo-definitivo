@@ -124,6 +124,22 @@ async function sizeGuidePictureId(sb: any, token: string): Promise<string | null
   return up.ok && body?.id ? String(body.id) : null;
 }
 
+/** Id de ML de la foto de DETALLE del color (la genera meli-detail-image en meli-assets/detail/<variante>.jpg): se sube una vez por color y se reutiliza en sus talles. */
+async function detailPictureId(sb: any, token: string, variantId: string): Promise<string | null> {
+  const { data: cached } = await sb.from("meli_api_probe").select("body").eq("label", "meli_detail_picture_id")
+    .eq("request", variantId).gte("status", 200).lt("status", 300).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (cached?.body?.id) return String(cached.body.id);
+  const img = await fetch(`${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/meli-assets/detail/${variantId}.jpg`);
+  if (!img.ok) return null;
+  const form = new FormData();
+  form.append("file", new Blob([await img.arrayBuffer()], { type: "image/jpeg" }), "detalle.jpg");
+  const up = await fetch(`${ML_API}/pictures/items/upload`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form });
+  let body: any = null;
+  try { body = await up.json(); } catch { body = null; }
+  await sb.from("meli_api_probe").insert({ label: "meli_detail_picture_id", request: variantId, status: up.status, body: body?.id ? { id: body.id } : body });
+  return up.ok && body?.id ? String(body.id) : null;
+}
+
 serve(async (req) => {
   if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
   let input: any;
@@ -251,6 +267,25 @@ serve(async (req) => {
     await sb.from("meli_api_probe").insert({ label: "meli_item_size_guide_image", request: itemId, status: r.status, body: r.body?.message ? { message: r.body.message } : null });
     return json(200, { ok: r.status >= 200 && r.status < 300, status: r.status, error: r.body?.message ?? null });
   }
+  // Acción: agregar al final de las fotos de un ítem la foto de DETALLE de su color (generada por meli-detail-image), una sola vez.
+  if (typeof input?.add_detail_image === "string") {
+    const itemId = input.add_detail_image;
+    if (!/^MLA\d{6,14}$/.test(itemId)) return json(400, { error: "item_invalido" });
+    const { data: l } = await sb.from("meli_listings").select("id, status, variant_id").eq("ml_item_id", itemId).maybeSingle();
+    if (!l || l.status !== "published") return json(404, { error: "item_no_registrado" });
+    const { data: done } = await sb.from("meli_api_probe").select("id").eq("label", "meli_item_detail_image")
+      .eq("request", itemId).gte("status", 200).lt("status", 300).limit(1).maybeSingle();
+    if (done) return json(200, { ok: true, unchanged: true });
+    const pictureId = await detailPictureId(sb, token, String(l.variant_id));
+    if (!pictureId) return json(404, { error: "sin_foto_de_detalle" });
+    const got = await ml(`/items/${itemId}`, token);
+    const current = ((got.body?.pictures ?? []) as Array<{ id: string }>).map((p) => ({ id: p.id }));
+    if (!current.length) return json(422, { error: "item_sin_fotos" });
+    if (current.length >= 12) return json(422, { error: "maximo_de_fotos" });
+    const r = await ml(`/items/${itemId}`, token, "PUT", { pictures: [...current, { id: pictureId }] });
+    await sb.from("meli_api_probe").insert({ label: "meli_item_detail_image", request: itemId, status: r.status, body: r.body?.message ? { message: r.body.message } : null });
+    return json(200, { ok: r.status >= 200 && r.status < 300, status: r.status, error: r.body?.message ?? null });
+  }
   // Acción: dejar en un ítem registrado solo sus primeras N fotos (quita la imagen de guía si no se pudo procesar).
   if (typeof input?.keep_first_pictures === "string") {
     const itemId = input.keep_first_pictures;
@@ -348,6 +383,8 @@ serve(async (req) => {
     const { data: pics } = await sb.from("variant_images").select("secure_url, url, position").eq("variant_id", row.variant_id).order("position");
     const pictures = (pics ?? []).map((x) => ({ source: x.secure_url || x.url })).filter((x) => x.source);
     if (!pictures.length) { await fail("sin_fotos"); continue; }
+    const detailId = await detailPictureId(sb, token, row.variant_id as string);
+    if (detailId) pictures.push({ id: detailId } as unknown as { source: string });
     const guideId = await sizeGuidePictureId(sb, token);
     if (guideId) pictures.push({ id: guideId } as unknown as { source: string });
 

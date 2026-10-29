@@ -116,6 +116,31 @@ async function onboardOne(sb: any, token: string, sellerId: string | number): Pr
     return await issue("cotizacion_fallida", String((e as Error).message ?? e));
   }
 
+  // 3b) Foto de detalle de cada color (recorte de una foto real elegido por IA). Si falta, se genera ahora y se sigue en el próximo ciclo.
+  const variantIds = [...new Set(items.map((it) => it.variant_id))];
+  const missingDetail: string[] = [];
+  for (const vid of variantIds) {
+    const head = await fetch(`${Deno.env.get("SUPABASE_URL")}/storage/v1/object/public/meli-assets/detail/${vid}.jpg`, { method: "HEAD" });
+    if (!head.ok) missingDetail.push(vid);
+  }
+  // Si ya se intentó 2 veces y la foto no se pudo generar (p. ej. IA sin créditos), se publica sin ella: no frena el alta.
+  const toTry: string[] = [];
+  for (const vid of missingDetail) {
+    const { count } = await sb.from("meli_api_probe").select("id", { count: "exact", head: true }).eq("label", "meli_detail_attempt").eq("request", vid);
+    if ((count ?? 0) < 2) toTry.push(vid);
+  }
+  if (toTry.length) {
+    await sb.from("meli_api_probe").insert(toTry.map((vid) => ({ label: "meli_detail_attempt", request: vid, status: 0 })));
+    try {
+      await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/meli-detail-image`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ model: "gpt-5.5", mode: "final", variant_ids: toTry.slice(0, 4) }),
+        signal: AbortSignal.timeout(100_000),
+      });
+    } catch { /* se reintenta en el próximo ciclo */ }
+    return { status: "waiting" };
+  }
+
   // 4) Cargar las filas: meli-publish las publica activas.
   const rows = items.map((it) => ({
     variant_id: it.variant_id, size: it.size, sku: it.sku, price: priceByFyl.get(Number(it.price))!, status: "pending",

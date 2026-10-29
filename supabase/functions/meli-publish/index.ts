@@ -108,6 +108,22 @@ async function ml(path: string, token: string, method = "GET", body?: unknown) {
   return { status: res.status, body: data };
 }
 
+/** Id de ML de la imagen común de la guía de talles: se sube una sola vez (multipart) y se reutiliza en todos los ítems. */
+async function sizeGuidePictureId(sb: any, token: string): Promise<string | null> {
+  const { data: cached } = await sb.from("meli_api_probe").select("body").eq("label", "meli_size_guide_picture_id")
+    .gte("status", 200).lt("status", 300).order("created_at", { ascending: false }).limit(1).maybeSingle();
+  if (cached?.body?.id) return String(cached.body.id);
+  const img = await fetch(SIZE_GUIDE_IMAGE);
+  if (!img.ok) return null;
+  const form = new FormData();
+  form.append("file", new Blob([await img.arrayBuffer()], { type: "image/jpeg" }), "guia-de-talles-fyl.jpg");
+  const up = await fetch(`${ML_API}/pictures/items/upload`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form });
+  let body: any = null;
+  try { body = await up.json(); } catch { body = null; }
+  await sb.from("meli_api_probe").insert({ label: "meli_size_guide_picture_id", request: SIZE_GUIDE_IMAGE, status: up.status, body: body?.id ? { id: body.id } : body });
+  return up.ok && body?.id ? String(body.id) : null;
+}
+
 serve(async (req) => {
   if (req.method !== "POST") return json(405, { error: "method_not_allowed" });
   let input: any;
@@ -229,8 +245,24 @@ serve(async (req) => {
     const current = ((got.body?.pictures ?? []) as Array<{ id: string }>).map((p) => ({ id: p.id }));
     if (!current.length) return json(422, { error: "item_sin_fotos" });
     if (current.length >= 12) return json(422, { error: "maximo_de_fotos" });
-    const r = await ml(`/items/${itemId}`, token, "PUT", { pictures: [...current, { source: SIZE_GUIDE_IMAGE }] });
+    const guideId = await sizeGuidePictureId(sb, token);
+    if (!guideId) return json(502, { error: "no_se_pudo_subir_la_imagen_de_guia" });
+    const r = await ml(`/items/${itemId}`, token, "PUT", { pictures: [...current, { id: guideId }] });
     await sb.from("meli_api_probe").insert({ label: "meli_item_size_guide_image", request: itemId, status: r.status, body: r.body?.message ? { message: r.body.message } : null });
+    return json(200, { ok: r.status >= 200 && r.status < 300, status: r.status, error: r.body?.message ?? null });
+  }
+  // Acción: dejar en un ítem registrado solo sus primeras N fotos (quita la imagen de guía si no se pudo procesar).
+  if (typeof input?.keep_first_pictures === "string") {
+    const itemId = input.keep_first_pictures;
+    const keep = Number(input.keep);
+    if (!/^MLA\d{6,14}$/.test(itemId) || !Number.isInteger(keep) || keep < 1 || keep > 12) return json(400, { error: "parametros_invalidos" });
+    const { data: l } = await sb.from("meli_listings").select("id, status").eq("ml_item_id", itemId).maybeSingle();
+    if (!l || l.status !== "published") return json(404, { error: "item_no_registrado" });
+    const got = await ml(`/items/${itemId}`, token);
+    const current = ((got.body?.pictures ?? []) as Array<{ id: string }>).slice(0, keep).map((p) => ({ id: p.id }));
+    if (!current.length) return json(422, { error: "item_sin_fotos" });
+    const r = await ml(`/items/${itemId}`, token, "PUT", { pictures: current });
+    await sb.from("meli_api_probe").insert({ label: "meli_item_keep_pictures", request: itemId, status: r.status, body: r.body?.message ? { message: r.body.message } : null });
     return json(200, { ok: r.status >= 200 && r.status < 300, status: r.status, error: r.body?.message ?? null });
   }
   if (input?.process_pending !== true) return json(400, { error: "accion_no_permitida" });
@@ -316,7 +348,8 @@ serve(async (req) => {
     const { data: pics } = await sb.from("variant_images").select("secure_url, url, position").eq("variant_id", row.variant_id).order("position");
     const pictures = (pics ?? []).map((x) => ({ source: x.secure_url || x.url })).filter((x) => x.source);
     if (!pictures.length) { await fail("sin_fotos"); continue; }
-    pictures.push({ source: SIZE_GUIDE_IMAGE });
+    const guideId = await sizeGuidePictureId(sb, token);
+    if (guideId) pictures.push({ id: guideId } as unknown as { source: string });
 
     const attrs: Array<Record<string, unknown>> = [
       { id: "BRAND", value_name: fam.value.brand },

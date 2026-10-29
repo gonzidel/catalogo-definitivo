@@ -39,7 +39,7 @@ const PROMPT =
   "Elegí UNA zona cuadrada de UNA de las fotos que, ampliada, muestre mejor un detalle de construcción del calzado " +
   "(hebilla, tiras, costuras, tachas o apliques, plataforma o suela). La zona debe centrarse en el calzado, no en la piel, " +
   "la ropa ni el fondo, y no debe cortar el detalle por la mitad. " +
-  'Respondé SOLO un JSON: {"imagen": 1 o 2, "cx": 0..1, "cy": 0..1, "lado": 0.35..0.8, "detalle": "qué se ve, en pocas palabras"}. ' +
+  'Respondé SOLO un JSON: {"imagen": 1 o 2, "cx": 0..1, "cy": 0..1, "lado": 0.5..0.85, "detalle": "qué se ve, en pocas palabras"}. ' +
   "cx y cy son el centro de la zona como fracción del ancho y del alto; lado es el lado del cuadrado como fracción del lado MENOR de la foto.";
 
 async function askModel(model: string, urls: string[]) {
@@ -55,7 +55,7 @@ async function askModel(model: string, urls: string[]) {
       model,
       messages: [{ role: "user", content }],
       response_format: { type: "json_object" },
-      max_completion_tokens: 400,
+      max_completion_tokens: 4000,
     }),
   });
   const text = await res.text();
@@ -114,7 +114,7 @@ serve(async (req) => {
     let cx = Number(pick.cx), cy = Number(pick.cy), lado = Number(pick.lado);
     let fallback = false;
     if (![cx, cy, lado].every(Number.isFinite)) { cx = 0.5; cy = 0.6; lado = 0.6; fallback = true; }
-    lado = clamp(lado, 0.35, 0.8);
+    lado = clamp(lado, 0.5, 0.85);
 
     try {
       const src = await fetch(urls[idx]);

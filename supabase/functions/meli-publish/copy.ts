@@ -200,6 +200,8 @@ export type FootMapResult =
       footRows: Array<{ label: string; cm: number }>;
       /** Corrimiento de la tabla: talle de ML = talle marcado + shift (-1 = el calzado calza un talle más chico). */
       shift: number;
+      /** Corrimiento que pedían las medidas antes de limitarlo a 0 hacia arriba (> 0 = el calzado calza más grande). */
+      rawShift: number;
       /** Mayor diferencia (en talles) entre lo que pide una fila y el corrimiento de la tabla. >= 2 = medidas dispares. */
       maxDeviation: number;
     }
@@ -240,7 +242,10 @@ export function mapFootToSizes(
   const deltas = parsed.map((r) => r.want - r.n).sort((x, y) => x - y);
   const mid = deltas.length >> 1;
   const median = deltas.length % 2 ? deltas[mid] : (deltas[mid - 1] + deltas[mid]) / 2;
-  const shift = Math.round(median);
+  // NEGOCIO CONFIRMADO 2026-10-28: solo se corre hacia ABAJO (el calzado calza más chico que su número). Si calza más
+  // grande, los talles se publican con el número marcado (36 sigue siendo 36); las medidas de pie igual se mandan reales.
+  const rawShift = Math.round(median);
+  const shift = Math.min(rawShift, 0);
   const sizeMap: Record<string, number> = {};
   const seen = new Set<number>();
   const footRows: Array<{ label: string; cm: number }> = [];
@@ -254,7 +259,7 @@ export function mapFootToSizes(
     maxDeviation = Math.max(maxDeviation, Math.abs(r.want - r.n - shift));
   }
   footRows.sort((x, y) => Number(x.label) - Number(y.label));
-  return { ok: true, sizeMap, footRows, shift, maxDeviation };
+  return { ok: true, sizeMap, footRows, shift, rawShift, maxDeviation };
 }
 
 export type SizeRow = { label: string; cm: number };

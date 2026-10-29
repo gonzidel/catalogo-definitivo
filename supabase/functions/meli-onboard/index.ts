@@ -25,7 +25,7 @@ const LISTING_TYPE = "gold_pro";
 const MAX_PRODUCTS = 3;
 const TIME_BUDGET_MS = 90_000;
 /** Dominio de la guía de talles de ML por categoría (solo las verificadas). Una guía es por dominio. */
-const CHART_DOMAIN: Record<string, string> = { MLA416005: "SANDALS_AND_CLOGS", MLA415194: "HEELS_AND_WEDGES" };
+const CHART_DOMAIN: Record<string, string> = { MLA416005: "SANDALS_AND_CLOGS", MLA415194: "HEELS_AND_WEDGES", MLA415192: "FLATS" };
 
 function json(status: number, body: Record<string, unknown>): Response {
   return new Response(JSON.stringify(body), {

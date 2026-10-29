@@ -21,7 +21,7 @@ import type { Gender } from "./copy.ts";
 const ML_API = "https://api.mercadolibre.com";
 const PUBLISH_BATCH = 5;
 /** Dominio de la guía de talles de ML por categoría (solo las verificadas). Una guía es por dominio. */
-const CHART_DOMAIN: Record<string, string> = { MLA416005: "SANDALS_AND_CLOGS", MLA415194: "HEELS_AND_WEDGES" };
+const CHART_DOMAIN: Record<string, string> = { MLA416005: "SANDALS_AND_CLOGS", MLA415194: "HEELS_AND_WEDGES", MLA415192: "FLATS" };
 
 /** ML arma el título sumando color y talle al family_name ("... Negro 38 Ar"); el tope del título es 60. */
 /** Filas de la tabla de talles con el largo del PIE (si la tabla es de plantilla se resta el ajuste). */
@@ -183,6 +183,36 @@ serve(async (req) => {
       await sb.from("meli_listings").update({ ml_title: got.body.title, ml_status: got.body.status ?? null, ml_response: got.body }).eq("id", l.id);
     }
     return json(200, { ok: up.status >= 200 && up.status < 300, family_status: up.status, description_status: ds.status });
+  }
+  // Acción: asociar la guía de talles que corresponde a la categoría ACTUAL del ítem (ML recategoriza solo y descarta la guía anterior).
+  if (typeof input?.attach_grid === "string") {
+    const itemId = input.attach_grid;
+    if (!/^MLA\d{6,14}$/.test(itemId)) return json(400, { error: "item_invalido" });
+    const { data: l } = await sb.from("meli_listings").select("id, status, variant_id, size").eq("ml_item_id", itemId).maybeSingle();
+    if (!l || l.status !== "published") return json(404, { error: "item_no_registrado" });
+    const got = await ml(`/items/${itemId}`, token);
+    const domain = CHART_DOMAIN[String(got.body?.category_id)];
+    if (!domain) return json(422, { error: "categoria_sin_dominio_de_guia", category_id: got.body?.category_id ?? null });
+    const { data: v } = await sb.from("product_variants").select("product_id").eq("id", l.variant_id).maybeSingle();
+    const { data: p } = await sb.from("products").select("size_chart_id, meli_gender").eq("id", v?.product_id).maybeSingle();
+    const { data: sc } = await sb.from("size_charts").select("version").eq("id", p?.size_chart_id).maybeSingle();
+    const { data: grid } = await sb.from("meli_size_charts").select("ml_chart_id, ml_rows")
+      .eq("size_chart_id", p?.size_chart_id).eq("gender", p?.meli_gender).eq("domain_id", domain)
+      .eq("size_chart_version", sc?.version ?? -1).eq("status", "created").order("created_at", { ascending: false }).limit(1).maybeSingle();
+    const rowId = (grid?.ml_rows as Record<string, string> | null)?.[l.size];
+    if (!grid || !rowId) return json(422, { error: "sin_guia_de_talles_en_meli", domain });
+    const attrs = (got.body?.attributes ?? []) as Array<{ id: string; value_name?: string }>;
+    const same = attrs.find((a) => a.id === "SIZE_GRID_ID")?.value_name === String(grid.ml_chart_id)
+      && attrs.find((a) => a.id === "SIZE_GRID_ROW_ID")?.value_name === rowId;
+    if (same) return json(200, { ok: true, unchanged: true });
+    const r = await ml(`/items/${itemId}`, token, "PUT", {
+      attributes: [
+        { id: "SIZE_GRID_ID", value_name: String(grid.ml_chart_id) },
+        { id: "SIZE_GRID_ROW_ID", value_name: rowId },
+      ],
+    });
+    await sb.from("meli_api_probe").insert({ label: "meli_item_attach_grid", request: `/items/${itemId}`, status: r.status, body: r.body });
+    return json(200, { ok: r.status >= 200 && r.status < 300, status: r.status, error: r.body?.message ?? null });
   }
   if (input?.process_pending !== true) return json(400, { error: "accion_no_permitida" });
 

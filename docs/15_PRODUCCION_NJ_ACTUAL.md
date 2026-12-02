@@ -8,9 +8,9 @@
 
 | Dato | Valor |
 |---|---|
-| Deploy en `www` | `dpl_8zNa4bzbiynjKKhNLykCJgMzLVP8` (`nj-9sfs9kfqg-gonzidel.vercel.app`), publicado el 2026-11-26 con `--skip-domain` → smoke → `vercel promote`. Rama `feat/promociones-banner`, commit `2041b8c`. |
-| `www` tras `promote` | Cambió solo, sin `alias set` (cierra la duda de ARQ-11: con el dominio en el proyecto `nj` alcanza `promote`). |
-| Rollback | Promover `dpl_FCrqXaVX5qk54bPXSv6UT5qgLpqf` (el deploy anterior: afiches dorados y rotación mezclada; tiene mínimo 1, Meta y buscador). No volver a `dpl_2vRDc7pmuKsw2rbyyLB3BMLUP7VF`: le faltan mínimo 1, Meta y buscador. |
+| Deploy en `www` | `dpl_BKokWBc9BDD1NYoG7Ceu6mim6T2Z` (`nj-2ovn6pjga-gonzidel.vercel.app`), publicado el 2026-12-02 con `--skip-domain` → smoke 8/8 → `vercel promote` → smoke 8/8 contra `www`. Rama `feat/nj-busqueda-ofertas`, commit `2a696d1` (sobre `nj-main` `e065a43`: solo agrega `nj/lib/search/search-index.ts` y `search-score.ts`; buscar "oferta/promo/promociones" encuentra los productos marcados como oferta o con promo 2x). |
+| `www` tras `promote` | Cambió solo, sin `alias set`. `nj-gonzidel.vercel.app` **no** se movió: sigue en `dpl_8zNa4bzbiynjKKhNLykCJgMzLVP8` (fijarlo con `vercel alias set` si hace falta, con autorización). |
+| Rollback | Promover `dpl_8zNa4bzbiynjKKhNLykCJgMzLVP8` (deploy anterior, 2026-11-26, `2041b8c`: tiene todo menos la búsqueda de ofertas). Más atrás: `dpl_FCrqXaVX5qk54bPXSv6UT5qgLpqf`. No volver a `dpl_2vRDc7pmuKsw2rbyyLB3BMLUP7VF`: le faltan mínimo 1, Meta y buscador. |
 | Banner de ofertas | Presente, con afiches (`data-ofertas-promos="1"`) |
 | Banner de promo | Presente, etiqueta `PROMO` (ya no dice Cyber Monday) |
 | Mínimo 1 producto | Vigente |
@@ -37,6 +37,7 @@
 | 10 | Admin de ofertas: imagen de campaña validada (`admin/offers.*`, Firebase) | en `fix/home-banners-especiales` | `fix/home-banners-especiales` | No |
 | 11 | Afiches de ofertas y 2x, más pestaña Promociones (sin cambiar el precio; SQL `384_banner_promotions`). Desde `2041b8c` las promos quedan siempre delante, en negro con el monto en amarillo, y el texto del 2x entra en la tarjeta. Siguen rotando cada 6 horas dentro de su grupo (0, 6, 12 y 18 ART). El clic se mide en GA (`banner_click` + `promo_name`) y Meta (`BannerClick`) | `d84a2f1`, `c22f272`, `2041b8c` | `feat/promociones-banner` | Sí (`data-ofertas-promos="1"`) |
 | 12 | Admin legacy `/admin/products.html`: peso y medidas (alto/ancho/largo/peso), características de calzado (`product-features.js`), datos Mercado Libre (`product-meli.js`), tablas de talles ampliadas | recuperado de carpetas de staging Firebase que no eran repos git (Oct 27–28); commit `1a03086` | `fix/admin-restaurar-products-staging` | Sí (3 marcadores de admin) |
+| 13 | Buscador: "oferta", "ofertas", "promo", "promociones" encuentran los productos con `OfertaActiva` o `PromoActiva` (`commercialOfferTerms` en `nj/lib/search/search-score.ts`, usado también por `search-index.ts`). Verificado en el deploy: `/calzado?q=ofertas` → 55 productos con etiqueta OFERTA. Vive solo en `feat/nj-busqueda-ofertas` hasta el merge a `nj-main`. | `2a696d1` | `feat/nj-busqueda-ofertas` | No (búsqueda del lado del cliente; se verificó a mano) |
 
 Cada vez que una funcionalidad llega a producción: agregar fila acá **y** su marcador en `test/smoke-prod-nj-markers.mjs`.
 

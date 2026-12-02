@@ -1,6 +1,6 @@
 # 78 · Pedido cerrado y vacío en Retiro (A59569) · 2026-12-02
 
-**Estado:** reparación de datos aprobada (SQL **no aplicado** por el agente; borra el pedido sin reingresar stock); migración 414 **aprobada por el usuario, probada en PGlite, pendiente de aplicar**; cambios del panel en la rama `fix/pedido-cerrado-vacio-retiro`, sin publicar.
+**Estado:** reparación de datos **EJECUTADA el 2026-12-02 12:25 (AR)** por el usuario en el SQL Editor (verificado en solo lectura, ver abajo); migración 414 **aprobada por el usuario, probada en PGlite, pendiente de aplicar**; cambios del panel en la rama `fix/pedido-cerrado-vacio-retiro`, sin publicar.
 
 ## Qué pasó (TÉCNICA VERIFICADA con lectura de producción, solo SELECT)
 
@@ -22,7 +22,7 @@ Quién cerró el pedido el 1/12 no está probado.
 
 `supabase/data-fixes/2026-12-02_A59569_danna_duarte_borrar_sin_reingreso_de_stock.sql`: una transacción que usa la RPC oficial `rpc_remove_order_item_restore_stock(item, false)` (impersonando a un admin) para los 4 ítems; el último ítem elimina el pedido vacío vía `maint_try_delete_order_if_eligible` (queda fila en `order_empty_deletion_audit`). Con guardas (pedido, cliente, estado `closed`, exactamente 4 ítems cancelados) y verificación de que el stock no cambia. **Lo corre una persona en el SQL Editor de fyl-core** (el agente no tiene conexión directa a Postgres).
 
-Verificación posterior (solo lectura): el pedido no existe, 1 fila de auditoría, 4 filas `quitado_sin_reingreso` en `stock_history`, stock sin cambios en los 4 talles.
+**Ejecución y verificación (2026-12-02, solo lectura):** el pedido A59569 y sus ítems ya no existen; `order_empty_deletion_audit` tiene 1 fila (15:25 UTC); `stock_history` tiene 4 filas `quitado_sin_reingreso` con `stock_before = stock_after` (2f65f0ba/39 975, 2f65f0ba/37 964, 4db181db/38 982, cb1401dc/40 992). El SQL Editor mostró `42P01 relation _fix_stock_before does not exist` pese a que los cambios se aplicaron: la tabla temporal `ON COMMIT DROP` no sobrevive en el editor; el error vino de la verificación final, no de los cambios. Para futuros data-fixes en el SQL Editor: no usar tablas temporales, guardar la foto previa en variables dentro de un único bloque `DO`.
 
 Nota: la RPC también resta `reserved_qty` por ítem (con `greatest(..., 0)`); es el comportamiento normal del ✓ de Cancelados.
 ## Prevención

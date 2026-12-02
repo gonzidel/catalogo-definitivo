@@ -182,6 +182,22 @@ function tokensFromTags(raw: string): string[] {
   return expandWithStems(out);
 }
 
+/** Términos que hacen encontrable un producto marcado en oferta o promo. */
+export function commercialOfferTerms(product: GroupedProduct): string[] {
+  const offerRaw = String(product.OfertaActiva ?? "").trim().toLowerCase();
+  const offerOn =
+    product.OfertaActiva === true ||
+    offerRaw === "true" ||
+    offerRaw === "t" ||
+    offerRaw === "1";
+  const promoRaw = String(product.PromoActiva ?? "").trim();
+  const promoOn =
+    promoRaw.length > 0 &&
+    !["false", "f", "0", "no"].includes(promoRaw.toLowerCase());
+  if (!offerOn && !promoOn) return [];
+  return ["oferta", "ofertas", "promo", "promocion", "promociones"];
+}
+
 export function normalizeProductFields(
   product: GroupedProduct,
   profileTerms: string[] = []
@@ -208,6 +224,8 @@ export function normalizeProductFields(
     )
   );
 
+  const commercial = commercialOfferTerms(product);
+
   return {
     articulo,
     articuloCompact,
@@ -216,7 +234,7 @@ export function normalizeProductFields(
     descripcion,
     filtro1: tokensFromTags(product.Filtro1 ?? ""),
     filtro2: tokensFromTags(product.Filtro2 ?? ""),
-    filtro3: tokensFromTags(product.Filtro3 ?? ""),
+    filtro3: tokensFromTags(product.Filtro3 ?? "").concat(commercial),
     color: colorFamilies,
     categoria: tokensOf(product.Categoria ?? ""),
     details: tokensFromTags(product.DetallesSimilitud ?? ""),

@@ -5,7 +5,11 @@
 import { normalizeText, tokenizeNormalized } from "@/lib/search/normalize";
 import { stemEsToken, stemVariants } from "@/lib/search/stem-es";
 import { colorToFamilies } from "@/lib/search/color-families";
-import { compactSku, splitTagField } from "@/lib/search/search-score";
+import {
+  commercialOfferTerms,
+  compactSku,
+  splitTagField,
+} from "@/lib/search/search-score";
 import type { GroupedProduct } from "@/types/catalog";
 import type { SearchDictionary } from "@/lib/search/types";
 import type { SearchProfilePublic } from "@/lib/search/search-profiles-types";
@@ -150,6 +154,7 @@ export function buildSearchIndex(
     );
 
     const filtro1 = tokensFromTags(product.Filtro1 ?? "");
+    const commercial = commercialOfferTerms(product);
     const indexed: IndexedProduct = {
       product,
       articulo: [articuloNorm, articuloCompact].filter(Boolean),
@@ -159,7 +164,7 @@ export function buildSearchIndex(
       descripcion,
       filtro1,
       filtro2: tokensFromTags(product.Filtro2 ?? ""),
-      filtro3: tokensFromTags(product.Filtro3 ?? ""),
+      filtro3: tokensFromTags(product.Filtro3 ?? "").concat(commercial),
       colorFamilies,
       categoria: expandStems(tokensOf(product.Categoria ?? "")),
       details: tokensFromTags(product.DetallesSimilitud ?? ""),
@@ -177,6 +182,7 @@ export function buildSearchIndex(
     const allTokens = new Set([
       ...filtro1,
       ...indexed.filtro2,
+      ...indexed.filtro3,
       ...indexed.nombre,
       ...colorFamilies,
       ...profileTerms,

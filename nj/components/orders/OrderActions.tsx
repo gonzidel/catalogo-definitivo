@@ -14,6 +14,7 @@ import {
   otherBoardButtonLabel,
   otherBoardTitle,
 } from "@/lib/orders/board-scope";
+import { describeMoveDestination } from "@/lib/orders/existing-order-hint";
 import { fetchPendingStockReturnQty, loadPaymentMethods } from "@/lib/supabase/order-queries";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useOrdersStore } from "@/hooks/useOrders";
@@ -92,6 +93,10 @@ export default function OrderActions({ order, draftMode = false }: OrderActionsP
   const showEdit = canEditOrder(column, order);
   const moveBoardLabel = otherBoardButtonLabel(boardScope);
   const moveBoardTargetTitle = otherBoardTitle(boardScope);
+  const moveDestination = describeMoveDestination(order, boardScope);
+  // Apartados y Cerrados no son la vista inicial en el celular: viven en el menú ☰ del tablero.
+  const showMobileMenuHint =
+    moveDestination.columnLabel === "Apartados" || moveDestination.columnLabel === "Cerrados";
 
   useEffect(() => {
     if (!closeModalOpen || boardScope === "local_pickup") return;
@@ -313,7 +318,10 @@ export default function OrderActions({ order, draftMode = false }: OrderActionsP
             </h3>
             <p className="order-modal__text">
               ¿Confirmar envío a {moveBoardTargetTitle}? El pedido saldrá de esta lista
-              y aparecerá en el otro tablero.
+              y aparecerá en el otro tablero, en <strong>{moveDestination.location}</strong>.
+              {showMobileMenuHint
+                ? ` En el celular está en el menú ☰ → ${moveDestination.columnLabel}.`
+                : null}
             </p>
             <div className="order-modal__actions">
               <button

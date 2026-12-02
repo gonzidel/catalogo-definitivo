@@ -44,7 +44,11 @@ import {
   validateNewLocalCustomerForm,
   type NewLocalCustomerFormInput,
 } from "@/lib/supabase/public-sales-customer-directory";
-import { fetchOrderById } from "@/lib/supabase/order-queries";
+import { fetchOrderById, rpcRevertOrderToPicked } from "@/lib/supabase/order-queries";
+import {
+  describeExistingOrder,
+  type ExistingOrderHint,
+} from "@/lib/orders/existing-order-hint";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useOrdersStore, refreshAndMaybeAutoClose } from "@/hooks/useOrders";
 import OrderEditExtrasPanel from "./OrderEditExtrasPanel";
@@ -113,7 +117,7 @@ export default function OrderCreateModal({ onClose }: OrderCreateModalProps) {
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
   const [duplicateOrder, setDuplicateOrder] = useState<
-    { id: string; order_number: string | null; status: string } | null
+    { id: string; order_number: string | null; status: string; hint: ExistingOrderHint | null } | null
   >(null);
 
   const draftQty = draft.reduce((n, i) => n + (Number(i.quantity) || 0), 0);
@@ -271,6 +275,33 @@ export default function OrderCreateModal({ onClose }: OrderCreateModalProps) {
     }
   };
 
+  /**
+   * Pedido cerrado y sin productos (todo cancelado): no sirve para agregarle nada.
+   * Se lo reabre (vuelve a Apartados / Cancelados) para que el admin confirme los ✓
+   * de stock y el pedido vacío se elimine solo; después puede crear el pedido nuevo.
+   */
+  const handleReopenEmptyOrder = async () => {
+    if (!duplicateOrder) return;
+    setBusy(true);
+    setErrorMsg("");
+    try {
+      const supabase = getSupabaseBrowserClient();
+      await rpcRevertOrderToPicked(supabase, duplicateOrder.id);
+      const refreshed = await fetchOrderById(supabase, duplicateOrder.id);
+      if (refreshed) patchOrder(refreshed);
+      const where = refreshed ? describeExistingOrder(refreshed).location : "el tablero";
+      const num = duplicateOrder.order_number ? ` ${duplicateOrder.order_number}` : "";
+      showToast(
+        `Pedido${num} reabierto: ahora está en ${where}. Confirmá los ✓ de los productos cancelados para devolver el stock y volvé a crear el pedido.`,
+        "success"
+      );
+      onClose();
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "No se pudo reabrir el pedido.");
+      setBusy(false);
+    }
+  };
+
   const handleCreate = async () => {
     if (!customer || draft.length === 0) return;
     setBusy(true);
@@ -288,7 +319,16 @@ export default function OrderCreateModal({ onClose }: OrderCreateModalProps) {
           ? await findOpenRetiroOrderForCustomer(supabase, ordersCustomerId)
           : await findOpenOrderForCustomer(supabase, ordersCustomerId);
         if (openOrder) {
-          setDuplicateOrder(openOrder);
+          // Dónde está y si está vacío: el aviso lo usa para orientar al admin.
+          // Si no se puede leer el pedido, se muestra el aviso básico de siempre.
+          let hint: ExistingOrderHint | null = null;
+          try {
+            const full = await fetchOrderById(supabase, openOrder.id);
+            if (full) hint = describeExistingOrder(full);
+          } catch {
+            hint = null;
+          }
+          setDuplicateOrder({ ...openOrder, hint });
           setBusy(false);
           return;
         }
@@ -466,27 +506,55 @@ export default function OrderCreateModal({ onClose }: OrderCreateModalProps) {
 
         {duplicateOrder ? (
           <div className="order-create-duplicate-banner">
-            <p>
-              Este cliente ya tiene un pedido {duplicateOrder.status === "closed" ? "cerrado" : "activo"} (
-              {duplicateOrder.order_number ? `Nº ${duplicateOrder.order_number}` : "sin número"}). Los envíos,
-              descuentos y extras generales de este formulario no se aplican en este caso: solo se agregarán los
-              productos y extras especiales al pedido existente.
-              {duplicateOrder.status === "closed" && (
-                <> Al estar cerrado, ya no es editable desde la web por el cliente — solo desde el panel.</>
-              )}
-            </p>
+            {duplicateOrder.hint?.kind === "closed_empty" ? (
+              <p>
+                Este cliente tiene el pedido{" "}
+                {duplicateOrder.order_number ? `Nº ${duplicateOrder.order_number}` : "sin número"} cerrado y{" "}
+                <strong>sin productos</strong> (todo cancelado). Está en{" "}
+                <strong>{duplicateOrder.hint.location}</strong>. Agregarle productos lo dejaría como un
+                envío cerrado. Reabrilo, confirmá los ✓ de los productos cancelados para devolver el stock y
+                después creá el pedido nuevo.
+              </p>
+            ) : (
+              <p>
+                Este cliente ya tiene un pedido {duplicateOrder.status === "closed" ? "cerrado" : "activo"} (
+                {duplicateOrder.order_number ? `Nº ${duplicateOrder.order_number}` : "sin número"})
+                {duplicateOrder.hint ? (
+                  <>
+                    {" "}
+                    que está en <strong>{duplicateOrder.hint.location}</strong>
+                  </>
+                ) : null}
+                . Los envíos, descuentos y extras generales de este formulario no se aplican en este caso: solo
+                se agregarán los productos y extras especiales al pedido existente.
+                {duplicateOrder.status === "closed" && (
+                  <> Al estar cerrado, ya no es editable desde la web por el cliente — solo desde el panel.</>
+                )}
+              </p>
+            )}
             <div className="order-modal__actions">
               <button type="button" className="order-card__btn" disabled={busy} onClick={() => setDuplicateOrder(null)}>
                 Cancelar
               </button>
-              <button
-                type="button"
-                className="order-card__btn order-card__btn--primary"
-                disabled={busy}
-                onClick={() => void handleCreate()}
-              >
-                Agregar al pedido existente
-              </button>
+              {duplicateOrder.hint?.kind === "closed_empty" ? (
+                <button
+                  type="button"
+                  className="order-card__btn order-card__btn--primary"
+                  disabled={busy}
+                  onClick={() => void handleReopenEmptyOrder()}
+                >
+                  Reabrir pedido
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  className="order-card__btn order-card__btn--primary"
+                  disabled={busy}
+                  onClick={() => void handleCreate()}
+                >
+                  Agregar al pedido existente
+                </button>
+              )}
             </div>
           </div>
         ) : (

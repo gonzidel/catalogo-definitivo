@@ -3,7 +3,6 @@
 import { create } from "zustand";
 import {
   filterOrdersForColumn,
-  getOrderKanbanColumn,
   isFinalOrderStatus,
   shouldAutoCloseAfterCustomerRequest,
 } from "@/lib/orders/classification";
@@ -11,7 +10,6 @@ import {
   filterOrdersByBoardScope,
   orderBelongsOnKanban,
   otherBoardScope,
-  otherBoardTitle,
   realtimeChannelForScope,
   waitingLocalLabel,
   type BoardScope,
@@ -27,6 +25,7 @@ import {
   parseStockPendingReasonConflict,
 } from "@/lib/orders/domain";
 import { retryNetworkStockPendingOrder } from "@/lib/supabase/order-edit";
+import { describeMoveDestination } from "@/lib/orders/existing-order-hint";
 import { useExpiryWarnSentStore } from "@/lib/orders/expiry-warning-sent";
 import { normalizeSize } from "@/lib/utils/size-normalizer";
 import {
@@ -1245,37 +1244,15 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
     if (!order) return;
 
     const targetScope = otherBoardScope(get().boardScope);
-    const targetTitle = otherBoardTitle(get().boardScope);
     set({ loadingAction: orderId });
 
     try {
       const supabase = getSupabaseBrowserClient();
       await updateOrderKanbanScope(supabase, orderId, order.notes, targetScope);
       get().removeOrder(orderId);
-      const movedAt = new Date().toISOString();
-      const movedNotes = applyOrderNotesPatch(order.notes, {
-        kanban_scope: targetScope,
-        retiro_origin: targetScope === "local_pickup" ? "moved_from_orders" : null,
-        moved_to_local_at: targetScope === "local_pickup" ? movedAt : null,
-      });
-      const destCol = getOrderKanbanColumn({ ...order, notes: movedNotes });
-      const destHint =
-        destCol === "picked"
-          ? targetScope === "local_pickup"
-            ? " → Apartados (arriba)"
-            : " → Apartados"
-          : destCol === "active"
-            ? " → Activos"
-            : destCol === "waiting"
-              ? " → Espera"
-              : destCol === "cancelled"
-                ? " → Cancelados"
-                : destCol === "expired"
-                  ? " → Vencido"
-                  : destCol === "closed"
-                    ? " → Cerrados"
-                    : "";
-      get().showToast(`Pedido enviado a ${targetTitle}${destHint}`, "success");
+      const dest = describeMoveDestination(order, get().boardScope);
+      const num = order.order_number ? ` ${order.order_number}` : "";
+      get().showToast(`Pedido${num} enviado a ${dest.location}`, "success");
     } catch (err) {
       set({ orders: snapshot });
       get().showToast(getErrorMessage(err), "error");

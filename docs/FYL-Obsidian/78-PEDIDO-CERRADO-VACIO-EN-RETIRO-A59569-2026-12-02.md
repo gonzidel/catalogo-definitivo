@@ -1,0 +1,48 @@
+# 78 · Pedido cerrado y vacío en Retiro (A59569) · 2026-12-02
+
+**Estado:** reparación de datos aprobada (SQL **no aplicado** por el agente); migración 414 **escrita y probada en PGlite, no aplicada en producción**; cambios del panel en la rama `fix/pedido-cerrado-vacio-retiro`, sin publicar.
+
+## Qué pasó (TÉCNICA VERIFICADA con lectura de producción, solo SELECT)
+
+Clienta Danna Duarte, pedido **A59569** (perfil SEDE, Contra Reembolso):
+
+1. El pedido se pasó de Pedidos a Retiro (`kanban_scope = local_pickup`, `retiro_origin = moved_from_orders`). El transporte siguió siendo SEDE.
+2. Los 4 pares apartados (`picked`) se cancelaron. Cancelar un ítem ya apartado **no devuelve stock** (hace falta el ✓ del admin con `rpc_remove_order_item_restore_stock`), así que el stock quedó descontado y los ítems en Cancelados.
+3. La marca `notes.customer_requested_close` quedó persistida. El pedido se cerró (COD, total $0) y `rpc_enqueue_customer_closed_notifications` (321) generó el aviso "pedido finalizado, $0, abonalo al transportista": calcula la categoría por el nombre del transporte (SEDE → COD) e ignora el tablero Retiro y el total 0.
+4. Un pedido `closed` sin entregar cuenta como el pedido abierto de la clienta (`orders_one_open_per_customer_idx`), así que "Nuevo pedido manual" quedó bloqueado. El modal no decía dónde estaba el pedido ni que estaba vacío.
+5. En el celular el tablero Retiro abre en **Activos**; Apartados y Cerrados viven en el menú ☰, por eso las chicas del local "no lo encontraban". No existe búsqueda global entre columnas (la búsqueda es por columna).
+
+Quién cerró el pedido el 1/12 no está probado.
+
+## Reparación de datos
+
+`supabase/data-fixes/2026-12-02_A59569_danna_duarte_devolver_stock_y_borrar.sql`: una transacción que usa la RPC oficial `rpc_remove_order_item_restore_stock(item, true)` (impersonando a un admin) para los 4 ítems; el último ítem elimina el pedido vacío vía `maint_try_delete_order_if_eligible` (queda fila en `order_empty_deletion_audit`). Con guardas (pedido, cliente, estado `closed`, exactamente 4 ítems cancelados) y verificación de stock +1 por talle antes del COMMIT. **Lo corre una persona en el SQL Editor de fyl-core.**
+
+Verificación posterior (solo lectura): el pedido no existe, 1 fila de auditoría, 4 filas `cancelacion_confirmada_reingreso` en `stock_history`, stock +1 en los 4 talles.
+
+## Prevención
+
+### Base de datos: `supabase/canonical/414_guard_cierre_sin_productos_y_retiro.sql` (+ ROLLBACK + tests)
+
+| Cambio | Función |
+|---|---|
+| Cerrar sin ningún ítem `picked` falla: "No se puede cerrar un pedido sin productos" | `rpc_close_order` |
+| La clienta no puede pedir cierre sin productos vivos; un pedido en Retiro (`kanban_scope`, `local_deferred_pickup` o transporte "retira local") **no** se cierra como envío (`closed:false`, `local_pickup:true`) | `rpc_customer_request_close` |
+| No se genera aviso si el pedido está en Retiro ni si el total es 0 (`skipped`, `retiro_board` / `empty_total`) | `rpc_enqueue_customer_closed_notifications` |
+
+Prueba local (PGlite con tablas simuladas; 7 escenarios antes / después / después del rollback): antes de la 414 el pedido vacío se cierra y genera el aviso COD de $0; después falla; los envíos normales no cambian; el rollback vuelve exactamente al comportamiento anterior. **No se probó contra producción**: las guardas de huella (`canonical:354/351/321`) abortan si el cuerpo en vivo difiere.
+
+> **Decisión de negocio a confirmar (PED-07):** los bloques `-- [RETIRO]` asumen que un pedido que está en el tablero Retiro se retira en el local y no recibe aviso de transportista. Si no es así, quitar solo esos bloques.
+
+### Panel `nj/`
+
+- `lib/orders/existing-order-hint.ts` (+ test, 16 pruebas pasan con board-scope): `describeExistingOrder` (abierto / cerrado con productos / cerrado vacío + "Retiro → Cerrados") y `describeMoveDestination`.
+- `OrderCreateModal`: el aviso de pedido existente dice dónde está. Si está cerrado y sin productos ofrece **Reabrir pedido** (`rpc_revert_order_to_picked`) en lugar de "Agregar al pedido existente"; al reabrirlo queda en Cancelados para confirmar los ✓ de stock y que se elimine solo.
+- `OrderActions` / `useOrders.moveOrderToOtherBoard`: el cartel de confirmación y el aviso posterior nombran tablero y columna ("Retiro → Cerrados", con la pista del menú ☰ en celular) y el número de pedido.
+
+## Deuda restante
+
+- Búsqueda global por clienta entre todas las columnas (hoy es por columna). Sin implementar.
+- Elegir la columna inicial de Retiro en celular.
+- Aplicar 414 en producción (requiere aprobación explícita) y publicar el panel (flujo de `FYL-NJ-Deploy-No-Pisar`).
+- Confirmar si se envió a Danna el aviso erróneo de $0 / transportista (07:26 AR) y corregirlo con ella.

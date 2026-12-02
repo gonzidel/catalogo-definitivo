@@ -1,6 +1,6 @@
 # 78 · Pedido cerrado y vacío en Retiro (A59569) · 2026-12-02
 
-**Estado:** reparación de datos aprobada (SQL **no aplicado** por el agente); migración 414 **escrita y probada en PGlite, no aplicada en producción**; cambios del panel en la rama `fix/pedido-cerrado-vacio-retiro`, sin publicar.
+**Estado:** reparación de datos aprobada (SQL **no aplicado** por el agente; borra el pedido sin reingresar stock); migración 414 **aprobada por el usuario, probada en PGlite, pendiente de aplicar**; cambios del panel en la rama `fix/pedido-cerrado-vacio-retiro`, sin publicar.
 
 ## Qué pasó (TÉCNICA VERIFICADA con lectura de producción, solo SELECT)
 
@@ -16,10 +16,15 @@ Quién cerró el pedido el 1/12 no está probado.
 
 ## Reparación de datos
 
-`supabase/data-fixes/2026-12-02_A59569_danna_duarte_devolver_stock_y_borrar.sql`: una transacción que usa la RPC oficial `rpc_remove_order_item_restore_stock(item, true)` (impersonando a un admin) para los 4 ítems; el último ítem elimina el pedido vacío vía `maint_try_delete_order_if_eligible` (queda fila en `order_empty_deletion_audit`). Con guardas (pedido, cliente, estado `closed`, exactamente 4 ítems cancelados) y verificación de stock +1 por talle antes del COMMIT. **Lo corre una persona en el SQL Editor de fyl-core.**
+**Por qué llegó a $0 (confirmado por el usuario, 2026-12-02):** los pares se vendieron por otro lado sin pasar por el pedido y después los admin quitaron los productos del pedido; el pedido quedó vacío y se cerró.
 
-Verificación posterior (solo lectura): el pedido no existe, 1 fila de auditoría, 4 filas `cancelacion_confirmada_reingreso` en `stock_history`, stock +1 en los 4 talles.
+**Decisión de stock (usuario):** esas ventas **no se registraron** en el sistema, por lo que el descuento del pedido es el único registrado. Se borra el pedido **sin devolver stock** (devolverlo crearía 4 pares fantasma). Esto reemplaza el plan inicial de devolver +1.
 
+`supabase/data-fixes/2026-12-02_A59569_danna_duarte_borrar_sin_reingreso_de_stock.sql`: una transacción que usa la RPC oficial `rpc_remove_order_item_restore_stock(item, false)` (impersonando a un admin) para los 4 ítems; el último ítem elimina el pedido vacío vía `maint_try_delete_order_if_eligible` (queda fila en `order_empty_deletion_audit`). Con guardas (pedido, cliente, estado `closed`, exactamente 4 ítems cancelados) y verificación de que el stock no cambia. **Lo corre una persona en el SQL Editor de fyl-core** (el agente no tiene conexión directa a Postgres).
+
+Verificación posterior (solo lectura): el pedido no existe, 1 fila de auditoría, 4 filas `quitado_sin_reingreso` en `stock_history`, stock sin cambios en los 4 talles.
+
+Nota: la RPC también resta `reserved_qty` por ítem (con `greatest(..., 0)`); es el comportamiento normal del ✓ de Cancelados.
 ## Prevención
 
 ### Base de datos: `supabase/canonical/414_guard_cierre_sin_productos_y_retiro.sql` (+ ROLLBACK + tests)

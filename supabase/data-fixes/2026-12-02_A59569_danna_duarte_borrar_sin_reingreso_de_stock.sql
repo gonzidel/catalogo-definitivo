@@ -1,31 +1,38 @@
--- 2026-12-02 | Data-fix A59569 (Danna Duarte, cliente 5211) | SIN EJECUTAR hasta aprobación explícita
+-- 2026-12-02 | Data-fix A59569 (Danna Duarte, cliente 5211) | APROBADO por el usuario (sin reingreso de stock)
+-- Lo ejecuta una persona en el SQL Editor de fyl-core: el agente no tiene conexión directa a Postgres.
 --
 -- Situación (auditada en fyl-core, solo lectura):
 --   orders.id = 1a576175-33c4-4e15-a402-5a42303a9b21, order_number A59569, status closed, total 0,
 --   4 order_items TODOS cancelled (cancelled_from_status = picked) y con order_item_stock_sources
---   qty 1 cada uno en Almacén General (bec14f04-...): el stock sigue descontado, sin devolver.
+--   qty 1 cada uno en Almacén General (bec14f04-...).
 --   Es un pedido cerrado y vacío que bloquea crear uno nuevo para la clienta.
+--
+-- DECISIÓN (usuario, 2026-12-02): esos pares se vendieron por otro lado SIN registrarse en el sistema.
+--   El descuento del pedido es el único registrado, así que NO se devuelve stock: devolverlo crearía
+--   4 pares fantasma. (Si en cambio la otra venta sí se hubiera registrado, habría que usar `true`.)
 --
 -- Qué hace (una sola transacción; si algo no coincide, aborta y no cambia nada):
 --   1) Guardas: el pedido sigue siendo A59569, de Danna, closed y con exactamente 4 ítems cancelled.
 --   2) Toma una foto del stock de los 4 talles en Almacén General.
 --   3) Actúa como admin (gonzidel@gmail.com, super_admin) para que auth.uid() funcione y llama, ítem por
---      ítem, a la MISMA función que usa el ✓ de Cancelados: rpc_remove_order_item_restore_stock(item, true).
---      Esa función devuelve el stock por fuentes, registra stock_history ('cancelacion_confirmada_reingreso'),
---      baja reserved_qty y, al quedar vacío, borra el pedido dejando fila en order_empty_deletion_audit.
---   4) Verifica: pedido inexistente, +1 de stock en cada uno de los 4 talles, 0 ítems huérfanos.
+--      ítem, a la MISMA función que usa el ✓ de Cancelados: rpc_remove_order_item_restore_stock(item, false).
+--      Con false NO modifica variant_size_warehouse_stock; registra stock_history ('quitado_sin_reingreso',
+--      antes = después), baja reserved_qty y, al quedar vacío, borra el pedido dejando fila en
+--      order_empty_deletion_audit.
+--   4) Verifica: pedido inexistente, stock SIN cambios en los 4 talles, 0 ítems huérfanos.
 --
 -- Efectos colaterales por FK ON DELETE CASCADE: se borran sus 3 avisos de admin_order_message_notifications
 -- (customer_closed_cod, ya copiados/descartados) y las 4 filas de order_items.
--- NO toca: customers, carts (el carrito open de la clienta queda vacío), otros pedidos ni otro stock.
+-- NO toca: customers, carts (el carrito open de la clienta queda vacío), otros pedidos ni stock.
 --
 -- Riesgo: BAJO (misma ruta que el botón ✓ + borrado de pedido vacío ya usado en producción).
 -- Rollback: la transacción aborta sola si falla. Después de COMMIT no hay "deshacer" automático; se
---   reconstruiría con otro pedido manual (stock: ajustar a mano -1 en los 4 talles y revisar stock_history).
+--   reconstruiría con otro pedido manual (el stock no se modifica, así que no hay nada que revertir ahí).
 -- Verificación posterior (solo lectura):
 --   select id from orders where order_number = 'A59569';                           -- 0 filas
 --   select * from order_empty_deletion_audit where order_number = 'A59569';        -- 1 fila
 --   select * from stock_history where notes like '%order_item=%' and created_at > now() - interval '1 hour';
+--     -- 4 filas 'quitado_sin_reingreso'
 
 BEGIN;
 
@@ -86,17 +93,21 @@ BEGIN
     RAISE EXCEPTION 'Abortado: auth.uid() no resolvió a un admin';
   END IF;
 
-  -- 3) Misma ruta que el ✓ de Cancelados, ítem por ítem (el último borra el pedido vacío)
+  -- 3) Misma ruta que el ✓ de Cancelados, ítem por ítem, SIN reingresar stock
+  --    (el último ítem borra el pedido vacío)
   FOREACH v_id IN ARRAY v_ids LOOP
-    v_res := public.rpc_remove_order_item_restore_stock(v_id, true);
+    v_res := public.rpc_remove_order_item_restore_stock(v_id, false);
     IF v_res IS NULL OR (v_res->>'ok')::boolean IS DISTINCT FROM true THEN
       RAISE EXCEPTION 'Abortado: la RPC no devolvió ok para el ítem % (%)', v_id, v_res;
+    END IF;
+    IF coalesce((v_res->>'restored_stock')::boolean, false) THEN
+      RAISE EXCEPTION 'Abortado: la RPC reingresó stock para el ítem % y no debía (%)', v_id, v_res;
     END IF;
   END LOOP;
 
   -- 4) Verificaciones
   IF EXISTS (SELECT 1 FROM public.orders WHERE id = c_order) THEN
-    RAISE EXCEPTION 'Abortado: el pedido A59569 sigue existiendo tras devolver los ítems';
+    RAISE EXCEPTION 'Abortado: el pedido A59569 sigue existiendo tras quitar los ítems';
   END IF;
   IF EXISTS (SELECT 1 FROM public.order_items WHERE order_id = c_order) THEN
     RAISE EXCEPTION 'Abortado: quedaron ítems huérfanos';
@@ -107,9 +118,9 @@ BEGIN
     JOIN public.variant_size_warehouse_stock s
       ON s.variant_id = b.variant_id AND s.size = b.size
      AND s.warehouse_id = 'bec14f04-8b4a-4c99-97c6-36d6feef6bb0'
-    WHERE s.stock_qty IS DISTINCT FROM b.qty_before + 1
+    WHERE s.stock_qty IS DISTINCT FROM b.qty_before
   ) THEN
-    RAISE EXCEPTION 'Abortado: el stock no subió exactamente +1 en cada talle (¿venta simultánea?). Reintentar.';
+    RAISE EXCEPTION 'Abortado: el stock cambió en algún talle (¿venta simultánea?). Reintentar.';
   END IF;
   IF NOT EXISTS (SELECT 1 FROM public.order_empty_deletion_audit WHERE order_number = 'A59569') THEN
     RAISE EXCEPTION 'Abortado: falta la fila de auditoría de borrado';

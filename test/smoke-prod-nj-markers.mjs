@@ -51,6 +51,12 @@ const MARKERS = [
     expect: "data-ofertas-promos=\"1\"",
   },
   {
+    name: "TV del local: música sin video en pantalla",
+    path: "/tv-fyl-7k3q/",
+    kind: "html",
+    expect: "sin video",
+  },
+  {
     name: "Links de Meta /catalogo?sku=X van a la ficha",
     path: "/catalogo?sku=B6180",
     kind: "redirect",

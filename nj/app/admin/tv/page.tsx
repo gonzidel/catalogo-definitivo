@@ -24,10 +24,10 @@ export default async function AdminTvPage() {
     <main style={{ padding: "28px 20px", maxWidth: 900, margin: "0 auto" }}>
       <h1 style={{ margin: "0 0 8px", fontSize: 28 }}>TV del local</h1>
       <p style={{ margin: "0 0 20px", color: "#666", lineHeight: 1.45 }}>
-        Configurá la playlist de YouTube de la pantalla del local. Requiere
-        login de admin. La TV lee este valor del servidor (no del navegador de
-        la tele). Usá una playlist pública o no listada con{" "}
-        <code>list=PL…</code>.
+        Pegá los links de la música, uno por línea. La tele los pasa en orden,
+        sin mostrar el video. Requiere login de admin. Sirve el link de cada
+        tema de YouTube (con <code>v=</code> o <code>youtu.be</code>) o un
+        audio directo (<code>.mp3</code>).
       </p>
       <TvSettingsForm
         initialPlaylistId={data?.youtube_playlist_id ?? null}

@@ -51,13 +51,14 @@
 
     <div id="music-prompt" class="music-prompt is-hidden" role="status">
       <div class="music-prompt-card">
-        <p>Presioná <strong>OK</strong> o el ▶ del video abajo a la derecha</p>
-        <p class="music-prompt-sub">La música queda en loop. Si no suena, usá el play del mini YouTube.</p>
+        <p>Presioná <strong>OK</strong> en el control para que arranque la música</p>
+        <p class="music-prompt-sub">Después sigue sola, en loop, sin video.</p>
       </div>
     </div>
 
-    <!-- El iframe debe existir (no display:none) para que el audio pueda arrancar -->
-    <div id="yt-wrap" class="yt-wrap yt-wrap--boot">
+    <audio id="tv-audio" preload="none"></audio>
+    <!-- El iframe queda en la página (sin verse) porque YouTube no suena si no existe -->
+    <div id="yt-wrap" class="yt-wrap" aria-hidden="true">
       <div id="yt-player"></div>
     </div>
   </div>

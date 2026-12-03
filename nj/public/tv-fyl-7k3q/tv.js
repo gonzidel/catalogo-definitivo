@@ -4,9 +4,6 @@
 
   var CLOUD_NAME = "dnuedzuzm";
 
-  /** Override opcional solo para pruebas: ?pl=PLAYLIST_ID */
-  var DEFAULT_PLAYLIST_ID = "";
-
   /** Prefijo /nj cuando la app corre bajo /nj */
   function apiBase() {
     var path = window.location.pathname || "";
@@ -39,9 +36,17 @@
     burnShift: 0,
     ytPlayer: null,
     ytReady: false,
+    ytReadyWait: null,
     musicStarted: false,
     musicAudible: false,
-    playlistId: "",
+    userPaused: false,
+    tracks: [],
+    trackKey: "",
+    mode: "",
+    trackIndex: 0,
+    audioIndex: 0,
+    ytErrors: 0,
+    audio: null,
     musicWatchdog: null,
     unlockBound: false,
     batchLabel: "",
@@ -943,24 +948,75 @@
     }, msUntilNight());
   }
 
-  /* ——— YouTube (playlist desde Admin; autoplay mute + gesto para sonido) ——— */
+  /* ——— Música: varios links, sin video en pantalla ——— */
+  function hasTracks() {
+    return state.tracks && state.tracks.length > 0;
+  }
+
+  function classifyMusicLine(text) {
+    var line = String(text || "").replace(/^\s+|\s+$/g, "");
+    if (!line) return null;
+
+    var video = line.match(/[?&]v=([A-Za-z0-9_-]{11})/);
+    if (!video) video = line.match(/youtu\.be\/([A-Za-z0-9_-]{11})/);
+    if (!video) video = line.match(/youtube\.com\/(?:embed|shorts|live)\/([A-Za-z0-9_-]{11})/i);
+    if (video && /youtube|youtu\.be/i.test(line)) return { type: "yt", id: video[1] };
+    if (/^[A-Za-z0-9_-]{11}$/.test(line)) return { type: "yt", id: line };
+
+    if (/[?&]list=(?:RD|PLRD)/i.test(line)) return null;
+
+    var playlist = line.match(/[?&]list=(PL[A-Za-z0-9_-]+)/i);
+    if (playlist && /youtube|youtu\.be/i.test(line)) return { type: "ytlist", id: playlist[1] };
+
+    if (/^https?:\/\//i.test(line) && /\.(mp3|m4a|aac|ogg|wav)(\?|#|$)/i.test(line)) {
+      return { type: "audio", url: line };
+    }
+    return null;
+  }
+
+  function tracksFromText(text, legacyId) {
+    var lines = String(text || "").split(/\r?\n/);
+    var tracks = [];
+    var i;
+    var track;
+    for (i = 0; i < lines.length; i++) {
+      track = classifyMusicLine(lines[i]);
+      if (track) tracks.push(track);
+    }
+    if (!tracks.length && legacyId && /^PL/i.test(legacyId)) {
+      tracks.push({ type: "ytlist", id: legacyId });
+    }
+    return tracks;
+  }
+
+  function tracksKey(tracks) {
+    var parts = [];
+    var i;
+    for (i = 0; i < tracks.length; i++) {
+      parts.push(tracks[i].type + ":" + (tracks[i].id || tracks[i].url));
+    }
+    return parts.join("|");
+  }
+
   function syncMusicButtonLabel() {
     if (!els.musicBtn) return;
-    if (!state.playlistId) {
+    if (!hasTracks()) {
       els.musicBtn.textContent = "Música";
       return;
     }
-    if (!state.musicAudible) {
-      els.musicBtn.textContent = "Sonido";
-      return;
-    }
-    els.musicBtn.textContent = "Música ✓";
+    els.musicBtn.textContent = state.musicAudible ? "Música ✓" : "Sonido";
   }
 
   function showMusicPrompt(show) {
     if (!els.musicPrompt) return;
     if (show) els.musicPrompt.classList.remove("is-hidden");
     else els.musicPrompt.classList.add("is-hidden");
+  }
+
+  function setPromptSub(text) {
+    if (!els.musicPrompt) return;
+    var sub = els.musicPrompt.querySelector(".music-prompt-sub");
+    if (sub) sub.textContent = text;
   }
 
   function stopMusicWatchdog() {
@@ -970,32 +1026,11 @@
     }
   }
 
-  function startMusicWatchdog() {
-    stopMusicWatchdog();
-    state.musicWatchdog = setInterval(function () {
-      keepMusicPlaying();
-    }, 8000);
-  }
-
-  function keepMusicPlaying() {
-    if (!state.ytPlayer || !state.ytReady || !state.musicStarted) return;
+  function stopAudio() {
+    var audio = state.audio || qs("tv-audio");
+    if (!audio) return;
     try {
-      var st = state.ytPlayer.getPlayerState();
-      // -1 unstarted, 0 ended, 2 paused, 5 cued
-      if (st === 0) {
-        try {
-          state.ytPlayer.playVideoAt(0);
-        } catch (e0) {
-          state.ytPlayer.playVideo();
-        }
-      } else if (st === -1 || st === 2 || st === 5) {
-        state.ytPlayer.playVideo();
-      }
-      if (state.musicAudible) {
-        try {
-          state.ytPlayer.unMute();
-        } catch (e1) {}
-      }
+      audio.pause();
     } catch (e) {}
   }
 
@@ -1008,106 +1043,356 @@
     }
     state.ytPlayer = null;
     state.ytReady = false;
-    state.musicStarted = false;
-    state.musicAudible = false;
-    if (els.ytWrap) {
-      els.ytWrap.classList.add("yt-wrap--boot");
-      els.ytWrap.innerHTML = '<div id="yt-player"></div>';
+    state.ytReadyWait = null;
+    if (els.ytWrap) els.ytWrap.innerHTML = '<div id="yt-player"></div>';
+  }
+
+  function audibleFlags(player) {
+    try {
+      if (state.musicAudible) {
+        player.unMute();
+        player.setVolume(70);
+      } else {
+        player.mute();
+        player.setVolume(0);
+      }
+      player.playVideo();
+    } catch (e) {}
+  }
+
+  function audioList() {
+    var urls = [];
+    var i;
+    for (i = 0; i < state.tracks.length; i++) {
+      if (state.tracks[i].type === "audio") urls.push(state.tracks[i].url);
+    }
+    return urls;
+  }
+
+  function ensureAudio() {
+    if (state.audio) return state.audio;
+    state.audio = qs("tv-audio");
+    if (!state.audio) return null;
+    state.audio.addEventListener("ended", function () {
+      if (state.userPaused) return;
+      if (state.mode === "audio") playAudioAt(state.audioIndex + 1);
+      else if (state.mode === "mixed") playMixed(state.trackIndex + 1);
+    });
+    state.audio.addEventListener("error", function () {
+      state.ytErrors += 1;
+      if (state.ytErrors > state.tracks.length + 2) {
+        setPromptSub("No se pudo abrir esos audios. Revisá que el link sea un archivo .mp3 directo.");
+        showMusicPrompt(true);
+        return;
+      }
+      if (state.mode === "audio") playAudioAt(state.audioIndex + 1);
+      else if (state.mode === "mixed") playMixed(state.trackIndex + 1);
+    });
+    return state.audio;
+  }
+
+  function playAudioAt(i) {
+    var urls = audioList();
+    var audio;
+    var pending;
+    if (!urls.length) return;
+    if (i >= urls.length) i = 0;
+    if (i < 0) i = 0;
+    state.audioIndex = i;
+    audio = ensureAudio();
+    if (!audio) return;
+    audio.src = urls[i];
+    audio.volume = 0.8;
+    audio.muted = !state.musicAudible;
+    pending = audio.play();
+    if (pending && pending.catch) {
+      pending.catch(function () {
+        if (!state.musicAudible) showMusicPrompt(true);
+      });
     }
   }
 
-  function setPlaylistFromServer(id) {
-    var next = String(id || "").trim();
-    var prev = state.playlistId || "";
-    if (next === prev) {
-      syncMusicButtonLabel();
-      if (state.playlistId && !state.ytPlayer) createYtPlayer({ muted: true });
+  function playMixed(i) {
+    var track;
+    var audio;
+    var pending;
+    if (!state.tracks.length) return;
+    if (i >= state.tracks.length) i = 0;
+    if (i < 0) i = 0;
+    state.trackIndex = i;
+    track = state.tracks[i];
+    if (track.type === "audio") {
+      try {
+        if (state.ytPlayer && state.ytReady) state.ytPlayer.pauseVideo();
+      } catch (e0) {}
+      audio = ensureAudio();
+      if (!audio) return;
+      audio.src = track.url;
+      audio.volume = 0.8;
+      audio.muted = !state.musicAudible;
+      pending = audio.play();
+      if (pending && pending.catch) {
+        pending.catch(function () {
+          if (!state.musicAudible) showMusicPrompt(true);
+        });
+      }
+      return;
+    }
+    stopAudio();
+    ensureYtPlayer(function (player) {
+      if (track.type === "ytlist") {
+        player.loadPlaylist({ list: track.id, listType: "playlist", index: 0 });
+        try { player.setLoop(true); } catch (e1) {}
+      } else {
+        player.loadVideoById(track.id);
+      }
+      audibleFlags(player);
+    });
+  }
+
+  function ensureYtPlayer(done) {
+    if (state.ytPlayer && state.ytReady) {
+      if (done) done(state.ytPlayer);
+      return;
+    }
+    state.ytReadyWait = done || null;
+    if (state.ytPlayer) return;
+    if (typeof window.YT === "undefined" || !window.YT.Player) {
+      window.onYouTubeIframeAPIReady = function () {
+        ensureYtPlayer(state.ytReadyWait);
+      };
+      return;
+    }
+    if (!qs("yt-player") && els.ytWrap) {
+      els.ytWrap.innerHTML = '<div id="yt-player"></div>';
+    }
+    state.ytPlayer = new window.YT.Player("yt-player", {
+      height: "180",
+      width: "320",
+      playerVars: {
+        autoplay: 1,
+        controls: 0,
+        disablekb: 1,
+        fs: 0,
+        modestbranding: 1,
+        rel: 0,
+        playsinline: 1,
+        iv_load_policy: 3,
+        origin: window.location.origin,
+      },
+      events: {
+        onReady: function (ev) {
+          var cb = state.ytReadyWait;
+          state.ytReady = true;
+          state.ytReadyWait = null;
+          if (cb) cb(ev.target);
+        },
+        onStateChange: function (ev) {
+          var playlist;
+          var idx;
+          if (ev.data !== 0 || state.userPaused) return;
+          if (state.mode === "mixed") {
+            playMixed(state.trackIndex + 1);
+            return;
+          }
+          if (state.mode === "yt-playlist" || state.mode === "yt-list") {
+            try {
+              playlist = ev.target.getPlaylist();
+              idx = ev.target.getPlaylistIndex();
+              if (playlist && playlist.length && idx >= playlist.length - 1) {
+                ev.target.playVideoAt(0);
+              }
+            } catch (e) {}
+          }
+        },
+        onError: function (ev) {
+          console.warn("[tv] YouTube error", ev && ev.data);
+          state.ytErrors += 1;
+          if (state.ytErrors > state.tracks.length + 2) {
+            setPromptSub("Esos links no se pueden reproducir en la tele. Probá el link de cada tema (con v=) o un .mp3.");
+            showMusicPrompt(true);
+            return;
+          }
+          if (state.mode === "mixed") {
+            playMixed(state.trackIndex + 1);
+            return;
+          }
+          try {
+            ev.target.nextVideo();
+          } catch (e2) {}
+        },
+      },
+    });
+  }
+
+  function startEngine() {
+    var tracks = state.tracks;
+    var allYt = true;
+    var allAudio = true;
+    var i;
+    var ids;
+    state.ytErrors = 0;
+    state.userPaused = false;
+    if (!tracks.length) return;
+
+    for (i = 0; i < tracks.length; i++) {
+      if (tracks[i].type !== "yt") allYt = false;
+      if (tracks[i].type !== "audio") allAudio = false;
+    }
+
+    if (tracks.length === 1 && tracks[0].type === "ytlist") {
+      state.mode = "yt-list";
+      ensureYtPlayer(function (player) {
+        player.loadPlaylist({ list: tracks[0].id, listType: "playlist", index: 0 });
+        try { player.setLoop(true); } catch (e) {}
+        audibleFlags(player);
+        startMusicWatchdog();
+      });
       return;
     }
 
-    state.playlistId = next;
-    syncMusicButtonLabel();
-    destroyYtPlayer();
+    if (allYt) {
+      state.mode = "yt-playlist";
+      ids = [];
+      for (i = 0; i < tracks.length; i++) ids.push(tracks[i].id);
+      ensureYtPlayer(function (player) {
+        player.loadPlaylist({ playlist: ids, index: 0 });
+        try { player.setLoop(true); } catch (e2) {}
+        audibleFlags(player);
+        startMusicWatchdog();
+      });
+      return;
+    }
 
-    if (!state.playlistId) {
+    if (allAudio) {
+      state.mode = "audio";
+      destroyYtPlayer();
+      playAudioAt(0);
+      startMusicWatchdog();
+      return;
+    }
+
+    state.mode = "mixed";
+    playMixed(0);
+    startMusicWatchdog();
+  }
+
+  function beginPlayback() {
+    state.musicStarted = true;
+    setPromptSub("Después sigue sola, en loop, sin video.");
+    if (!state.musicAudible) showMusicPrompt(true);
+    else showMusicPrompt(false);
+    startEngine();
+  }
+
+  function keepMusicPlaying() {
+    var audio;
+    var pending;
+    var st;
+    if (!state.musicStarted || state.userPaused || !state.musicAudible) return;
+    if (state.mode === "audio") {
+      audio = state.audio;
+      if (audio && audio.paused) {
+        audio.muted = false;
+        pending = audio.play();
+        if (pending && pending.catch) pending.catch(function () {});
+      }
+      return;
+    }
+    if (state.mode === "mixed" && state.tracks[state.trackIndex] && state.tracks[state.trackIndex].type === "audio") {
+      audio = state.audio;
+      if (audio && audio.paused) {
+        audio.muted = false;
+        pending = audio.play();
+        if (pending && pending.catch) pending.catch(function () {});
+      }
+      return;
+    }
+    if (!state.ytPlayer || !state.ytReady) return;
+    try {
+      st = state.ytPlayer.getPlayerState();
+      if (st === -1 || st === 2 || st === 5) {
+        state.ytPlayer.unMute();
+        state.ytPlayer.setVolume(70);
+        state.ytPlayer.playVideo();
+      }
+    } catch (e) {}
+  }
+
+  function startMusicWatchdog() {
+    stopMusicWatchdog();
+    state.musicWatchdog = setInterval(keepMusicPlaying, 8000);
+  }
+
+  function setMusicConfig(text, legacyId) {
+    var tracks = tracksFromText(text, legacyId);
+    var key = tracksKey(tracks);
+    if (key === state.trackKey && (state.musicStarted || !tracks.length)) {
+      syncMusicButtonLabel();
+      return;
+    }
+    state.trackKey = key;
+    state.tracks = tracks;
+    state.userPaused = false;
+    stopAudio();
+    destroyYtPlayer();
+    state.musicStarted = false;
+    syncMusicButtonLabel();
+    if (!tracks.length) {
       showMusicPrompt(false);
       return;
     }
-
-    // Arranca muteado apenas hay playlist (política de autoplay de navegadores/TV)
-    createYtPlayer({ muted: true });
-    if (!state.musicAudible) showMusicPrompt(true);
+    beginPlayback();
   }
 
   function fetchPlaylistSettings() {
     var fromQuery = getQueryParam("pl");
     if (fromQuery) {
-      setPlaylistFromServer(fromQuery);
+      setMusicConfig(fromQuery, "");
       return Promise.resolve(fromQuery);
     }
 
     return apiGet("/api/tv/settings")
       .then(function (data) {
-        var id =
-          data && data.youtube_playlist_id ? data.youtube_playlist_id : "";
-        setPlaylistFromServer(id);
-        return id;
+        var text = data && data.music_text ? data.music_text : "";
+        var legacy = data && data.youtube_playlist_id ? data.youtube_playlist_id : "";
+        setMusicConfig(text, legacy);
+        return text;
       })
       .catch(function (err) {
-        console.warn("[tv] no se pudo leer settings:", err);
-        if (!state.playlistId && DEFAULT_PLAYLIST_ID) {
-          setPlaylistFromServer(DEFAULT_PLAYLIST_ID);
-        }
+        console.warn("[tv] no se pudo leer la música:", err);
+        if (!hasTracks()) showMusicPrompt(false);
         return "";
       });
   }
 
-  function applyAudiblePlayback(player) {
-    if (!player) return;
-    try {
-      player.unMute();
-      player.setVolume(70);
-      player.playVideo();
-    } catch (e) {}
-  }
-
   function unlockAudioFromGesture() {
-    if (!state.playlistId) return;
-    state.musicStarted = true;
+    if (!hasTracks()) return;
     state.musicAudible = true;
+    state.musicStarted = true;
+    state.userPaused = false;
     showMusicPrompt(false);
     syncMusicButtonLabel();
 
-    // Tras un gesto: recrear el player CON sonido (más fiable en Smart TV
-    // que unMute sobre un iframe que nació muteado/casi invisible).
-    if (state.ytPlayer) {
-      try {
-        state.ytPlayer.destroy();
-      } catch (e0) {}
-      state.ytPlayer = null;
-      state.ytReady = false;
-      if (els.ytWrap) {
-        els.ytWrap.innerHTML = '<div id="yt-player"></div>';
+    if (state.mode === "audio" || (state.mode === "mixed" && state.tracks[state.trackIndex] && state.tracks[state.trackIndex].type === "audio")) {
+      if (state.audio) {
+        state.audio.muted = false;
+        state.audio.volume = 0.8;
+        var pending = state.audio.play();
+        if (pending && pending.catch) pending.catch(function () {});
+      } else {
+        beginPlayback();
       }
+      startMusicWatchdog();
+      return;
     }
-    createYtPlayer({ muted: false });
 
-    // Reintentos cortos por si el WebView tarda en aceptar play
-    var tries = 0;
-    var retry = setInterval(function () {
-      tries += 1;
-      if (!state.musicAudible) {
-        clearInterval(retry);
-        return;
-      }
-      if (state.ytPlayer && state.ytReady) {
-        applyAudiblePlayback(state.ytPlayer);
-        startMusicWatchdog();
-        if (tries >= 4) clearInterval(retry);
-      } else if (tries >= 12) {
-        clearInterval(retry);
-      }
-    }, 500);
+    if (state.ytPlayer && state.ytReady) {
+      audibleFlags(state.ytPlayer);
+      startMusicWatchdog();
+      return;
+    }
+    beginPlayback();
   }
 
   function eventFromMusicControls(e) {
@@ -1139,6 +1424,38 @@
     }
   }
 
+  function toggleMusic() {
+    var st;
+    var pending;
+    if (!hasTracks()) return;
+    if (!state.musicAudible) {
+      unlockAudioFromGesture();
+      return;
+    }
+    state.userPaused = !state.userPaused;
+    if (state.mode === "audio" || (state.mode === "mixed" && state.tracks[state.trackIndex] && state.tracks[state.trackIndex].type === "audio")) {
+      if (!state.audio) return;
+      if (state.userPaused) state.audio.pause();
+      else {
+        state.audio.muted = false;
+        pending = state.audio.play();
+        if (pending && pending.catch) pending.catch(function () {});
+      }
+      return;
+    }
+    if (!state.ytPlayer || !state.ytReady) return;
+    try {
+      st = state.ytPlayer.getPlayerState();
+      if (state.userPaused || st === 1) {
+        state.userPaused = true;
+        state.ytPlayer.pauseVideo();
+      } else {
+        state.userPaused = false;
+        audibleFlags(state.ytPlayer);
+      }
+    } catch (e) {}
+  }
+
   function initMusicUi() {
     syncMusicButtonLabel();
     showMusicPrompt(false);
@@ -1146,12 +1463,6 @@
     if (els.musicBtn) {
       els.musicBtn.addEventListener("click", function (e) {
         e.stopPropagation();
-        if (!state.playlistId) return;
-        if (!state.musicAudible) {
-          unlockAudioFromGesture();
-          return;
-        }
-        // Solo el botón Música pausa/reanuda; OK del control no corta el loop
         toggleMusic();
       });
     }
@@ -1161,8 +1472,7 @@
   function onKeyDown(e) {
     var key = e.keyCode || e.which;
     if (key === 13 || key === 32) {
-      // OK / espacio: solo desbloquea sonido; no pausa
-      if (state.playlistId && !state.musicAudible) {
+      if (hasTracks() && !state.musicAudible) {
         unlockAudioFromGesture();
         e.preventDefault();
       }
@@ -1178,115 +1488,9 @@
     }
   }
 
-  function toggleMusic() {
-    if (!state.ytPlayer || !state.ytReady) return;
-    try {
-      var st = state.ytPlayer.getPlayerState();
-      if (st === 1) state.ytPlayer.pauseVideo();
-      else {
-        state.ytPlayer.unMute();
-        state.ytPlayer.playVideo();
-      }
-    } catch (e) {}
-  }
-
-  function createYtPlayer(opts) {
-    var options = opts || {};
-    if (!state.playlistId) return;
-    if (typeof window.YT === "undefined" || !window.YT.Player) {
-      window.onYouTubeIframeAPIReady = function () {
-        createYtPlayer(options);
-      };
-      return;
-    }
-    if (state.ytPlayer) return;
-    if (!qs("yt-player") && els.ytWrap) {
-      els.ytWrap.innerHTML = '<div id="yt-player"></div>';
-    }
-    if (els.ytWrap) {
-      els.ytWrap.classList.remove("is-hidden");
-      els.ytWrap.classList.remove("yt-wrap--boot");
-    }
-
-    state.musicStarted = true;
-    state.ytPlayer = new window.YT.Player("yt-player", {
-      height: "135",
-      width: "240",
-      playerVars: {
-        listType: "playlist",
-        list: state.playlistId,
-        autoplay: 1,
-        mute: state.musicAudible ? 0 : 1,
-        controls: 1,
-        loop: 1,
-        modestbranding: 1,
-        rel: 0,
-        playsinline: 1,
-        fs: 0,
-        iv_load_policy: 3,
-        origin: window.location.origin,
-      },
-      events: {
-        onReady: function (ev) {
-          state.ytReady = true;
-          try {
-            // Decidir mute/unmute con el estado ACTUAL (no el de cuando se creó)
-            if (state.musicAudible) {
-              applyAudiblePlayback(ev.target);
-              showMusicPrompt(false);
-              startMusicWatchdog();
-            } else {
-              ev.target.mute();
-              ev.target.setVolume(0);
-              ev.target.playVideo();
-              showMusicPrompt(true);
-            }
-          } catch (e) {}
-          syncMusicButtonLabel();
-        },
-        onStateChange: function (ev) {
-          if (ev.data === 0) {
-            try {
-              ev.target.playVideoAt(0);
-            } catch (e2) {
-              try {
-                ev.target.playVideo();
-              } catch (e3) {}
-            }
-          }
-          if ((ev.data === 2 || ev.data === 5) && state.musicStarted) {
-            setTimeout(function () {
-              keepMusicPlaying();
-            }, 400);
-          }
-        },
-        onError: function (ev) {
-          console.warn(
-            "[tv] YouTube error",
-            ev && ev.data,
-            "— usá una playlist pública PL… (no mixes PLRD/RD de YouTube Music)"
-          );
-          showMusicPrompt(true);
-          if (els.musicPrompt) {
-            var sub = els.musicPrompt.querySelector(".music-prompt-sub");
-            if (sub) {
-              sub.textContent =
-                "Error YouTube (" +
-                (ev && ev.data) +
-                "). Probá el play del mini-reproductor abajo a la derecha, o cambiá la playlist en Admin.";
-            }
-          }
-        },
-      },
-    });
-  }
-
   window.onYouTubeIframeAPIReady = function () {
-    if (state.playlistId && !state.ytPlayer) {
-      createYtPlayer({ muted: !state.musicAudible });
-    }
+    if (state.ytReadyWait) ensureYtPlayer(state.ytReadyWait);
   };
-
   function boot() {
     cacheEls();
     initTheme();

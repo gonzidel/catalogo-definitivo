@@ -14,7 +14,7 @@ export async function GET() {
   }
 
   const res = await fetch(
-    `${url}/rest/v1/tv_local_settings?id=eq.1&select=youtube_playlist_id&limit=1`,
+    `${url}/rest/v1/tv_local_settings?id=eq.1&select=youtube_playlist_id,youtube_playlist_url&limit=1`,
     {
       headers: {
         apikey: key,
@@ -35,11 +35,14 @@ export async function GET() {
 
   const rows = (await res.json()) as Array<{
     youtube_playlist_id?: string | null;
+    youtube_playlist_url?: string | null;
   }>;
-  const playlistId = rows?.[0]?.youtube_playlist_id ?? null;
+  const row = rows?.[0];
+  const musicText = row?.youtube_playlist_url ?? "";
+  const playlistId = row?.youtube_playlist_id ?? null;
 
   return NextResponse.json(
-    { youtube_playlist_id: playlistId },
+    { music_text: musicText, youtube_playlist_id: playlistId },
     {
       headers: {
         "Cache-Control": "public, s-maxage=30, stale-while-revalidate=60",

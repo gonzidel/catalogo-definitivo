@@ -4,19 +4,19 @@
 **Por qué existe:** el 2026-11-24 y el 2026-11-26 se publicaron deploys construidos sobre `nj-main` pelado y borraron funcionalidades ya publicadas. Auditoría: `FYL-Obsidian/77-AUDITORIA-DEPLOYS-QUE-SE-PISAN-2026-11-26.md`.
 **Clasificación:** TÉCNICA VERIFICADA el 2026-11-26 (git + HTML en vivo). Lo marcado *no verificado* no se comprobó.
 
-## Estado en vivo (2026-11-26, verificado con `vercel inspect` y `npm run smoke:prod-nj` contra `www`)
+## Estado en vivo (2026-12-02, verificado con `vercel inspect` y `npm run smoke:prod-nj` contra `www`)
 
 | Dato | Valor |
 |---|---|
-| Deploy en `www` | `dpl_8zNa4bzbiynjKKhNLykCJgMzLVP8` (`nj-9sfs9kfqg-gonzidel.vercel.app`), publicado el 2026-11-26 con `--skip-domain` → smoke → `vercel promote`. Rama `feat/promociones-banner`, commit `2041b8c`. |
-| `www` tras `promote` | Cambió solo, sin `alias set` (cierra la duda de ARQ-11: con el dominio en el proyecto `nj` alcanza `promote`). |
-| Rollback | Promover `dpl_FCrqXaVX5qk54bPXSv6UT5qgLpqf` (el deploy anterior: afiches dorados y rotación mezclada; tiene mínimo 1, Meta y buscador). No volver a `dpl_2vRDc7pmuKsw2rbyyLB3BMLUP7VF`: le faltan mínimo 1, Meta y buscador. |
+| Deploy en `www` | `dpl_HBk8et43ay1ey2KQcqbs86HT8LTi` (`nj-k46yw6gc9-gonzidel.vercel.app`), publicado el 2026-12-02 con `--skip-domain` → smoke → `vercel promote`. Rama `feat/tv-local`, commit `35cca25`. Contiene `origin/nj-main` (`e065a43`, incluye `2041b8c`). |
+| `www` tras `promote` | Cambió solo, sin `alias set` de `www`. |
+| Rollback | Promover `dpl_8zNa4bzbiynjKKhNLykCJgMzLVP8` (afiches Black Friday, mínimo 1, Meta y buscador; la TV vuelve a la playlist única de YouTube). |
 | Banner de ofertas | Presente, con afiches (`data-ofertas-promos="1"`) |
 | Banner de promo | Presente, etiqueta `PROMO` (ya no dice Cyber Monday) |
 | Mínimo 1 producto | Vigente |
 | `/catalogo?sku=X` → `/producto/X` | Vigente |
-| `nj-gonzidel.vercel.app` | Fijado el 2026-11-26 en `dpl_8zNa4bzbiynjKKhNLykCJgMzLVP8` (mismo deploy que `www`). Cada deploy nuevo debe volver a fijarlo con `vercel alias set` (con autorización). |
-| Dónde vive el código | En `nj-main` después del merge de `feat/promociones-banner` (`2041b8c`, afiches negros y promo primero) más la fila 12 del admin. |
+| `nj-gonzidel.vercel.app` | Fijado el 2026-12-02 en `dpl_HBk8et43ay1ey2KQcqbs86HT8LTi` (mismo deploy que `www`). |
+| Dónde vive el código | La música por lista de links (`35cca25`) vive solo en `feat/tv-local` hasta mergear a `nj-main`. El resto (filas 1–12 y `2041b8c`) ya está en `origin/nj-main`. |
 | Admin legacy (Firebase `catalogo-fyl-test`, sirve `app.fylmoda.com.ar`) | Publicado el 2026-11-28 con `firebase deploy --only hosting --project catalogo-fyl-test` desde un worktree limpio de `fix/admin-restaurar-products-staging`. Smoke de admin 3/3. Rollback: Firebase Console → Hosting → Historial de versiones del sitio, volver a la versión anterior al 2026-11-28. |
 
 ## Funcionalidades que cualquier deploy debe conservar
@@ -33,7 +33,7 @@
 | 6 | Eliminar a los 5 días pedidos sin stock (SQL 411/411b) + aviso en Mi pedido | `16e44f8` | `release/nj-sin-stock-2026-11-20` | No |
 | 7 | Aviso de WhatsApp bajo el total del pedido abierto | `996a46a` | `feat/aviso-whatsapp-sobre-prod` | No |
 | 8 | Banner curado en una fila en escritorio | `cea31ed` | `feat/banner-curado-sobre-prod` | No |
-| 9 | TV local (pantalla + admin; SQL `383_tv_local_settings`) | `803d079` … `89ce501` | `feat/tv-local` | No |
+| 9 | TV local: varios links de música, sin video, lista con nombre en el admin | `803d079` … `35cca25` | `feat/tv-local` | Sí (`/tv-fyl-7k3q/` contiene `sin video`) |
 | 10 | Admin de ofertas: imagen de campaña validada (`admin/offers.*`, Firebase) | en `fix/home-banners-especiales` | `fix/home-banners-especiales` | No |
 | 11 | Afiches de ofertas y 2x, más pestaña Promociones (sin cambiar el precio; SQL `384_banner_promotions`). Desde `2041b8c` las promos quedan siempre delante, en negro con el monto en amarillo, y el texto del 2x entra en la tarjeta. Siguen rotando cada 6 horas dentro de su grupo (0, 6, 12 y 18 ART). El clic se mide en GA (`banner_click` + `promo_name`) y Meta (`BannerClick`) | `d84a2f1`, `c22f272`, `2041b8c` | `feat/promociones-banner` | Sí (`data-ofertas-promos="1"`) |
 | 12 | Admin legacy `/admin/products.html`: peso y medidas (alto/ancho/largo/peso), características de calzado (`product-features.js`), datos Mercado Libre (`product-meli.js`), tablas de talles ampliadas | recuperado de carpetas de staging Firebase que no eran repos git (Oct 27–28); commit `1a03086` | `fix/admin-restaurar-products-staging` | Sí (3 marcadores de admin) |
@@ -42,7 +42,9 @@ Cada vez que una funcionalidad llega a producción: agregar fila acá **y** su m
 
 ## Rama que reúne todo
 
-`origin/nj-main`, con el merge de `feat/promociones-banner`, reúne las filas 1–12 y el ajuste de afiches de `2041b8c`. Esa es la base segura para el próximo deploy. `www` sigue en `dpl_8zNa4bzbiynjKKhNLykCJgMzLVP8`.
+`origin/nj-main` reúne las filas 1–12 y el ajuste de afiches de `2041b8c`. La fila 9 nueva (lista de temas, `35cca25`) vive solo en `feat/tv-local`. `www` está en `dpl_HBk8et43ay1ey2KQcqbs86HT8LTi`.
+
+El admin legacy de Firebase (`app.fylmoda.com.ar/admin/tv.html`) no se republicó en este turno: el predeploy no pudo armar el bundle de Supabase en este worktree. El panel que quedó en producción es `https://www.fylmoda.com.ar/admin/tv` (login de admin).
 
 ## Antes de publicar (resumen; el detalle está en la regla)
 

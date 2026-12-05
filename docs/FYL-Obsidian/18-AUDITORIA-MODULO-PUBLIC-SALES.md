@@ -249,3 +249,5 @@ export function resolveOrderItemUnitPrice(priceSnapshot, variantPrice) {
 - Si la impresión de una venta normal falla, la lista se limpia igual (la venta ya estaba grabada).
 - Promos 2x: grupos separados venta vs devolución (`salePromoUnitKey`) para que un 37↔38 no arme un 2x1 falso.
 - Mismo criterio al finalizar pedido local desde el modal de Caja.
+
+**2026-12-04:** el modal "Editar pedido" de un pedido local no aplicaba promos 2x al total ni al finalizar. Corregido en `fix/caja-local-promos` (sin publicar): ver [[78-CAJA-PEDIDO-LOCAL-SIN-PROMOS-2026-12-04]].

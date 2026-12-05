@@ -10,6 +10,7 @@ import {
   catalogPriceGuardMessage,
 } from "../scripts/utils/price.js?v=m260607";
 import { loadQZTray, qzConnect, qzGetPrinterConfigDefault } from "./qz-printing.js?v=m260607";
+import { computeLocalOrderPromoPricing } from "./orders-domain.js?v=m260607";
 
 const TIMEZONE_BUENOS_AIRES = "America/Argentina/Buenos_Aires";
 
@@ -7917,9 +7918,157 @@ function applyLocalOrderNotesToTotal(linesSum, parsed) {
   return Math.max(t, 0);
 }
 
+// --- Promos 2x del pedido local (misma regla que Retiro NJ y que la venta nueva en caja) ---
+const EMPTY_EDIT_ORDER_PROMO = Object.freeze({ discount: 0, lines: [], coveredQtyByKey: {} });
+/** Resultado de computeLocalOrderPromoPricing para los ítems actuales del modal. */
+let editOrderPromo = EMPTY_EDIT_ORDER_PROMO;
+/** Firma de los ítems con los que se calculó `editOrderPromo` (si difiere de la actual, está desactualizado). */
+let editOrderPromoSignature = "";
+let editOrderPromoRequestSeq = 0;
+/** variant_id|talle normalizado -> día AR (YYYY-MM-DD) en que el producto se cargó en el pedido web de origen. */
+let editOrderLoadedDates = new Map();
+
+function toBuenosAiresDay(value) {
+  const d = value ? new Date(value) : new Date();
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-CA", { timeZone: TIMEZONE_BUENOS_AIRES });
+}
+
+function getEditOrderLoadedKey(variantId, size) {
+  return `${String(variantId || "").trim()}|${normalizeSize(size || "")}`;
+}
+
+/** Ítems del modal en el formato de computeLocalOrderPromoPricing (key = índice en editOrderItems). */
+function buildEditOrderPromoInputs() {
+  const today = toBuenosAiresDay(null);
+  return editOrderItems.map((it, idx) => ({
+    key: String(idx),
+    variant_id: it.variant_id ? String(it.variant_id).trim() : null,
+    quantity: Number(it.quantity) || 0,
+    price: getEditOrderUnitPrice(it),
+    loaded_on: editOrderLoadedDates.get(getEditOrderLoadedKey(it.variant_id, it.size)) || today,
+  }));
+}
+
+/** Día de carga de cada producto en el pedido web de origen (el pedido local nace al enviarlo y pierde esa fecha). */
+async function loadEditOrderLoadedDates(sourceOrderId) {
+  const map = new Map();
+  if (!sourceOrderId) return map;
+  const { data, error } = await supabase
+    .from("order_items")
+    .select("variant_id, size, created_at")
+    .eq("order_id", sourceOrderId);
+  if (error) throw new Error(`No se pudieron cargar las fechas de carga del pedido: ${error.message}`);
+  for (const row of data || []) {
+    if (!row?.variant_id || !row?.created_at) continue;
+    const key = getEditOrderLoadedKey(row.variant_id, row.size);
+    const day = toBuenosAiresDay(row.created_at);
+    if (!day) continue;
+    const prev = map.get(key);
+    if (!prev || day < prev) map.set(key, day);
+  }
+  return map;
+}
+
+/** Promos activas que alcanzan a las variantes (por variante o por producto). Lanza si no puede consultarlas. */
+async function fetchPromoDefinitionsForVariants(variantIds) {
+  if (!variantIds.length) return [];
+  const { data: variantRows, error: variantsError } = await supabase
+    .from("product_variants")
+    .select("id, product_id")
+    .in("id", variantIds);
+  if (variantsError) throw new Error(`No se pudieron cargar las promociones: ${variantsError.message}`);
+  const productIdByVariant = new Map();
+  for (const row of variantRows || []) {
+    if (row?.product_id) productIdByVariant.set(String(row.id), String(row.product_id));
+  }
+  const productIds = [...new Set(productIdByVariant.values())];
+  const orFilters = [`variant_id.in.(${variantIds.join(",")})`];
+  if (productIds.length) orFilters.push(`product_id.in.(${productIds.join(",")})`);
+
+  const { data: piRows, error: piError } = await supabase
+    .from("promotion_items")
+    .select("promotion_id, product_id, variant_id")
+    .or(orFilters.join(","));
+  if (piError) throw new Error(`No se pudieron cargar las promociones: ${piError.message}`);
+  if (!piRows?.length) return [];
+
+  const promotionIds = [...new Set(piRows.map((row) => String(row.promotion_id)))];
+  const { data: promos, error: promosError } = await supabase
+    .from("promotions")
+    .select("id, promo_type, fixed_amount, start_date, end_date")
+    .in("id", promotionIds)
+    .eq("status", "active");
+  if (promosError) throw new Error(`No se pudieron cargar las promociones: ${promosError.message}`);
+
+  return (promos || []).map((promo) => {
+    const ids = new Set();
+    for (const pi of piRows) {
+      if (String(pi.promotion_id) !== String(promo.id)) continue;
+      if (pi.variant_id && variantIds.includes(String(pi.variant_id))) {
+        ids.add(String(pi.variant_id));
+      } else if (pi.product_id) {
+        for (const variantId of variantIds) {
+          if (productIdByVariant.get(variantId) === String(pi.product_id)) ids.add(variantId);
+        }
+      }
+    }
+    return {
+      promotion_id: String(promo.id),
+      promo_type: String(promo.promo_type),
+      fixed_amount: promo.fixed_amount == null ? null : Number(promo.fixed_amount),
+      start_date: promo.start_date ? String(promo.start_date) : null,
+      end_date: promo.end_date ? String(promo.end_date) : null,
+      variant_ids: [...ids],
+    };
+  });
+}
+
+function getEditOrderPromoSignature(inputs) {
+  return JSON.stringify(inputs.map((i) => [i.key, i.variant_id, i.quantity, i.price, i.loaded_on]));
+}
+
+/**
+ * Recalcula las promos con los ítems actuales del modal. Lanza si no puede consultarlas
+ * (nunca cobrar en silencio sin promo). Con `force` ignora la firma cacheada.
+ */
+async function refreshEditOrderPromo(force = false) {
+  const inputs = buildEditOrderPromoInputs();
+  const signature = getEditOrderPromoSignature(inputs);
+  if (!force && signature === editOrderPromoSignature) return editOrderPromo;
+  const requestSeq = ++editOrderPromoRequestSeq;
+  const variantIds = [...new Set(inputs.filter((i) => i.variant_id && i.price > 0).map((i) => i.variant_id))];
+  const promos = await fetchPromoDefinitionsForVariants(variantIds);
+  const pricing = computeLocalOrderPromoPricing(inputs, promos);
+  if (requestSeq === editOrderPromoRequestSeq) {
+    editOrderPromo = pricing;
+    editOrderPromoSignature = signature;
+  }
+  return pricing;
+}
+
+/** Desde el render (sync): si las promos quedaron desactualizadas, recalcula y vuelve a dibujar una vez. */
+function scheduleEditOrderPromoRefresh() {
+  const signature = getEditOrderPromoSignature(buildEditOrderPromoInputs());
+  if (signature === editOrderPromoSignature) return;
+  const orderIdAtStart = editOrderId;
+  refreshEditOrderPromo()
+    .then(() => {
+      if (editOrderId === orderIdAtStart && signature === editOrderPromoSignature) renderOrderEditModal();
+    })
+    .catch((err) => {
+      console.warn("⚠️ Promos del pedido local:", err);
+      if (editOrderId === orderIdAtStart) showOrderEditMessage(err.message || "No se pudieron calcular las promociones", "error");
+    });
+}
+
+function isEditOrderPromoStale() {
+  return getEditOrderPromoSignature(buildEditOrderPromoInputs()) !== editOrderPromoSignature;
+}
+
 function getLocalOrderBaseBeforePercentage(parsed) {
   const p = parsed && typeof parsed === "object" ? parsed : {};
-  let t = getEditOrderLinesSumOnly();
+  let t = getEditOrderLinesSumOnly() - editOrderPromo.discount;
   t += Number(p.shipping) || 0;
   t -= Number(p.discount) || 0;
   t += Number(p.extras_amount) || 0;
@@ -7939,11 +8088,14 @@ async function openOrderEditModal(localOrderId) {
   editOrderId = localOrderId;
   editOrderItems = [];
   editOrderParsedNotes = null;
+  editOrderPromo = EMPTY_EDIT_ORDER_PROMO;
+  editOrderPromoSignature = "";
+  editOrderLoadedDates = new Map();
   document.getElementById("order-edit-items-tbody").innerHTML = '<tr><td colspan="5" style="text-align: center; color: #999;">Cargando...</td></tr>';
 
   const { data: orderData, error: orderError } = await supabase
     .from("local_orders")
-    .select("id, order_number, customer_id, total_amount, notes")
+    .select("id, order_number, customer_id, total_amount, notes, source_order_id")
     .eq("id", localOrderId)
     .single();
   if (orderError || !orderData) {
@@ -8006,13 +8158,41 @@ async function openOrderEditModal(localOrderId) {
     }
   }
 
+  // Promos 2x: fechas de carga del pedido web de origen + promos vigentes. Si falla, el modal abre igual
+  // pero con aviso; "Finalizar" vuelve a calcular y aborta si no puede (nunca cobra en silencio sin promo).
+  try {
+    editOrderLoadedDates = await loadEditOrderLoadedDates(orderData.source_order_id);
+    await refreshEditOrderPromo(true);
+  } catch (promoErr) {
+    console.warn("⚠️ Promos del pedido local:", promoErr);
+    msgEl.innerHTML = `<div class="message error">${escapeHtml(promoErr.message || "No se pudieron calcular las promociones")}</div>`;
+  }
+
   ordersModal.classList.remove("active");
   modal.classList.add("active");
   renderOrderEditModal();
 }
 
+/** Total del pedido local: líneas − descuento de promos 2x, luego notas (envío, descuento, extras). */
 function getEditOrderTotal() {
-  return applyLocalOrderNotesToTotal(getEditOrderLinesSumOnly(), editOrderParsedNotes);
+  return applyLocalOrderNotesToTotal(getEditOrderLinesSumOnly() - editOrderPromo.discount, editOrderParsedNotes);
+}
+
+/**
+ * rpc_update_local_order recalcula total_amount sin promos; se corrige acá para que local_orders
+ * (listado de pedidos locales, cobro posterior) refleje el total con promo.
+ */
+async function persistEditOrderTotalWithPromo(total) {
+  const { error } = await supabase
+    .from("local_orders")
+    .update({ total_amount: total, updated_at: new Date().toISOString() })
+    .eq("id", editOrderId);
+  if (error) {
+    console.warn("⚠️ No se pudo guardar el total con promo en local_orders:", error.message || error);
+    return false;
+  }
+  editOrder.total_amount = total;
+  return true;
 }
 
 function buildEditOrderPayload() {
@@ -8043,6 +8223,22 @@ function renderOrderEditModal() {
 
   const n = editOrderParsedNotes || {};
   const noteExtraRows = [];
+  if (editOrderPromo.discount > 0) {
+    const promoLabels = editOrderPromo.lines.map((l) => escapeHtml(l.label)).join(" + ");
+    const promoDiscount = editOrderPromo.discount;
+    noteExtraRows.push(`<tr class="extra-item order-edit-promo-discount">
+      <td><span style="font-style: italic; color: #2e7d32;">Descuento promo</span> <span style="font-size: 10px; color: #666;">(${promoLabels})</span></td>
+      <td style="text-align: center; color: #666;">1</td>
+      <td style="color: #2e7d32;">-$${promoDiscount.toLocaleString("es-AR")}</td>
+      <td style="color: #2e7d32;">-$${promoDiscount.toLocaleString("es-AR")}</td>
+      <td style="color: #999; font-size: 11px;">—</td>
+    </tr>`);
+  }
+  if (isEditOrderPromoStale()) {
+    noteExtraRows.push(`<tr class="extra-item order-edit-promo-pending">
+      <td colspan="5" style="font-size: 11px; color: #999;">Calculando promociones…</td>
+    </tr>`);
+  }
   if (Number(n.extras_amount) > 0) {
     const amt = Number(n.extras_amount);
     noteExtraRows.push(`<tr class="extra-item order-edit-note-extra">
@@ -8094,6 +8290,7 @@ function renderOrderEditModal() {
   }
   totalEl.textContent = `Total: ${totalText}`;
   totalEl.style.color = total < 0 ? "#dc3545" : "#CD844D";
+  scheduleEditOrderPromoRefresh();
 
   tbody.querySelectorAll(".order-edit-qty").forEach((input) => {
     input.addEventListener("change", (e) => {
@@ -8204,12 +8401,16 @@ document.getElementById("order-edit-save-btn")?.addEventListener("click", async 
   const btn = document.getElementById("order-edit-save-btn");
   btn.disabled = true;
   try {
+    // Promos primero: si no se pueden consultar, no se guarda un total sin promo.
+    await refreshEditOrderPromo(true);
     const { data, error } = await supabase.rpc("rpc_update_local_order", {
       p_local_order_id: editOrderId,
       p_items: buildEditOrderPayload(),
     });
     if (error) throw error;
     editOrder.total_amount = data.total_amount;
+    // El RPC recalcula el total sin promos: se corrige con el total del modal (con promos).
+    await persistEditOrderTotalWithPromo(getEditOrderTotal());
     renderOrderEditModal();
     showOrderEditMessage("Cambios guardados correctamente", "success");
   } catch (e) {
@@ -8227,6 +8428,10 @@ document.getElementById("order-edit-finalize-btn")?.addEventListener("click", as
   const btn = document.getElementById("order-edit-finalize-btn");
   btn.disabled = true;
   try {
+    // Promos 2x con los ítems finales, ANTES de tocar nada: si no se pueden consultar, se aborta
+    // (cobrar sin promo en silencio es el bug que esto corrige).
+    const promoPricing = await refreshEditOrderPromo(true);
+
     // Un operation_id por intento real de finalización desde edición de pedido local.
     const createSaleOperationId = generateOperationId();
     const createSaleRequest = {
@@ -8243,33 +8448,46 @@ document.getElementById("order-edit-finalize-btn")?.addEventListener("click", as
     if (updateError) throw updateError;
     if (updateData?.total_amount != null) {
       editOrder.total_amount = updateData.total_amount;
-      renderOrderEditModal();
     }
+    // El RPC recalcula el total sin promos: se corrige con el total del modal (con promos).
+    await persistEditOrderTotalWithPromo(getEditOrderTotal());
+    renderOrderEditModal();
 
     const pItems = buildEditOrderPayload();
     const saleItems = [];
-    for (const it of pItems) {
+    pItems.forEach((it, idx) => {
       if (it.variant_id) {
         const rawPrice = parseARSNumber(it.price_snapshot || 0);
         const isReturn = rawPrice < 0;
-        const line = {
-          variant_id: it.variant_id,
-          qty: it.quantity,
-          price: Math.abs(rawPrice),
-          is_return: isReturn,
-          // Ventas del pedido local: stock ya reservado/descontado.
-          // Devoluciones: deben reingresar stock, así que NO deben llevar from_local_order=true.
-          from_local_order: !isReturn,
-        };
-        // Sin talle, rpc_create_public_sale usa variant_warehouse_stock (legacy) y el reingreso no toca variant_size_warehouse_stock (venta al público por talle).
-        const sizeStr = it.size != null ? String(it.size).trim() : "";
-        if (sizeStr !== "") {
-          line.size = sizeStr;
+        // Unidades absorbidas por una oferta 2x van a precio 0 (el importe de la oferta va en la línea
+        // sintética de abajo), igual que la venta nueva en caja y el Retiro de NJ.
+        const promoQty = isReturn
+          ? 0
+          : Math.min(Number(it.quantity) || 0, Number(promoPricing.coveredQtyByKey[String(idx)]) || 0);
+        const parts = [
+          { qty: promoQty, price: 0 },
+          { qty: it.quantity - promoQty, price: Math.abs(rawPrice) },
+        ].filter((part) => part.qty > 0);
+        for (const part of parts) {
+          const line = {
+            variant_id: it.variant_id,
+            qty: part.qty,
+            price: part.price,
+            is_return: isReturn,
+            // Ventas del pedido local: stock ya reservado/descontado.
+            // Devoluciones: deben reingresar stock, así que NO deben llevar from_local_order=true.
+            from_local_order: !isReturn,
+          };
+          // Sin talle, rpc_create_public_sale usa variant_warehouse_stock (legacy) y el reingreso no toca variant_size_warehouse_stock (venta al público por talle).
+          const sizeStr = it.size != null ? String(it.size).trim() : "";
+          if (sizeStr !== "") {
+            line.size = sizeStr;
+          }
+          if (!isReturn) {
+            line.source = { venta_publico: part.qty, general: 0 };
+          }
+          saleItems.push(line);
         }
-        if (!isReturn) {
-          line.source = { venta_publico: it.quantity, general: 0 };
-        }
-        saleItems.push(line);
       } else {
         saleItems.push({
           product_name: it.product_name,
@@ -8279,6 +8497,16 @@ document.getElementById("order-edit-finalize-btn")?.addEventListener("click", as
           is_special_extra: true,
         });
       }
+    });
+    // Una línea por promo aplicada ("N oferta(s) 2x$X"), como en la venta nueva en caja.
+    for (const promoLine of promoPricing.lines) {
+      saleItems.push({
+        product_name: promoLine.label,
+        qty: 1,
+        price: promoLine.amount,
+        is_return: false,
+        is_special_extra: true,
+      });
     }
     const notesFin = editOrderParsedNotes || {};
     if (Number(notesFin.extras_amount) > 0) {
@@ -8293,6 +8521,7 @@ document.getElementById("order-edit-finalize-btn")?.addEventListener("click", as
     const pctFin = Number(notesFin.extras_percentage) || 0;
     if (pctFin > 0) {
       let basePct = pItems.reduce((s, it) => s + it.quantity * parseARSNumber(it.price_snapshot || 0), 0);
+      basePct -= promoPricing.discount;
       basePct += Number(notesFin.shipping) || 0;
       basePct -= Number(notesFin.discount) || 0;
       basePct += Number(notesFin.extras_amount) || 0;

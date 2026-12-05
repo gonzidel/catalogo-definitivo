@@ -84,6 +84,7 @@ Estas preguntas siguen requiriendo respuesta humana o acceso productivo. Las res
 | RET-01 | CRÍTICA | ¿Qué zonas/clientes habilitan `local_deferred_pickup` y cuál es la fuente configurable de esa elegibilidad? La excepción comercial al mínimo ya está definida por modalidad, no por domicilio. |
 | RET-02 | CRÍTICA | ¿Existen seña o penalidad y cuál es el procedimiento operativo para desarmar y liberar la reserva una vez cumplidas las 36 horas? |
 | RET-03 | IMPORTANTE | ¿Quién confirma apartado, cobro, entrega y finalización de la venta presencial? |
+| RET-06 | CRÍTICA | Caja legacy cobraba pedidos locales sin promos 2x (fix en rama `fix/caja-local-promos`, sin publicar; ver `FYL-Obsidian/78`). Pendiente: publicar el admin y decidir la devolución a 2 clientas (LOC00872: 8.000; LOC00873: 12.000). |
 | RET-05 | IMPORTANTE | Para cambios en el local, ¿cuál es el plazo máximo, qué empaque/comprobante se exige, qué excepciones aplican por uso o deterioro y cómo se tratan categorías distintas del calzado? |
 
 ## Envíos y pagos

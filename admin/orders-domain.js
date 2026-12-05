@@ -323,6 +323,109 @@ export function computeOrderItemsPromoDiscount(items, promotions, getUnitPrice) 
   return totalDiscount;
 }
 
+function formatPromoLabelAr(promo) {
+  const fixed = Number(promo?.fixed_amount) || 0;
+  if (promo?.promo_type === "2xMonto" && fixed > 0) {
+    return `2x$${fixed.toLocaleString("es-AR")}`;
+  }
+  return "2x1";
+}
+
+/**
+ * Promos 2x1 / 2xMonto para los ítems de un pedido local en caja.
+ *
+ * Mismo criterio que Retiro de NJ (`nj/lib/orders/order-promo-pricing.ts`) y que el cobro de venta
+ * nueva en caja (`computeSalePromoGrouping`):
+ * - por promo se forman pares completos; lo que sobra paga precio de lista;
+ * - una unidad solo entra en una promo si se cargó (`loaded_on`, día AR YYYY-MM-DD) mientras la promo
+ *   estaba vigente (start_date..end_date inclusive);
+ * - cada unidad entra en una sola promo (se procesan por start_date, luego id);
+ * - ítems con precio <= 0 (devoluciones, extras) o sin variante no participan.
+ *
+ * @param {Array<{key: string, variant_id: string|null, quantity: number, price: number, loaded_on: string}>} items
+ * @param {Array<{promotion_id: string, promo_type: string, fixed_amount?: number|null, start_date?: string|null, end_date?: string|null, variant_ids: string[]}>} promos
+ * @returns {{discount: number, lines: Array<{promotion_id: string, label: string, groups: number, amount: number, list_price: number}>, coveredQtyByKey: Record<string, number>}}
+ */
+export function computeLocalOrderPromoPricing(items, promos) {
+  const result = { discount: 0, lines: [], coveredQtyByKey: {} };
+  const list = Array.isArray(items) ? items : [];
+  const promoList = Array.isArray(promos) ? promos : [];
+  if (!list.length || !promoList.length) return result;
+
+  const remaining = new Map();
+  for (const it of list) {
+    const qty = Math.floor(Number(it?.quantity) || 0);
+    remaining.set(it.key, qty > 0 ? qty : 0);
+  }
+
+  const ordered = [...promoList].sort((a, b) => {
+    const da = String(a.start_date || "");
+    const db = String(b.start_date || "");
+    if (da !== db) return da < db ? -1 : 1;
+    return String(a.promotion_id).localeCompare(String(b.promotion_id));
+  });
+
+  for (const promo of ordered) {
+    const isFixed = promo.promo_type === "2xMonto" && Number(promo.fixed_amount) > 0;
+    const is2x1 = promo.promo_type === "2x1";
+    if (!isFixed && !is2x1) continue;
+    const variantSet = new Set(promo.variant_ids || []);
+    if (!variantSet.size) continue;
+
+    const candidates = list.filter((it) => {
+      if (!it.variant_id || !variantSet.has(it.variant_id)) return false;
+      if (!(Number(it.price) > 0)) return false;
+      if ((remaining.get(it.key) || 0) <= 0) return false;
+      const day = String(it.loaded_on || "");
+      if (!day) return false;
+      if (promo.start_date && day < String(promo.start_date)) return false;
+      if (promo.end_date && day > String(promo.end_date)) return false;
+      return true;
+    });
+
+    const eligibleQty = candidates.reduce((s, it) => s + (remaining.get(it.key) || 0), 0);
+    const groups = Math.floor(eligibleQty / 2);
+    if (groups <= 0) continue;
+
+    let toCover = groups * 2;
+    let coveredListPrice = 0;
+    let coveredQty = 0;
+    const taken = [];
+    for (const it of candidates) {
+      if (toCover <= 0) break;
+      const take = Math.min(remaining.get(it.key) || 0, toCover);
+      if (take <= 0) continue;
+      taken.push([it.key, take]);
+      coveredListPrice += take * Number(it.price);
+      coveredQty += take;
+      toCover -= take;
+    }
+
+    const promoAmount = isFixed
+      ? groups * Number(promo.fixed_amount)
+      : groups * (coveredListPrice / coveredQty);
+    const amount = Math.max(0, Math.round(promoAmount));
+    const discount = coveredListPrice - amount;
+    // Una promo que no baja el precio de lista no se aplica (nunca cobrar más que lista).
+    if (discount <= 0) continue;
+
+    for (const [key, take] of taken) {
+      remaining.set(key, (remaining.get(key) || 0) - take);
+      result.coveredQtyByKey[key] = (result.coveredQtyByKey[key] || 0) + take;
+    }
+    result.discount += discount;
+    result.lines.push({
+      promotion_id: promo.promotion_id,
+      label: `${groups} oferta${groups > 1 ? "s" : ""} ${formatPromoLabelAr(promo)}`,
+      groups,
+      amount,
+      list_price: coveredListPrice,
+    });
+  }
+
+  return result;
+}
+
 // Reparto depósito general vs venta (misma prioridad que grilla / RPC).
 export function computeWarehouseQtySplitForOrderItem(quantity, stockGeneral, stockVenta) {
   const q = Math.max(0, Number(quantity) || 0);

@@ -63,14 +63,28 @@ async function onboardOne(sb: any, token: string, sellerId: string | number): Pr
   const domain = CHART_DOMAIN[job.ml_category_id as string];
   if (!domain) return await issue("guia_de_talles_dominio_desconocido", `Sin dominio de guía de talles para ${job.ml_category_id} (producto ${job.name})`);
 
-  // 2) Guía de talles en ML.
-  const { data: chart } = await sb.from("meli_size_charts").select("id, status, error")
-    .eq("size_chart_id", job.size_chart_id).eq("size_chart_version", job.size_chart_version)
-    .eq("gender", job.gender).eq("brand", job.brand).eq("domain_id", domain).maybeSingle();
+  // 2) Guía de talles en ML: reutilizar por guide_content_hash si existe; si no, por version (legado).
+  let chart: { id: string; status: string; error?: string | null } | null = null;
+  if (job.guide_content_hash) {
+    const { data } = await sb.from("meli_size_charts").select("id, status, error")
+      .eq("size_chart_id", job.size_chart_id).eq("guide_content_hash", job.guide_content_hash)
+      .eq("gender", job.gender).eq("brand", job.brand).eq("domain_id", domain)
+      .eq("status", "created").order("created_at", { ascending: false }).limit(1).maybeSingle();
+    chart = data;
+  }
+  if (!chart) {
+    const { data } = await sb.from("meli_size_charts").select("id, status, error")
+      .eq("size_chart_id", job.size_chart_id).eq("size_chart_version", job.size_chart_version)
+      .eq("gender", job.gender).eq("brand", job.brand).eq("domain_id", domain).maybeSingle();
+    chart = data;
+  }
   if (!chart) {
     await sb.from("meli_size_charts").insert({
       size_chart_id: job.size_chart_id, size_chart_version: job.size_chart_version, domain_id: domain,
       gender: job.gender, brand: job.brand, status: "pending",
+      guide_content_hash: job.guide_content_hash ?? null,
+      ml_revision: job.ml_revision ?? null,
+      algorithm_id: "mapFootToSizes@v1",
     });
     await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/meli-chart`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ process_pending: true }),

@@ -9,6 +9,7 @@ const read = (rel) => fs.readFileSync(path.join(repoRoot, rel), "utf8");
 
 const migration378 = read("supabase/canonical/378_size_charts.sql");
 const migration402 = read("supabase/canonical/402_size_chart_foot_allowance.sql");
+const migration420 = read("supabase/canonical/420_size_charts_guide_identity.sql");
 const shared = read("admin/size-charts-shared.js");
 const control = read("admin/product-size-chart.js");
 const products = read("admin/products.js");
@@ -30,15 +31,15 @@ function sqlFunctionParams(...sources) {
   return out;
 }
 
-test("el admin llama solo RPC de talles (378+402) con los parámetros exactos", () => {
-  // Tras integrar feat/meli-integration, el admin también usa foot_reference y set_allowance (402).
-  const defined = sqlFunctionParams(migration378, migration402);
+test("el admin llama solo RPC de talles (378+402+420) con los parámetros exactos", () => {
+  // 420 redefine save con p_allowance; 402 aporta foot_reference y set_allowance.
+  const defined = sqlFunctionParams(migration378, migration402, migration420);
   const calls = [...shared.matchAll(/supabase\.rpc\("(\w+)"(?:,\s*\{([^}]*)\})?\)/g)];
   assert.equal(calls.length, 7);
   for (const [, name, args = ""] of calls) {
-    assert.ok(defined.has(name), `${name} no está en 378/402`);
+    assert.ok(defined.has(name), `${name} no está en 378/402/420`);
     const sent = [...args.matchAll(/\b(p_\w+)\s*:/g)].map((m) => m[1]).sort();
-    assert.deepEqual(sent, [...defined.get(name)].sort(), `${name}: parámetros distintos a 378/402`);
+    assert.deepEqual(sent, [...defined.get(name)].sort(), `${name}: parámetros distintos a 378/402/420`);
   }
 });
 

@@ -81,8 +81,12 @@ serve(async (req) => {
       };
 
       const { data: chart } = await sb.from("size_charts")
-        .select("id, name, measure_type, version, archived_at, foot_allowance_cm").eq("id", row.size_chart_id).maybeSingle();
-      if (!chart || chart.archived_at || chart.version !== row.size_chart_version) { await fail("tabla_cambio_o_archivada"); continue; }
+        .select("id, name, measure_type, version, archived_at, foot_allowance_cm, ml_revision, guide_content_hash, table_content_hash, algorithm_id")
+        .eq("id", row.size_chart_id).maybeSingle();
+      // Compatible: version exacta (legado) O misma guide_content_hash (restauración A→B→A / 420).
+      const versionOk = chart && chart.version === row.size_chart_version;
+      const hashOk = chart && row.guide_content_hash && chart.guide_content_hash === row.guide_content_hash;
+      if (!chart || chart.archived_at || (!versionOk && !hashOk)) { await fail("tabla_cambio_o_archivada"); continue; }
       if (chart.measure_type !== "largo_pie" && chart.measure_type !== "largo_plantilla") { await fail("tipo_de_tabla_desconocido"); continue; }
       const { data: st } = await sb.from("meli_settings").select("insole_to_foot_cm").eq("id", true).maybeSingle();
       const allowance = chart.measure_type === "largo_plantilla" ? Number(chart.foot_allowance_cm ?? st?.insole_to_foot_cm ?? 1) : 0;
@@ -141,6 +145,12 @@ serve(async (req) => {
       await sb.from("meli_size_charts").update({
         status: "created", ml_chart_id: String(res.body.id), ml_rows: mlRows, ml_response: res.body, error: null,
         size_map: mapped.sizeMap, foot_rows: mapped.footRows, allowance_cm: allowance,
+        guide_content_hash: chart.guide_content_hash ?? row.guide_content_hash ?? null,
+        table_content_hash: chart.table_content_hash ?? null,
+        ml_revision: chart.ml_revision ?? row.ml_revision ?? chart.version,
+        algorithm_id: chart.algorithm_id ?? "mapFootToSizes@v1",
+        effective_allowance_cm: allowance,
+        hash_status: chart.guide_content_hash ? "verified" : "unreconstructable",
       }).eq("id", row.id);
       results.push({ id: row.id, status: "created", ml_chart_id: String(res.body.id), rows: Object.keys(mlRows).length });
     }

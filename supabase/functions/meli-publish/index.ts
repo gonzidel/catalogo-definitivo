@@ -40,6 +40,57 @@ function familyMaxLen(color: string | null | undefined): number {
   return Math.max(60 - (String(color ?? "").length + 7), 10);
 }
 
+/** Resuelve la guía ML: preferir guide_content_hash (420); fallback size_chart_version (legado). */
+async function resolveMeliGrid(
+  sb: any,
+  opts: {
+    sizeChartId: string;
+    gender: string;
+    brand: string;
+    domainId: string;
+    select?: string;
+  },
+): Promise<any | null> {
+  const select = opts.select ?? "id, ml_chart_id, ml_rows, size_map, foot_rows, guide_content_hash, size_chart_version";
+  const { data: sc } = await sb.from("size_charts")
+    .select("version, guide_content_hash, ml_revision")
+    .eq("id", opts.sizeChartId).maybeSingle();
+  if (sc?.guide_content_hash) {
+    const { data } = await sb.from("meli_size_charts").select(select)
+      .eq("size_chart_id", opts.sizeChartId).eq("gender", opts.gender).eq("brand", opts.brand)
+      .eq("domain_id", opts.domainId).eq("guide_content_hash", sc.guide_content_hash)
+      .eq("status", "created").order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (data) return data;
+  }
+  const { data } = await sb.from("meli_size_charts").select(select)
+    .eq("size_chart_id", opts.sizeChartId).eq("gender", opts.gender).eq("brand", opts.brand)
+    .eq("domain_id", opts.domainId).eq("size_chart_version", sc?.version ?? -1)
+    .eq("status", "created").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  return data;
+}
+
+/** Si hay ítems publicados del producto con otra guía efectiva, no publicar más (bloqueo F-2). */
+async function assertGuideCoherent(
+  sb: any,
+  productId: string,
+  currentGuideId: string | null,
+  currentHash: string | null,
+): Promise<string | null> {
+  if (!currentHash && !currentGuideId) return null;
+  const { data: variants } = await sb.from("product_variants").select("id").eq("product_id", productId);
+  const vids = (variants ?? []).map((v: any) => v.id);
+  if (!vids.length) return null;
+  const { data: pubs } = await sb.from("meli_listings")
+    .select("id, meli_size_chart_id").eq("status", "published").in("variant_id", vids).limit(50);
+  const otherIds = [...new Set((pubs ?? []).map((p: any) => p.meli_size_chart_id).filter(Boolean))]
+    .filter((id) => id !== currentGuideId);
+  if (!otherIds.length) return null;
+  const { data: others } = await sb.from("meli_size_charts")
+    .select("id, guide_content_hash").in("id", otherIds);
+  const clash = (others ?? []).some((o: any) => o.guide_content_hash && currentHash && o.guide_content_hash !== currentHash);
+  return clash ? "guia_de_talles_dispar" : null;
+}
+
 /** Calcula family_name y descripción de un color (sin red hacia ML). */
 async function loadCopy(sb: any, variantId: string): Promise<{ error: string } | { familyName: string; description: string }> {
   const { data: variant } = await sb.from("product_variants").select("id, color, product_id").eq("id", variantId).maybeSingle();
@@ -70,10 +121,23 @@ async function loadCopy(sb: any, variantId: string): Promise<{ error: string } |
   });
   if (!fam.ok) return { error: `family_name:${fam.error}` };
 
-  const { data: sc } = await sb.from("size_charts").select("version").eq("id", p.size_chart_id).maybeSingle();
-  const { data: g } = await sb.from("meli_size_charts").select("foot_rows")
-    .eq("size_chart_id", p.size_chart_id).eq("gender", p.meli_gender).eq("brand", fam.value.brand)
-    .eq("size_chart_version", sc?.version ?? -1).eq("status", "created").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  // Sin domain_id aquí: loadCopy es genérico; prioriza foot_rows de cualquier guía created del hash/version.
+  const { data: sc } = await sb.from("size_charts").select("version, guide_content_hash").eq("id", p.size_chart_id).maybeSingle();
+  let g: any = null;
+  if (sc?.guide_content_hash) {
+    const { data } = await sb.from("meli_size_charts").select("foot_rows")
+      .eq("size_chart_id", p.size_chart_id).eq("gender", p.meli_gender).eq("brand", fam.value.brand)
+      .eq("guide_content_hash", sc.guide_content_hash).eq("status", "created")
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    g = data;
+  }
+  if (!g) {
+    const { data } = await sb.from("meli_size_charts").select("foot_rows")
+      .eq("size_chart_id", p.size_chart_id).eq("gender", p.meli_gender).eq("brand", fam.value.brand)
+      .eq("size_chart_version", sc?.version ?? -1).eq("status", "created")
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    g = data;
+  }
   const chartRows = Array.isArray(g?.foot_rows)
     ? (g!.foot_rows as Array<{ label: string; cm: number }>).map((r) => ({ label: String(r.label), cm: Number(r.cm) }))
     : await footChartRows(sb, p.size_chart_id);
@@ -229,10 +293,12 @@ serve(async (req) => {
     if (!domain) return json(422, { error: "categoria_sin_dominio_de_guia", category_id: got.body?.category_id ?? null });
     const { data: v } = await sb.from("product_variants").select("product_id").eq("id", l.variant_id).maybeSingle();
     const { data: p } = await sb.from("products").select("size_chart_id, meli_gender").eq("id", v?.product_id).maybeSingle();
-    const { data: sc } = await sb.from("size_charts").select("version").eq("id", p?.size_chart_id).maybeSingle();
-    const { data: grid } = await sb.from("meli_size_charts").select("ml_chart_id, ml_rows")
-      .eq("size_chart_id", p?.size_chart_id).eq("gender", p?.meli_gender).eq("domain_id", domain)
-      .eq("size_chart_version", sc?.version ?? -1).eq("status", "created").order("created_at", { ascending: false }).limit(1).maybeSingle();
+    const { data: brandRow } = await sb.from("products").select("meli_brand").eq("id", v?.product_id).maybeSingle();
+    const brand = (brandRow?.meli_brand && String(brandRow.meli_brand).trim()) || "FYL";
+    const grid = await resolveMeliGrid(sb, {
+      sizeChartId: p!.size_chart_id, gender: p!.meli_gender, brand, domainId: domain,
+      select: "id, ml_chart_id, ml_rows, guide_content_hash",
+    });
     const rowId = (grid?.ml_rows as Record<string, string> | null)?.[l.size];
     if (!grid || !rowId) return json(422, { error: "sin_guia_de_talles_en_meli", domain });
     const attrs = (got.body?.attributes ?? []) as Array<{ id: string; value_name?: string }>;
@@ -361,13 +427,20 @@ serve(async (req) => {
 
     const chartDomain = CHART_DOMAIN[mapping.ml_category_id as string];
     if (!chartDomain) { await fail("sin_dominio_de_guia_para_la_categoria"); continue; }
-    const { data: sc } = await sb.from("size_charts").select("version").eq("id", p.size_chart_id).maybeSingle();
-    const { data: grid } = await sb.from("meli_size_charts")
-      .select("ml_chart_id, ml_rows, size_map, foot_rows").eq("size_chart_id", p.size_chart_id).eq("gender", p.meli_gender)
-      .eq("brand", fam.value.brand).eq("domain_id", chartDomain).eq("size_chart_version", sc?.version ?? -1)
-      .eq("status", "created").order("created_at", { ascending: false }).limit(1).maybeSingle();
+    const grid = await resolveMeliGrid(sb, {
+      sizeChartId: p.size_chart_id, gender: p.meli_gender, brand: fam.value.brand, domainId: chartDomain,
+    });
     const gridRowId = grid?.ml_rows ? (grid.ml_rows as Record<string, string>)[row.size] : null;
     if (!grid || !gridRowId) { await fail("sin_guia_de_talles_en_meli"); continue; }
+    const dispar = await assertGuideCoherent(sb, p.id, grid.id ?? null, grid.guide_content_hash ?? null);
+    if (dispar) {
+      await sb.from("meli_onboard_issues").upsert({
+        product_id: p.id, kind: dispar, detail: "La guía actual difiere de la de ítems ya publicados",
+        last_seen_at: new Date().toISOString(), resolved_at: null,
+      }, { onConflict: "product_id,kind" });
+      await fail(dispar);
+      continue;
+    }
     // Talle de ML = el del pie calculado (puede diferir del marcado en el calzado); el stock sigue siendo el del talle marcado.
     const mlSize = (grid.size_map as Record<string, number> | null)?.[row.size] ?? Number(row.size);
     const chartRows = Array.isArray(grid.foot_rows)
@@ -453,6 +526,7 @@ serve(async (req) => {
       ml_permalink: created.body.permalink ?? null,
       ml_status: created.body.status ?? null,
       ml_response: created.body,
+      meli_size_chart_id: grid.id ?? null,
       error: d.status >= 200 && d.status < 300 ? null : `descripcion_${d.status}`,
       published_at: new Date().toISOString(),
     }).eq("id", row.id);

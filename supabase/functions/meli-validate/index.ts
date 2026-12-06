@@ -110,22 +110,36 @@ serve(async (req) => {
   });
   if (!desc.ok) return json(422, { error: desc.error });
 
-  // Guía de talles ya creada en ML para este producto (género + marca): SIZE_GRID_ID y fila del talle.
+  // Guía de talles: preferir la del guide_content_hash actual (420); fallback la más reciente created.
   const brandForGrid = fam.value.brand;
-  const { data: grid } = await sb.from("meli_size_charts")
-    .select("ml_chart_id, ml_rows").eq("size_chart_id", p.size_chart_id).eq("gender", p.meli_gender)
-    .eq("brand", brandForGrid).eq("domain_id", CHART_DOMAIN[mapping.ml_category_id as string] ?? "SANDALS_AND_CLOGS")
-    .eq("status", "created").order("created_at", { ascending: false }).limit(1).maybeSingle();
+  const domain = CHART_DOMAIN[mapping.ml_category_id as string] ?? "SANDALS_AND_CLOGS";
+  const { data: sc } = await sb.from("size_charts").select("version, guide_content_hash").eq("id", p.size_chart_id).maybeSingle();
+  let grid: any = null;
+  if (sc?.guide_content_hash) {
+    const { data } = await sb.from("meli_size_charts")
+      .select("ml_chart_id, ml_rows, size_map").eq("size_chart_id", p.size_chart_id).eq("gender", p.meli_gender)
+      .eq("brand", brandForGrid).eq("domain_id", domain).eq("guide_content_hash", sc.guide_content_hash)
+      .eq("status", "created").order("created_at", { ascending: false }).limit(1).maybeSingle();
+    grid = data;
+  }
+  if (!grid) {
+    const { data } = await sb.from("meli_size_charts")
+      .select("ml_chart_id, ml_rows, size_map").eq("size_chart_id", p.size_chart_id).eq("gender", p.meli_gender)
+      .eq("brand", brandForGrid).eq("domain_id", domain)
+      .eq("status", "created").order("created_at", { ascending: false }).limit(1).maybeSingle();
+    grid = data;
+  }
   const gridRowId = grid?.ml_rows ? (grid.ml_rows as Record<string, string>)[sizeRow.size] : null;
   if (!grid || !gridRowId) return json(422, { error: "sin_guia_de_talles_en_meli" });
+  // Alineado a meli-publish: SIZE = talle ML del size_map (no el marcado), si existe.
+  const mlSize = (grid.size_map as Record<string, number> | null)?.[sizeRow.size] ?? Number(sizeRow.size);
 
   const attrs: Array<Record<string, unknown>> = [
     { id: "BRAND", value_name: fam.value.brand },
     { id: "MODEL", value_name: p.name },
     { id: "GENDER", value_name: GENDER_LABEL[p.meli_gender as Gender] },
     { id: "COLOR", value_name: variant.color },
-    // El talle del ítem debe escribirse igual que en la guía de ML ("38 AR"): ML lo valida contra la fila.
-    { id: "SIZE", value_name: `${sizeRow.size} AR` },
+    { id: "SIZE", value_name: `${mlSize} AR` },
     { id: "SELLER_SKU", value_name: sizeRow.sku },
     { id: "SIZE_GRID_ID", value_name: String(grid.ml_chart_id) },
     { id: "SIZE_GRID_ROW_ID", value_name: gridRowId },

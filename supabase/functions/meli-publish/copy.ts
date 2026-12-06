@@ -181,86 +181,27 @@ export function buildFamilyName(input: FamilyNameInput): Result<FamilyNameOutput
   return { ok: true, value: { familyName: name, dropped, brand } };
 }
 
-/**
- * Largo del PIE que ML pide en la guía de talles. Si la tabla de FyL es de largo de plantilla, el pie es la plantilla
- * menos un ajuste fijo (meli_settings.insole_to_foot_cm, 1,5 cm por defecto). Una décima de precisión.
- */
-export function footLengthCm(measureType: string, measureCm: number, insoleToFootCm: number): number {
-  const off = measureType === "largo_plantilla" ? insoleToFootCm : 0;
-  return Math.round((Number(measureCm) - off) * 10) / 10;
-}
+// Motor canónico: supabase/functions/_shared/size-engine.js (mapFootToSizes@v1). No cambiar reglas aquí.
+export {
+  SIZE_ENGINE_ALGORITHM_ID,
+  footLengthCm,
+  mapFootToSizes,
+  tableContentCanonical,
+  guideContentCanonical,
+  referenceFingerprintCanonical,
+} from "../_shared/size-engine.js";
 
 export type FootMapRow = { label: string; cm: number };
 export type FootMapResult =
   | {
       ok: true;
-      /** Talle marcado -> talle de ML. */
       sizeMap: Record<string, number>;
-      /** Filas de la guía de ML: talle de ML y largo del pie. */
       footRows: Array<{ label: string; cm: number }>;
-      /** Corrimiento de la tabla: talle de ML = talle marcado + shift (-1 = el calzado calza un talle más chico). */
       shift: number;
-      /** Corrimiento que pedían las medidas antes de limitarlo a 0 hacia arriba (> 0 = el calzado calza más grande). */
       rawShift: number;
-      /** Mayor diferencia (en talles) entre lo que pide una fila y el corrimiento de la tabla. >= 2 = medidas dispares. */
       maxDeviation: number;
     }
   | { ok: false; error: string };
-
-/**
- * Talle de Mercado Libre de cada fila de una tabla de FyL (NEGOCIO CONFIRMADO 2026-10-28): el talle de ML es el que
- * corresponde al PIE calculado (medida del calzado menos holgura si la tabla es de plantilla), no el número marcado: un 36 con
- * 24 cm de plantilla y 1 cm de holgura da pie 23 cm = talle estándar 35.
- * Cada fila pide su talle estándar más cercano; como los talles de un calzado pueden avanzar a otro paso que el estándar
- * (0,5 cm contra 0,67 cm), mover fila por fila haría chocar talles. Por eso se aplica UN corrimiento a toda la tabla: la
- * mediana (redondeada) de lo que pide cada fila. Así los talles quedan en orden, de a uno y sin choques. El talle MARCADO se
- * conserva en `sizeMap` (marcado -> ML) para descontar el stock del talle real.
- * Falla si un talle no es un número entero, si el pie queda a más de 0,4 cm de todo talle de la referencia o si el pie es inválido.
- */
-export function mapFootToSizes(
-  rows: FootMapRow[],
-  measureType: string,
-  allowanceCm: number,
-  standard: Array<{ size: number; foot_cm: number }>,
-): FootMapResult {
-  if (!rows.length) return { ok: false, error: "tabla_vacia" };
-  const off = measureType === "largo_plantilla" ? allowanceCm : 0;
-  const parsed: Array<{ label: string; n: number; foot: number; want: number }> = [];
-  for (const r of rows) {
-    const label = String(r.label).trim();
-    if (!/^\d{1,2}$/.test(label)) return { ok: false, error: `talle_no_numerico:${label}` };
-    const foot = Math.round((Number(r.cm) - off) * 10) / 10;
-    if (!(foot > 0)) return { ok: false, error: `largo_de_pie_invalido:${label}` };
-    let best: { size: number; diff: number } | null = null;
-    for (const s of standard) {
-      const diff = Math.abs(Number(s.foot_cm) - foot);
-      if (!best || diff < best.diff) best = { size: Number(s.size), diff };
-    }
-    if (!best || best.diff > 0.4) return { ok: false, error: `pie_fuera_de_referencia:${label}` };
-    parsed.push({ label, n: Number(label), foot, want: best.size });
-  }
-  const deltas = parsed.map((r) => r.want - r.n).sort((x, y) => x - y);
-  const mid = deltas.length >> 1;
-  const median = deltas.length % 2 ? deltas[mid] : (deltas[mid - 1] + deltas[mid]) / 2;
-  // NEGOCIO CONFIRMADO 2026-10-28: solo se corre hacia ABAJO (el calzado calza más chico que su número). Si calza más
-  // grande, los talles se publican con el número marcado (36 sigue siendo 36); las medidas de pie igual se mandan reales.
-  const rawShift = Math.round(median);
-  const shift = Math.min(rawShift, 0);
-  const sizeMap: Record<string, number> = {};
-  const seen = new Set<number>();
-  const footRows: Array<{ label: string; cm: number }> = [];
-  let maxDeviation = 0;
-  for (const r of parsed) {
-    const mlSize = r.n + shift;
-    if (seen.has(mlSize)) return { ok: false, error: `talles_repetidos:${r.label}` };
-    seen.add(mlSize);
-    sizeMap[r.label] = mlSize;
-    footRows.push({ label: String(mlSize), cm: r.foot });
-    maxDeviation = Math.max(maxDeviation, Math.abs(r.want - r.n - shift));
-  }
-  footRows.sort((x, y) => Number(x.label) - Number(y.label));
-  return { ok: true, sizeMap, footRows, shift, rawShift, maxDeviation };
-}
 
 export type SizeRow = { label: string; cm: number };
 

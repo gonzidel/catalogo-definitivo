@@ -1,6 +1,6 @@
 # Fase 0 — Integración local talles / Mercado Libre (2026-12-06)
 
-Estado: **solo worktree local**. No hay push, PR, merge a `nj-main`, migrate, deploy ni cambio en producción.
+Estado: **cerrada**. Commit local + push de respaldo de la rama. No hay PR, merge a `nj-main`, migrate, deploy a producción ni cambio en Mercado Libre.
 
 ## 1. Estado de la integración local
 
@@ -10,12 +10,14 @@ Estado: **solo worktree local**. No hay push, PR, merge a `nj-main`, migrate, de
 | Rama | `feat/meli-integrada` |
 | Base | `origin/nj-main` @ `e065a43` |
 | Merge | `feat/meli-integration` @ `5b9cbb5` (`--no-ff`) |
-| Tip actual | `270c2c8` (merge commit local) |
-| Ahead de `origin/nj-main` | 16 commits (15 de ML + 1 merge) |
-| Archivos del merge | 33 agregados, +3718 líneas, 0 borrados |
+| Tip Fase 0 (docs/tests) | `f89f8cd` |
+| Merge ML previo | `270c2c8` |
+| Remoto | `origin/feat/meli-integrada` (tracking; push de respaldo OK) |
+| Ahead de `origin/nj-main` | 17 commits (15 ML + 1 merge + 1 cierre F0) |
+| Archivos del merge ML | 33 agregados, +3718 líneas, 0 borrados |
 | Intersección con cambios de `nj-main` desde merge-base | **0 archivos** (merge textualmente limpio) |
 | Incluye `3f5d41a` | No |
-| Push / PR / merge a `nj-main` | **No realizados** |
+| PR / merge a `nj-main` | **No realizados** |
 | `docs/15_PRODUCCION_NJ_ACTUAL.md` | **No modificado** (no se registró como producción) |
 
 Carpeta principal (`CATALOGO DEFINITIVO` en `fix/disk-io-purga-cron-y-admin-customers`) quedó intacta y sucia como estaba; no se usó para el merge.

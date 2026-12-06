@@ -7,34 +7,38 @@ import { fileURLToPath } from "node:url";
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => fs.readFileSync(path.join(repoRoot, rel), "utf8");
 
-const migration = read("supabase/canonical/378_size_charts.sql");
+const migration378 = read("supabase/canonical/378_size_charts.sql");
+const migration402 = read("supabase/canonical/402_size_chart_foot_allowance.sql");
 const shared = read("admin/size-charts-shared.js");
 const control = read("admin/product-size-chart.js");
 const products = read("admin/products.js");
 const productsHtml = read("admin/products.html");
 const indexHtml = read("admin/index.html");
 
-/** Parámetros declarados por cada función public.<nombre>(...) de la 378. */
-function sqlFunctionParams() {
+/** Parámetros declarados por cada función public.<nombre>(...) en migraciones de talles. */
+function sqlFunctionParams(...sources) {
   const out = new Map();
-  for (const m of migration.matchAll(/CREATE OR REPLACE FUNCTION public\.(\w+)\(([^)]*)\)/g)) {
-    const params = m[2]
-      .split(",")
-      .map((p) => p.trim().split(/\s+/)[0])
-      .filter(Boolean);
-    out.set(m[1], params);
+  for (const migration of sources) {
+    for (const m of migration.matchAll(/CREATE OR REPLACE FUNCTION public\.(\w+)\(([^)]*)\)/gi)) {
+      const params = m[2]
+        .split(",")
+        .map((p) => p.trim().split(/\s+/)[0])
+        .filter(Boolean);
+      out.set(m[1], params);
+    }
   }
   return out;
 }
 
-test("el admin llama solo RPC de la 378 con los parámetros exactos", () => {
-  const defined = sqlFunctionParams();
+test("el admin llama solo RPC de talles (378+402) con los parámetros exactos", () => {
+  // Tras integrar feat/meli-integration, el admin también usa foot_reference y set_allowance (402).
+  const defined = sqlFunctionParams(migration378, migration402);
   const calls = [...shared.matchAll(/supabase\.rpc\("(\w+)"(?:,\s*\{([^}]*)\})?\)/g)];
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 7);
   for (const [, name, args = ""] of calls) {
-    assert.ok(defined.has(name), `${name} no está en la 378`);
+    assert.ok(defined.has(name), `${name} no está en 378/402`);
     const sent = [...args.matchAll(/\b(p_\w+)\s*:/g)].map((m) => m[1]).sort();
-    assert.deepEqual(sent, [...defined.get(name)].sort(), `${name}: parámetros distintos a la 378`);
+    assert.deepEqual(sent, [...defined.get(name)].sort(), `${name}: parámetros distintos a 378/402`);
   }
 });
 

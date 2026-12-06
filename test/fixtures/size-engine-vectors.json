@@ -1,0 +1,119 @@
+{
+  "description": "Vectores dorados del motor ML actual (mapFootToSizes / footLengthCm). No modificar el algoritmo para hacer pasar estas pruebas; si el comportamiento cambia a proposito, actualizar este fixture con autorizacion.",
+  "standard": [
+    { "size": 21, "foot_cm": 13.5 },
+    { "size": 22, "foot_cm": 14.2 },
+    { "size": 23, "foot_cm": 14.8 },
+    { "size": 24, "foot_cm": 15.5 },
+    { "size": 25, "foot_cm": 16.2 },
+    { "size": 26, "foot_cm": 16.8 },
+    { "size": 27, "foot_cm": 17.5 },
+    { "size": 28, "foot_cm": 18.2 },
+    { "size": 29, "foot_cm": 18.8 },
+    { "size": 30, "foot_cm": 19.5 },
+    { "size": 31, "foot_cm": 20.2 },
+    { "size": 32, "foot_cm": 20.8 },
+    { "size": 33, "foot_cm": 21.5 },
+    { "size": 34, "foot_cm": 22.2 },
+    { "size": 35, "foot_cm": 22.9 },
+    { "size": 36, "foot_cm": 23.5 },
+    { "size": 37, "foot_cm": 24.2 },
+    { "size": 38, "foot_cm": 24.9 },
+    { "size": 39, "foot_cm": 25.5 },
+    { "size": 40, "foot_cm": 26.2 },
+    { "size": 41, "foot_cm": 26.9 },
+    { "size": 42, "foot_cm": 27.5 },
+    { "size": 43, "foot_cm": 28.2 },
+    { "size": 44, "foot_cm": 28.8 },
+    { "size": 45, "foot_cm": 29.5 },
+    { "size": 46, "foot_cm": 30.2 }
+  ],
+  "footLengthCm": [
+    { "name": "plantilla resta holgura", "measureType": "largo_plantilla", "measureCm": 24, "insoleToFootCm": 1, "expected": 23 },
+    { "name": "largo_pie no resta", "measureType": "largo_pie", "measureCm": 24, "insoleToFootCm": 1, "expected": 24 },
+    { "name": "redondeo a 1 decimal", "measureType": "largo_plantilla", "measureCm": 24.16, "insoleToFootCm": 1, "expected": 23.2 }
+  ],
+  "cases": [
+    {
+      "name": "negocio: 36 con 24 cm plantilla y holgura 1.0 publica como 35",
+      "measureType": "largo_plantilla",
+      "allowanceCm": 1,
+      "rows": [{ "label": "36", "cm": 24 }],
+      "expected": { "ok": true, "shift": -1, "rawShift": -1, "sizeMap": { "36": 35 }, "footRows": [{ "label": "35", "cm": 23 }] }
+    },
+    {
+      "name": "corrimiento solo hacia abajo: calza grande conserva numeros (rawShift>0 -> shift 0)",
+      "measureType": "largo_plantilla",
+      "allowanceCm": 0,
+      "rows": [
+        { "label": "36", "cm": 24.2 },
+        { "label": "37", "cm": 24.9 },
+        { "label": "38", "cm": 25.5 }
+      ],
+      "expected": { "ok": true, "shift": 0, "rawShift": 1, "sizeMap": { "36": 36, "37": 37, "38": 38 } }
+    },
+    {
+      "name": "tabla chica: mediana -1 aplica a todos",
+      "measureType": "largo_plantilla",
+      "allowanceCm": 1,
+      "rows": [
+        { "label": "36", "cm": 24 },
+        { "label": "37", "cm": 24.7 },
+        { "label": "38", "cm": 25.4 }
+      ],
+      "expected": { "ok": true, "shift": -1, "rawShift": -1, "sizeMap": { "36": 35, "37": 36, "38": 37 } }
+    },
+    {
+      "name": "largo_pie ignora allowance",
+      "measureType": "largo_pie",
+      "allowanceCm": 1,
+      "rows": [{ "label": "36", "cm": 23.5 }],
+      "expected": { "ok": true, "shift": 0, "rawShift": 0, "sizeMap": { "36": 36 }, "footRows": [{ "label": "36", "cm": 23.5 }] }
+    },
+    {
+      "name": "tolerancia 0.4: pie dentro del umbral se acepta (evitar exactamente 0.4 por float)",
+      "measureType": "largo_pie",
+      "allowanceCm": 0,
+      "rows": [{ "label": "21", "cm": 13.2 }],
+      "expected": { "ok": true, "shift": 0, "rawShift": 0, "sizeMap": { "21": 21 } }
+    },
+    {
+      "name": "pie_fuera_de_referencia si diff > 0.4 (fuera del rango)",
+      "measureType": "largo_pie",
+      "allowanceCm": 0,
+      "rows": [{ "label": "36", "cm": 12.0 }],
+      "expected": { "ok": false, "error": "pie_fuera_de_referencia:36" }
+    },
+    {
+      "name": "talle_no_numerico",
+      "measureType": "largo_pie",
+      "allowanceCm": 0,
+      "rows": [{ "label": "36/37", "cm": 23.5 }],
+      "expected": { "ok": false, "error": "talle_no_numerico:36/37" }
+    },
+    {
+      "name": "talle_no_numerico etiqueta texto",
+      "measureType": "largo_pie",
+      "allowanceCm": 0,
+      "rows": [{ "label": "U", "cm": 23.5 }],
+      "expected": { "ok": false, "error": "talle_no_numerico:U" }
+    },
+    {
+      "name": "tabla_vacia",
+      "measureType": "largo_pie",
+      "allowanceCm": 0,
+      "rows": [],
+      "expected": { "ok": false, "error": "tabla_vacia" }
+    },
+    {
+      "name": "talles_repetidos cuando dos etiquetas colapsan al mismo numero",
+      "measureType": "largo_pie",
+      "allowanceCm": 0,
+      "rows": [
+        { "label": "06", "cm": 23.5 },
+        { "label": "6", "cm": 23.5 }
+      ],
+      "expected": { "ok": false, "errorPrefix": "talles_repetidos:" }
+    }
+  ]
+}

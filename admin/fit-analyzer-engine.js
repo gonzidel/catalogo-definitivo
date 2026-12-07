@@ -85,6 +85,64 @@ export function parseSizeToken(raw) {
   return { ok: true, label, key, isDouble: false, parts: [n], midpoint: n, primary: n };
 }
 
+function formatSizeNumber(value) {
+  if (!Number.isFinite(value)) return null;
+  return String(Math.round(value * 100) / 100);
+}
+
+/** Desplaza talles numéricos simples o dobles sin alterar la medida física. */
+export function shiftSizeLabel(label, shift) {
+  const parsed = parseSizeToken(label);
+  const amount = Number(shift);
+  if (!parsed.ok || !Number.isInteger(amount)) return null;
+  return parsed.parts.map((part) => formatSizeNumber(part + amount)).join("/");
+}
+
+/**
+ * Construye la equivalencia fábrica → comercial. Una corrección no confirmada
+ * se muestra en preview, pero no queda habilitada para persistir.
+ */
+export function buildCommercialCurve({
+  factorySizes = [],
+  profileCode = "C",
+  numberingPolicy = "keep_original",
+  suggestedShift,
+  confirmCorrection = false,
+} = {}) {
+  const profile = String(profileCode || "C").trim().toUpperCase();
+  const validPolicy = ["keep_original", "commercial_corrected", "shared_base"].includes(numberingPolicy)
+    ? numberingPolicy
+    : "keep_original";
+  const defaultShift = PROFILE_META[profile]?.suggested_shift ?? 0;
+  const requestedShift = Number.isInteger(Number(suggestedShift)) ? Number(suggestedShift) : defaultShift;
+  const effectiveShift =
+    profile === "D" || validPolicy === "keep_original" || validPolicy === "shared_base"
+      ? 0
+      : requestedShift;
+
+  const rows = (Array.isArray(factorySizes) ? factorySizes : [])
+    .map((raw) => normalizeSizeLabel(raw))
+    .filter(Boolean)
+    .map((factorySize) => {
+      const shifted =
+        validPolicy === "commercial_corrected"
+          ? shiftSizeLabel(factorySize, effectiveShift)
+          : factorySize;
+      return {
+        factory_size: factorySize,
+        commercial_size: shifted || factorySize,
+        shift_applied: validPolicy === "commercial_corrected" ? effectiveShift : 0,
+      };
+    });
+
+  return {
+    rows,
+    ready_to_persist: validPolicy !== "commercial_corrected" || !!confirmCorrection,
+    suggested_shift: effectiveShift,
+    numbering_policy: validPolicy,
+  };
+}
+
 function round2(n) {
   return Math.round(Number(n) * 100) / 100;
 }

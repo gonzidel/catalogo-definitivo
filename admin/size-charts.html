@@ -176,7 +176,8 @@
       gap: 10px;
       margin-bottom: 12px;
     }
-    .fit-analyzer label, .fit-advanced label, .fit-decision label {
+    .fit-analyzer label, .fit-advanced label, .fit-decision label,
+    .fit-assign label, .fit-bulk label, .product-fit-control label {
       display: flex;
       flex-direction: column;
       gap: 4px;
@@ -185,7 +186,10 @@
       margin-bottom: 8px;
     }
     .fit-analyzer input, .fit-analyzer select, .fit-analyzer textarea,
-    .fit-advanced input, .fit-advanced select, .fit-decision select, .fit-decision textarea {
+    .fit-advanced input, .fit-advanced select, .fit-decision select, .fit-decision textarea,
+    .fit-assign input, .fit-assign select, .fit-assign textarea,
+    .fit-bulk input, .fit-bulk select, .fit-bulk textarea,
+    .product-fit-control input, .product-fit-control select, .product-fit-control textarea {
       padding: 8px;
       border: 1px solid #ccc;
       border-radius: 6px;
@@ -243,6 +247,26 @@
     .fit-inline { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; }
     .fit-radio { display: flex !important; flex-direction: row !important; align-items: center; gap: 8px; font-weight: 500 !important; }
     .fit-radio input { width: auto; }
+    .fit-product-results {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin: 8px 0 12px;
+    }
+    .fit-product-option {
+      display: flex !important;
+      flex-direction: row !important;
+      align-items: flex-start;
+      gap: 10px !important;
+      padding: 10px;
+      border: 1px solid #eee;
+      border-radius: 8px;
+      font-weight: 400 !important;
+      cursor: pointer;
+    }
+    .fit-product-option input { width: auto; margin-top: 3px; }
+    .fit-product-option span { display: flex; flex-direction: column; gap: 3px; }
+    .fit-product-option small { color: #666; line-height: 1.35; }
     .fit-card {
       border: 1px solid #eee;
       border-radius: 10px;
@@ -303,11 +327,15 @@
         <button type="button" role="tab" data-fit-tab="analyzer" aria-selected="true">Analizador</button>
         <button type="button" role="tab" data-fit-tab="masters" aria-selected="false">Tablas maestras</button>
         <button type="button" role="tab" data-fit-tab="history" aria-selected="false">Historial</button>
+        <button type="button" role="tab" data-fit-tab="assign" aria-selected="false">Asignación</button>
+        <button type="button" role="tab" data-fit-tab="bulk" aria-selected="false">Masiva</button>
         <button type="button" role="tab" data-fit-tab="ml" aria-selected="false">Tablas ML</button>
       </div>
       <div id="panel-analyzer" role="tabpanel"></div>
       <div id="panel-masters" role="tabpanel" hidden></div>
       <div id="panel-history" role="tabpanel" hidden></div>
+      <div id="panel-assign" role="tabpanel" hidden></div>
+      <div id="panel-bulk" role="tabpanel" hidden></div>
       <div id="panel-ml" role="tabpanel" hidden></div>
     </section>
   </div>

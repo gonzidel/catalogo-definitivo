@@ -55,7 +55,8 @@
       "diagnostico-*.html",
       "test-*.html",
       "verificar-*.html",
-      "admin/fit-module-qa.html"
+      "admin/fit-module-qa.html",
+      "admin/fit-module-fases-45-preview.html"
     ],
     "redirects": [
       {

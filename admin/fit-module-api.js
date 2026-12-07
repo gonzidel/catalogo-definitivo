@@ -213,6 +213,70 @@ export async function getSizeAnalysis(id) {
   return { ...data, source: "rpc" };
 }
 
+async function callFitRpc(name, args) {
+  const { data, error } = await supabase.rpc(name, args);
+  if (error) throw error;
+  return data;
+}
+
+export function searchProductsForFit(query, limit = 20) {
+  return callFitRpc("rpc_admin_search_products_for_fit", {
+    p_query: String(query || "").trim(),
+    p_limit: limit,
+  });
+}
+
+export function getProductFit(productId) {
+  return callFitRpc("rpc_admin_get_product_fit", { p_product_id: productId });
+}
+
+export function assignProductFit(payload) {
+  return callFitRpc("rpc_admin_assign_product_fit", { p_payload: payload });
+}
+
+export function previewBulkFitAssign(payload) {
+  return callFitRpc("rpc_admin_preview_bulk_fit_assign", { p_payload: payload });
+}
+
+export function bulkAssignProductFit(payload) {
+  return callFitRpc("rpc_admin_bulk_assign_product_fit", { p_payload: payload });
+}
+
+export function saveProductSizeLabels(payload) {
+  return callFitRpc("rpc_admin_save_product_size_labels", { p_payload: payload });
+}
+
+export function saveProductFitBundle(payload) {
+  return callFitRpc("rpc_admin_save_product_fit_bundle", { p_payload: payload });
+}
+
+export function clearProductFit(productId, reason = null) {
+  return callFitRpc("rpc_admin_clear_product_fit", {
+    p_product_id: productId,
+    p_reason: reason,
+  });
+}
+
+export function getSizeEquivalences(productIds) {
+  return callFitRpc("rpc_admin_get_size_equivalences", { p_product_ids: productIds });
+}
+
+export function listFitReusableConfigs() {
+  return callFitRpc("rpc_admin_list_fit_reusable_configs");
+}
+
+export function saveFitReusableConfig(payload) {
+  return callFitRpc("rpc_admin_save_fit_reusable_config", { p_payload: payload });
+}
+
+export function fitMlPreflight(productId) {
+  return callFitRpc("rpc_admin_fit_ml_preflight", { p_product_id: productId });
+}
+
+export function previewCommercialCurve(payload) {
+  return callFitRpc("rpc_admin_preview_commercial_curve", { p_payload: payload });
+}
+
 export function fitErrorMessage(error) {
   const msg = error?.message || String(error || "Error desconocido");
   if (error?.code === "FIT_PERSISTENCE_UNAVAILABLE" || /FIT_PERSISTENCE_UNAVAILABLE/i.test(msg)) {
@@ -220,9 +284,16 @@ export function fitErrorMessage(error) {
   }
   if (/FIT_MODULE_FORBIDDEN|42501/i.test(msg)) return "No tenés permiso para esta acción (módulo Productos).";
   if (/FIT_MODULE_FAMILY/i.test(msg)) return "Familia no válida para el analizador.";
+  if (/FIT_MODULE_PRODUCT/i.test(msg)) return "Producto no encontrado.";
+  if (/FIT_MODULE_POLICY/i.test(msg)) return "Política de numeración no válida.";
+  if (/FIT_MODULE_LABELS/i.test(msg)) return "Revisá las equivalencias de talles.";
+  if (/FIT_MODULE_INCOMPLETE/i.test(msg)) {
+    return "Equivalencias incompletas: el producto no puede quedar operativo con numeración corregida.";
+  }
+  if (/FIT_MODULE_BAD_PAYLOAD/i.test(msg)) return "Faltan datos válidos para completar la acción.";
   if (/FIT_MODULE_NOT_FOUND/i.test(msg)) return "Análisis no encontrado.";
   if (/Could not find the function|PGRST202|404/i.test(msg)) {
-    return "RPC del módulo de talles no disponible (¿migración 421 aplicada?).";
+    return "RPC del módulo de talles no disponible (¿migración 421/422 aplicada?).";
   }
   return msg;
 }

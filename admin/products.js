@@ -5,6 +5,13 @@ import { isSuperAdmin } from "./permissions-helper.js?v=m260607";
 import { createProductSizeChartControl, productSaveErrorMessage } from "./product-size-chart.js?v=m260607";
 import { createProductFeaturesControl } from "./product-features.js?v=m260607";
 import { createProductMeliControl, meliSaveErrorMessage } from "./product-meli.js?v=m260607";
+import { createProductFitControl } from "./product-fit-control.js?v=m260607";
+import {
+  fitErrorMessage,
+  fitMlPreflight,
+  saveProductFitBundle,
+} from "./fit-module-api.js?v=m260607";
+import { finalizeFitBundleOrDemote } from "./fit-save-atomic.js?v=m260607";
 import {
   PRODUCT_ADMIN_COLUMNS,
   fetchProductPricingMap,
@@ -228,6 +235,54 @@ const productMeliControl = createProductMeliControl({
     if (error) throw error;
     return data?.missing ?? [];
   },
+  fitMlPreflight,
+});
+
+function applyCommercialSizesToVariantRows(commercialSizes, options = {}) {
+  const sizesText = (commercialSizes || []).join(",");
+  if (!sizesText) return;
+  const force = options.force === true;
+  const rows = variantsTable?.querySelectorAll("tr") || [];
+  if (!rows.length) {
+    // Producto nuevo sin filas: crear una variante vacía y cargar talles comerciales.
+    if (typeof addVariantRow === "function") addVariantRow({ sizes: sizesText });
+    return;
+  }
+  (variantsTable?.querySelectorAll("tr") || []).forEach((row) => {
+    const sizesInput = row.querySelector(".v-sizes");
+    const generateBtn = row.querySelector(".sizes-generate");
+    if (!sizesInput) return;
+    // Persistido: no renombrar numeración comercial ya guardada.
+    if (row.dataset.variantId && sizesInput.value.trim() && !force) return;
+    // Exclusiones/edición local pre-persistencia: no pisar si el empleado ya ajustó.
+    if (sizesInput.dataset.fitLocked === "1" && !force) return;
+    sizesInput.value = sizesText;
+    delete sizesInput.dataset.fitLocked;
+    generateBtn?.click();
+  });
+}
+
+/** Talles comerciales ya confirmados en UI (primera fila con curva generada). */
+function getConfirmedCommercialSizesText() {
+  const rows = Array.from(variantsTable?.querySelectorAll("tr") || []);
+  for (const row of rows) {
+    const sizesInput = row.querySelector(".v-sizes");
+    const value = sizesInput?.value?.trim();
+    if (value) return value;
+  }
+  const curve = productFitControl?.getCurveLabelMap?.() || [];
+  if (curve.length) {
+    return curve.map((row) => row.commercial_size).filter(Boolean).join(",");
+  }
+  return "";
+}
+
+const productFitControl = createProductFitControl({
+  getProductId: () => currentProductId,
+  canEdit: canEditProducts,
+  getCategory: () => document.getElementById("category")?.value || "",
+  hasVariants: () => (variantsTable?.querySelectorAll("tr")?.length || 0) > 0,
+  onApplyCommercialSizes: applyCommercialSizesToVariantRows,
 });
 
 /** Temporada: valor efectivo en DB + origen auto|manual. Reglas de cálculo viven en tag1_season_map/triggers. */
@@ -3446,6 +3501,17 @@ function addVariantRow(prefill = {}) {
     if (firstPriceEl && !prefill.price) {
       prefill.price = firstPriceEl.value || "0";
     }
+    // Nuevos colores de un producto corregido: reutilizar curva comercial (sin re-corregir).
+    if (!prefill.sizes) {
+      const firstSizes = firstRow.querySelector(".v-sizes")?.value?.trim();
+      if (firstSizes) prefill.sizes = firstSizes;
+    }
+  }
+  if (!prefill.sizes) {
+    const confirmed = typeof getConfirmedCommercialSizesText === "function"
+      ? getConfirmedCommercialSizesText()
+      : "";
+    if (confirmed) prefill.sizes = confirmed;
   }
   
   const tr = document.createElement("tr");
@@ -3491,12 +3557,14 @@ function addVariantRow(prefill = {}) {
           <select class="sizes-presets" style="flex:0 0 auto;min-width:100px;padding:4px;font-size:11px">
             <option value="">Talles guardados...</option>
           </select>
-          <input class="v-sizes" placeholder="35,36,37" style="flex:1;min-width:120px;padding:4px;font-size:11px" autocomplete="off" />
+          <input class="v-sizes" placeholder="35,36,37" value="${
+            prefill.sizes ?? ""
+          }" style="flex:1;min-width:120px;padding:4px;font-size:11px" autocomplete="off" />
           <button type="button" class="sizes-generate" style="padding:4px 8px;font-size:11px;white-space:nowrap">Generar</button>
           <button type="button" class="sizes-save" style="padding:4px 8px;font-size:11px;white-space:nowrap" title="Guardar estos talles">💾</button>
         </div>
         <div class="sizes-list" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;"></div>
-        <small style="color:#666;font-size:10px;line-height:1.2;display:block;margin-top:2px">Tip: ingresá talles separados por coma y tocá Generar. El stock de estos talles corresponde al depósito general y se guardará al guardar el producto.</small>
+        <small style="color:#666;font-size:10px;line-height:1.2;display:block;margin-top:2px">Tip: usá Generar con los talles comerciales confirmados. Podés excluir un talle por color con ✕ antes de guardar. Si ya persististe la variante, no se renombra la numeración.</small>
       </div>
     </td>
     <td><input class="v-skuBase" placeholder="ZAP343-NEG" value="${
@@ -3690,7 +3758,7 @@ function addVariantRow(prefill = {}) {
         });
       }
       
-      // Agregar handler para eliminar talle
+      // Agregar handler para eliminar talle (exclusión por color; pre-persistencia)
       const removeBtn = box.querySelector(".remove-size-btn");
       if (removeBtn) {
         removeBtn.addEventListener("click", () => {
@@ -3702,6 +3770,8 @@ function addVariantRow(prefill = {}) {
           const sizesInput = tr.querySelector(".v-sizes");
           if (sizesInput) {
             sizesInput.value = currentSizes.join(", ");
+            // Conservar exclusión ante re-aplicación de curva comercial
+            sizesInput.dataset.fitLocked = "1";
           }
         });
       }
@@ -3740,6 +3810,10 @@ function addVariantRow(prefill = {}) {
       generate();
     }
   });
+  // Prefill comercial (nuevo color / curva confirmada): generar sin crear talles de fábrica.
+  if (String(prefill.sizes || "").trim()) {
+    generate();
+  }
   // Auto SKU base when color changes (unless manually edited)
   const skuBaseEl = tr.querySelector(".v-skuBase");
   skuBaseEl?.addEventListener("input", () => (skuBaseEl.dataset.dirty = "1"));
@@ -4440,6 +4514,8 @@ await loadSuppliers();
 sizeChartControl.init();
 productFeaturesControl.init();
 productMeliControl.init();
+document.getElementById("product-fit-slot")?.replaceChildren(productFitControl.element);
+productFitControl.init();
 
 /**
  * Los campos de tabla de talles, materiales y género se habilitan según el permiso de edición. Ese permiso puede llegar
@@ -4456,6 +4532,7 @@ async function syncEditableControls() {
   sizeChartControl.refreshEditable();
   productFeaturesControl.refreshEditable();
   productMeliControl.refresh();
+  productFitControl.refreshEditable();
 }
 function scheduleEditableSync() {
   clearTimeout(editableSyncTimer);
@@ -6029,6 +6106,7 @@ document.getElementById("category")?.addEventListener("change", async () => {
   updateNamePrefix();
   sizeChartControl.refreshVisibility();
   await productFeaturesControl.refreshVisibility();
+  productFitControl.refreshVisibility();
   if ((document.getElementById("category")?.value || "") === "Calzado") {
     productFeaturesControl.applyDefaultsForNewProduct();
   } else {
@@ -6429,6 +6507,7 @@ async function loadProductById(id) {
   setSeasonUi(prod.season, prod.season_source === "manual" ? "manual" : "auto");
   setDimensionsUi(prod);
   productMeliControl.setProduct(prod);
+  await productFitControl.setProduct(prod.id);
   
   // Actualizar dropdowns de talles guardados con la categoría del producto
   variantsTable.querySelectorAll(".sizes-presets").forEach(sel => refreshSizesPresets(sel, category));
@@ -6658,6 +6737,7 @@ async function cloneCurrentProductAsDraft() {
   const sizeChartCloneWarning = sizeChartControl.prepareClone();
   productFeaturesControl.prepareClone();
   productMeliControl.prepareClone();
+  productFitControl.resetForNew();
   // Clon: temporada vuelve a automático (se recalcula al guardar según Tag 1)
   seasonSource = "auto";
   await refreshSeasonFromAuto();
@@ -6811,6 +6891,23 @@ async function saveProduct(shouldReset = true) {
       finalStatus = statusValue || "draft";
     }
   }
+
+  // Corrección comercial: nace/queda en draft hasta completar bundle de equivalencias.
+  // Evita catálogo/carrito/ML operativos si se corta la conexión antes de finalizeFitBundleOrDemote.
+  const pendingFitAssign = productFitControl.getAssignmentPayload(currentProductId || undefined);
+  const pendingFitLabels =
+    productFitControl.getLabelsPayload(null, currentProductId || undefined)?.labels ||
+    productFitControl.getCurveLabelMap?.() ||
+    [];
+  const pendingFitPolicy =
+    pendingFitAssign?.numbering_policy ||
+    (pendingFitLabels.length ? "commercial_corrected" : null);
+  const fitRequiresDraftGate = pendingFitPolicy === "commercial_corrected";
+  const desiredStatusAfterFit = finalStatus;
+  if (fitRequiresDraftGate) {
+    finalStatus = "draft";
+    console.log("🔒 Calce commercial_corrected: guardado inicial forzado a draft hasta equivalencias OK");
+  }
   
   const dimensionsError = validateDimensionsBeforeSave();
   if (dimensionsError) {
@@ -6820,6 +6917,12 @@ async function saveProduct(shouldReset = true) {
     if (preSaveBtn) preSaveBtn.disabled = false;
     isSaving = false;
     return;
+  }
+
+  const meliPayload = productMeliControl.payloadField();
+  if (fitRequiresDraftGate) {
+    // No habilitar ML mientras el producto esté bajo compuerta de equivalencias.
+    meliPayload.meli_enabled = false;
   }
 
   const payloadProduct = {
@@ -6833,7 +6936,7 @@ async function saveProduct(shouldReset = true) {
     ...seasonPayloadFields(),
     ...dimensionsPayloadFields(),
     ...productFeaturesControl.payloadField(),
-    ...productMeliControl.payloadField(),
+    ...meliPayload,
     created_at: new Date().toISOString(),
   };
   const isNewProduct = !currentProductId;
@@ -7286,6 +7389,71 @@ async function saveProduct(shouldReset = true) {
   removedVariantIds = new Set();
   updateCloneProductButtonVisibility();
 
+  // Calce FYL + equivalencias (422): bundle atómico.
+  // Si commercial_corrected falla, se fuerza draft para no dejar producto operativo incompleto.
+  let fitSaveNote = "";
+  const assignPayload = productFitControl.getAssignmentPayload(prodId);
+  const labelsPayload = productFitControl.getLabelsPayload(null, prodId);
+  const curveLabels = productFitControl.getCurveLabelMap?.() || null;
+  const numberingPolicy =
+    assignPayload?.numbering_policy ||
+    labelsPayload?.numbering_policy ||
+    (curveLabels?.length ? "commercial_corrected" : null);
+
+  if (numberingPolicy || assignPayload?.profile_code || labelsPayload || curveLabels?.length) {
+    const labels =
+      labelsPayload?.labels ||
+      curveLabels ||
+      [];
+    const finalize = await finalizeFitBundleOrDemote({
+      productId: prodId,
+      numberingPolicy: numberingPolicy || "keep_original",
+      labels,
+      assignment: assignPayload || {},
+      saveBundle: saveProductFitBundle,
+      demoteProductStatus: async (status) => {
+        await supabase.from("products").update({ status }).eq("id", prodId);
+        const statusSelect = document.getElementById("status");
+        if (statusSelect) statusSelect.value = status;
+      },
+    });
+    if (finalize.ok) {
+      fitSaveNote += " Calce FYL y equivalencias guardados (bundle atómico).";
+      if (fitRequiresDraftGate && desiredStatusAfterFit && desiredStatusAfterFit !== "draft") {
+        const { error: promoteErr } = await supabase
+          .from("products")
+          .update({ status: desiredStatusAfterFit })
+          .eq("id", prodId);
+        if (promoteErr) {
+          fitSaveNote +=
+            " Equivalencias OK pero no se pudo habilitar el estado operativo; reintentá el guardado.";
+          console.warn("[fit] promote status failed:", promoteErr.message || promoteErr);
+        } else {
+          const statusSelect = document.getElementById("status");
+          if (statusSelect) statusSelect.value = desiredStatusAfterFit;
+          fitSaveNote += ` Estado operativo: ${desiredStatusAfterFit}.`;
+        }
+      }
+      try {
+        const preflight = await fitMlPreflight(prodId);
+        if (preflight?.blockers?.length) {
+          fitSaveNote += ` ML bloqueado: ${preflight.blockers.join("; ")}.`;
+        } else if (preflight?.warnings?.length) {
+          console.info("[fit] preflight ML:", preflight.warnings);
+        }
+      } catch (preflightErr) {
+        console.warn("[fit] preflight ML no disponible:", preflightErr?.message || preflightErr);
+      }
+    } else {
+      fitSaveNote += ` ${fitErrorMessage(finalize.cause || { message: finalize.error })}`;
+      if (finalize.demoted || fitRequiresDraftGate) {
+        fitSaveNote +=
+          " Producto en borrador: no aparece en catálogo ni carrito hasta completar equivalencias (reintento seguro).";
+      }
+    }
+    await productFitControl.setProduct(prodId);
+  }
+
   // Verificar que las variantes se guardaron correctamente
   console.log("🔧 Verificando variantes guardadas...");
   try {
@@ -7367,7 +7535,7 @@ async function saveProduct(shouldReset = true) {
   const baseSavedMsg = deletionNotes.length
     ? `Producto guardado. ${deletionNotes.join(". ")}.`
     : "Producto y variantes guardados";
-  const saveWarnings = `${detailsSaveWarning}${pricingSkipWarning}`;
+  const saveWarnings = `${detailsSaveWarning}${pricingSkipWarning}${fitSaveNote}`;
   statusEl.textContent = saveWarnings ? `${baseSavedMsg}${saveWarnings}` : baseSavedMsg;
   statusEl.style.color = saveWarnings ? "#b45309" : "#090";
   
@@ -7417,6 +7585,7 @@ async function saveProduct(shouldReset = true) {
     // Agregar variante vacía por defecto
     ensureDefaultVariant();
     updateCloneProductButtonVisibility();
+    productFitControl.resetForNew();
   } else {
     // Pre-guardado: solo actualizar el mensaje y recargar el producto para refrescar datos
     if (currentProductId) {

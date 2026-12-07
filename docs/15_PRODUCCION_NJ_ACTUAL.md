@@ -17,7 +17,7 @@
 | `/catalogo?sku=X` → `/producto/X` | Vigente |
 | `nj-gonzidel.vercel.app` | Fijado el 2026-11-26 en `dpl_8zNa4bzbiynjKKhNLykCJgMzLVP8` (mismo deploy que `www`). Cada deploy nuevo debe volver a fijarlo con `vercel alias set` (con autorización). |
 | Dónde vive el código | En `nj-main` después del merge de `feat/promociones-banner` (`2041b8c`, afiches negros y promo primero) más la fila 12 del admin. |
-| Admin legacy (Firebase `catalogo-fyl-test`, sirve `app.fylmoda.com.ar`) | Publicado el **2026-12-07** con `firebase deploy --only hosting --project catalogo-fyl-test` desde `feat/talles-fases-2-3` @ `c8da908` (+ redirect QA en commit siguiente). Incluye Fases 2–3 talles/calces (`size-charts.html` con Analizador / Maestras / Historial / Tablas ML) y SQL `421` en fyl-core. `admin/fit-module-qa.html` no es herramienta operativa: ignore + redirect 302 → `size-charts.html`. Rollback admin: Firebase Console → Hosting → Historial (versión 2026-12-06). Rollback SQL: `421_ROLLBACK_fit_module_talles_calces.sql` (solo con autorización). |
+| Admin legacy (Firebase `catalogo-fyl-test`, sirve `app.fylmoda.com.ar`) | Publicado el **2026-12-07** Fases 4–5 desde `feat/talles-fases-4-5` @ `5aa7dce` (`firebase deploy --only hosting --project catalogo-fyl-test`). SQL `422`+`422b` en fyl-core. Corrección comercial **restringida** (`FIT_COMMERCIAL_CORRECTION_ENABLED=false`) hasta Zebra física. Etiquetas Zebra sin cambios (solo talle comercial). Rollback admin: Firebase Hosting historial (versión Fases 2–3 del mismo día). Rollback SQL: `422_ROLLBACK_…`. Detalle: `docs/FASE4_5_CUTOVER_2026-12-07.md`. |
 
 ## Funcionalidades que cualquier deploy debe conservar
 
@@ -38,6 +38,7 @@
 | 11 | Afiches de ofertas y 2x, más pestaña Promociones (sin cambiar el precio; SQL `384_banner_promotions`). Desde `2041b8c` las promos quedan siempre delante, en negro con el monto en amarillo, y el texto del 2x entra en la tarjeta. Siguen rotando cada 6 horas dentro de su grupo (0, 6, 12 y 18 ART). El clic se mide en GA (`banner_click` + `promo_name`) y Meta (`BannerClick`) | `d84a2f1`, `c22f272`, `2041b8c` | `feat/promociones-banner` | Sí (`data-ofertas-promos="1"`) |
 | 12 | Admin legacy `/admin/products.html`: peso y medidas (alto/ancho/largo/peso), características de calzado (`product-features.js`), datos Mercado Libre (`product-meli.js`), tablas de talles ampliadas | recuperado de carpetas de staging Firebase que no eran repos git (Oct 27–28); commit `1a03086` | `fix/admin-restaurar-products-staging` | Sí (3 marcadores de admin) |
 | 13 | Admin módulo Talles y calces Fases 2–3 (analizador, maestras, historial; refs/bandas provisionales; SQL `421`) — sin tocar productos/stock/SKU/QR/pedidos/publicaciones ML | `c8da908` + `0b2c40b`; merge `ee64a6c` (PR #9) | `feat/talles-fases-2-3` → `nj-main` | Sí (2 marcadores admin: `size-charts.html`, `fit-analyzer-engine.js`) |
+| 14 | Fases 4–5: asignaciones FYL + equivalencias + bundle atómico (SQL `422`/`422b`); corrección comercial restringida hasta Zebra; admin en `app.fylmoda.com.ar` | `5aa7dce` (+ commits de la rama) | `feat/talles-fases-4-5` | Sí (`fit-save-atomic.js`, `fit-rollout-flags.js`) |
 
 Cada vez que una funcionalidad llega a producción: agregar fila acá **y** su marcador en `test/smoke-prod-nj-markers.mjs`.
 

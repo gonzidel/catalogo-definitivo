@@ -1,6 +1,6 @@
 # 78 — Carrito: precio vigente y aviso de cambio (2026-12-07)
 
-**Clasificación:** auditoría = TÉCNICA VERIFICADA en código (2026-12-07). Implementación = trabajo local en la rama `fix/carrito-precio-vigente` (worktree `E:\PROYECTOS\fyl-carrito-precio-vigente`), **sin commit en `nj-main`, sin SQL aplicado en producción y sin deploy** hasta que se registre lo contrario en `docs/15_PRODUCCION_NJ_ACTUAL.md`.
+**Clasificación:** auditoría = TÉCNICA VERIFICADA en código (2026-12-07). SQL 422 = **aplicado en producción** el 2026-12-07 en fyl-core (`dtfznewwvsadkorxwzft`). El frontend sigue en la rama `fix/carrito-precio-vigente`, **sin deploy y sin merge a `nj-main`**.
 
 ## Problema
 
@@ -40,13 +40,14 @@ Una clienta agrega al carrito un producto en oferta. La oferta termina (por ejem
 
 - `tsc --noEmit` limpio; `npx tsx --test lib/cart/*.test.ts`: 25/25.
 - `npx tsx --test` completo: 316/320; las 4 fallas son `lib/reconciliation/*.selftest.ts` (scripts sueltos, no tests de `node:test`), ajenas a este cambio.
-- Pendiente: probar en navegador (carrito con oferta vencida) tras aplicar el SQL.
+- Pendiente: probar en navegador el aviso del carrito con una oferta vencida. El SQL ya está aplicado.
 
 ## Riesgos y deuda
 
-- **Zona horaria sin verificar:** `get_effective_price` y la vista del catálogo usan `current_date` de la sesión de la base. Si es UTC, una oferta termina a las 21:00 ART de su `end_date`. Verificar con `422_fn_effective_price_batch_tests.sql` (sección 5, solo SELECT). El aviso y el cobro coinciden igual, porque comparten función.
+- **Zona horaria verificada (2026-12-07, solo SELECT):** `current_setting('TimeZone')` = `UTC`. `get_effective_price` y la vista del catálogo usan `current_date` de esa sesión, así que una oferta con `end_date` de hoy sigue activa hasta las 21:00 ART (medianoche UTC) y deja de estarlo a partir de esa hora. El aviso y el cobro coinciden, porque comparten función. No se cambió la zona horaria.
+- **SQL 422 aplicado y verificado el 2026-12-07:** la función es `stable`, `security invoker`; `anon` no puede ejecutarla; `authenticated` y `service_role` sí. Sobre las variantes activas (tope 500), 0 diferencias contra `get_effective_price` y 0 marcas `is_offer` incoherentes. Rollback: `422_ROLLBACK_fn_effective_price_batch.sql`.
 - La barra flotante del carrito (`CartFloatingBar`, `selectCartTotal`) en el catálogo sigue mostrando el snapshot hasta que la clienta entra al carrito. Pendiente.
-- Si el SQL 422 no está aplicado, `fn_effective_price_batch` falla y "Hacer pedido" queda bloqueado con "No pudimos verificar los precios": **aplicar el SQL antes de publicar el frontend.**
+- El frontend no está publicado. Publicarlo sin esta función dejaría "Hacer pedido" bloqueado; la función ya está.
 - El nuevo `price_snapshot` aceptado llega a `cart_items` en el próximo sync (checkout); el servidor no lo usa como autoridad.
 
 ## Rollback

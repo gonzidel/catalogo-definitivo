@@ -1,6 +1,6 @@
 # 78 — Carrito: precio vigente y aviso de cambio (2026-12-07)
 
-**Clasificación:** auditoría = TÉCNICA VERIFICADA en código (2026-12-07). SQL 422 = **aplicado en producción** el 2026-12-07 en fyl-core (`dtfznewwvsadkorxwzft`). El frontend sigue en la rama `fix/carrito-precio-vigente`, **sin deploy y sin merge a `nj-main`**.
+**Clasificación:** auditoría = TÉCNICA VERIFICADA en código (2026-12-07). SQL 422 = aplicado en fyl-core el 2026-12-07. Frontend = **publicado** el 2026-12-07 en `www` (`dpl_HiAPSZe6DWD3JELMC4KHDDALA3vC`, commit `f0e82e5`). **Sin merge a `nj-main`.**
 
 ## Problema
 
@@ -47,7 +47,7 @@ Una clienta agrega al carrito un producto en oferta. La oferta termina (por ejem
 - **Zona horaria verificada (2026-12-07, solo SELECT):** `current_setting('TimeZone')` = `UTC`. `get_effective_price` y la vista del catálogo usan `current_date` de esa sesión, así que una oferta con `end_date` de hoy sigue activa hasta las 21:00 ART (medianoche UTC) y deja de estarlo a partir de esa hora. El aviso y el cobro coinciden, porque comparten función. No se cambió la zona horaria.
 - **SQL 422 aplicado y verificado el 2026-12-07:** la función es `stable`, `security invoker`; `anon` no puede ejecutarla; `authenticated` y `service_role` sí. Sobre las variantes activas (tope 500), 0 diferencias contra `get_effective_price` y 0 marcas `is_offer` incoherentes. Rollback: `422_ROLLBACK_fn_effective_price_batch.sql`.
 - La barra flotante del carrito (`CartFloatingBar`, `selectCartTotal`) en el catálogo sigue mostrando el snapshot hasta que la clienta entra al carrito. Pendiente.
-- El frontend no está publicado. Publicarlo sin esta función dejaría "Hacer pedido" bloqueado; la función ya está.
+- El frontend está en `www` desde el 2026-12-07 (`dpl_HiAPSZe6DWD3JELMC4KHDDALA3vC`). La función ya estaba aplicada antes de publicar.
 - El nuevo `price_snapshot` aceptado llega a `cart_items` en el próximo sync (checkout); el servidor no lo usa como autoridad.
 
 ## Rollback

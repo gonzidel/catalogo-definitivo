@@ -4,19 +4,19 @@
 **Por qué existe:** el 2026-11-24 y el 2026-11-26 se publicaron deploys construidos sobre `nj-main` pelado y borraron funcionalidades ya publicadas. Auditoría: `FYL-Obsidian/77-AUDITORIA-DEPLOYS-QUE-SE-PISAN-2026-11-26.md`.
 **Clasificación:** TÉCNICA VERIFICADA el 2026-11-26 (git + HTML en vivo). Lo marcado *no verificado* no se comprobó.
 
-## Estado en vivo (2026-12-02, verificado con `vercel inspect` y `npm run smoke:prod-nj` contra `www`)
+## Estado en vivo (2026-12-07, verificado con `vercel inspect` y `npm run smoke:prod-nj` contra `www`)
 
 | Dato | Valor |
 |---|---|
-| Deploy en `www` | `dpl_HBk8et43ay1ey2KQcqbs86HT8LTi` (`nj-k46yw6gc9-gonzidel.vercel.app`), publicado el 2026-12-02 con `--skip-domain` → smoke → `vercel promote`. Rama `feat/tv-local`, commit `35cca25`. Contiene `origin/nj-main` (`e065a43`, incluye `2041b8c`). |
+| Deploy en `www` | `dpl_HiAPSZe6DWD3JELMC4KHDDALA3vC` (`nj-6qhws514s-gonzidel.vercel.app`), publicado el 2026-12-07 con `--skip-domain` → smoke → `vercel promote`. Rama `fix/carrito-precio-vigente`, commit `f0e82e5`. Contiene el deploy anterior (`35cca25`, lista de temas de la TV) y `2041b8c`. |
 | `www` tras `promote` | Cambió solo, sin `alias set` de `www`. |
-| Rollback | Promover `dpl_8zNa4bzbiynjKKhNLykCJgMzLVP8` (afiches Black Friday, mínimo 1, Meta y buscador; la TV vuelve a la playlist única de YouTube). |
+| Rollback | Promover `dpl_HBk8et43ay1ey2KQcqbs86HT8LTi` (TV con lista de temas, mínimo 1, Meta y buscador). Ese deploy no tiene el aviso de precio del carrito. |
 | Banner de ofertas | Presente, con afiches (`data-ofertas-promos="1"`) |
 | Banner de promo | Presente, etiqueta `PROMO` (ya no dice Cyber Monday) |
 | Mínimo 1 producto | Vigente |
 | `/catalogo?sku=X` → `/producto/X` | Vigente |
-| `nj-gonzidel.vercel.app` | Fijado el 2026-12-02 en `dpl_HBk8et43ay1ey2KQcqbs86HT8LTi` (mismo deploy que `www`). Cada deploy nuevo debe volver a fijarlo con `vercel alias set` (con autorización). |
-| Dónde vive el código | La música por lista de links (`35cca25`) entra en esta rama al integrar `feat/tv-local`. El resto de las filas 1–13 está en `origin/nj-main` o en el admin ya publicado. |
+| `nj-gonzidel.vercel.app` | Fijado el 2026-12-07 en `dpl_HiAPSZe6DWD3JELMC4KHDDALA3vC` (mismo deploy que `www`). |
+| Dónde vive el código | El aviso de precio del carrito y la lista de temas de la TV (`35cca25`) viven en `fix/carrito-precio-vigente` hasta mergear a `nj-main`. `origin/nj-main` no los tiene. |
 | Admin legacy (Firebase `catalogo-fyl-test`, sirve `app.fylmoda.com.ar`) | Publicado el **2026-12-07** con `firebase deploy --only hosting --project catalogo-fyl-test` desde `feat/talles-fases-2-3` @ `c8da908` (+ redirect QA en commit siguiente). Incluye Fases 2–3 talles/calces (`size-charts.html` con Analizador / Maestras / Historial / Tablas ML) y SQL `421` en fyl-core. `admin/fit-module-qa.html` no es herramienta operativa: ignore + redirect 302 → `size-charts.html`. Rollback admin: Firebase Console → Hosting → Historial (versión 2026-12-06). Rollback SQL: `421_ROLLBACK_fit_module_talles_calces.sql` (solo con autorización). |
 
 ## Funcionalidades que cualquier deploy debe conservar
@@ -38,12 +38,13 @@
 | 11 | Afiches de ofertas y 2x, más pestaña Promociones (sin cambiar el precio; SQL `384_banner_promotions`). Desde `2041b8c` las promos quedan siempre delante, en negro con el monto en amarillo, y el texto del 2x entra en la tarjeta. Siguen rotando cada 6 horas dentro de su grupo (0, 6, 12 y 18 ART). El clic se mide en GA (`banner_click` + `promo_name`) y Meta (`BannerClick`) | `d84a2f1`, `c22f272`, `2041b8c` | `feat/promociones-banner` | Sí (`data-ofertas-promos="1"`) |
 | 12 | Admin legacy `/admin/products.html`: peso y medidas (alto/ancho/largo/peso), características de calzado (`product-features.js`), datos Mercado Libre (`product-meli.js`), tablas de talles ampliadas | recuperado de carpetas de staging Firebase que no eran repos git (Oct 27–28); commit `1a03086` | `fix/admin-restaurar-products-staging` | Sí (3 marcadores de admin) |
 | 13 | Admin módulo Talles y calces Fases 2–3 (analizador, maestras, historial; refs/bandas provisionales; SQL `421`) — sin tocar productos/stock/SKU/QR/pedidos/publicaciones ML | `c8da908` + `0b2c40b`; merge `ee64a6c` (PR #9) | `feat/talles-fases-2-3` → `nj-main` | Sí (2 marcadores admin: `size-charts.html`, `fit-analyzer-engine.js`) |
+| 14 | Carrito: aviso si el precio cambió (oferta vencida o precio nuevo) y Aceptar antes de hacer el pedido. SQL `422` `fn_effective_price_batch` ya aplicado en fyl-core | `a3c731c`, `f0e82e5` | `fix/carrito-precio-vigente` | No: el texto está detrás del login, no hay marcador público |
 
 Cada vez que una funcionalidad llega a producción: agregar fila acá **y** su marcador en `test/smoke-prod-nj-markers.mjs`.
 
 ## Rama que reúne todo
 
-`origin/nj-main` reúne las filas 1–12 y el ajuste de afiches de `2041b8c`. La fila 9 nueva (lista de temas, `35cca25`) vive solo en `feat/tv-local`. `www` está en `dpl_HBk8et43ay1ey2KQcqbs86HT8LTi`.
+`www` está en `dpl_HiAPSZe6DWD3JELMC4KHDDALA3vC` (`fix/carrito-precio-vigente` @ `f0e82e5`). Esa rama reúne las filas 1–14, incluida la lista de temas de la TV (`35cca25`) y el aviso de precio del carrito. `origin/nj-main` no tiene ni la TV ni el aviso: el próximo deploy que parta de `nj-main` pelado los borra. Hay que mergear `fix/carrito-precio-vigente` a `nj-main`.
 
 El admin legacy de Firebase (`app.fylmoda.com.ar/admin/tv.html`) no se republicó en este turno: el predeploy no pudo armar el bundle de Supabase en este worktree. El panel que quedó en producción es `https://www.fylmoda.com.ar/admin/tv` (login de admin).
 

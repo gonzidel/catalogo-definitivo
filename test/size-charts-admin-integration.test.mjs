@@ -67,17 +67,15 @@ test("products.js integra el selector en altas, update, carga, categoría y clon
 });
 
 test("el formulario y el panel tienen los elementos que usa el control", () => {
-  for (const id of [
-    "size-chart-field",
-    "size-chart",
-    "size-chart-hint",
-    "size-chart-new-btn",
-    "size-chart-edit-btn",
-    "size-chart-duplicate-btn",
-    "size-chart-retry-btn",
-  ]) {
+  for (const id of ["size-chart-field", "size-chart", "size-chart-hint", "size-chart-retry-btn"]) {
     assert.match(productsHtml, new RegExp(`id="${id}"`), id);
     assert.match(control, new RegExp(`getElementById\\("${id}"\\)`), id);
   }
+  // En productos solo selector: sin editor embebido (+ Nueva / Editar / Duplicar).
+  assert.doesNotMatch(productsHtml, /id="size-chart-new-btn"/);
+  assert.doesNotMatch(productsHtml, /id="size-chart-edit-btn"/);
+  assert.doesNotMatch(productsHtml, /id="size-chart-duplicate-btn"/);
+  assert.doesNotMatch(control, /openSizeChartEditor/);
+  assert.match(productsHtml, /size-charts\.html#ml/);
   assert.match(indexHtml, /href="\.\/size-charts\.html" class="dashboard-card" data-module="products"/);
 });

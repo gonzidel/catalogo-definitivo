@@ -1,7 +1,8 @@
-// admin/product-size-chart.js — Selector "Tabla de talles" del formulario de producto.
+// admin/product-size-chart.js — Selector de tabla ML en el formulario de producto.
+// Solo lista y asigna size_chart_id. Alta/edición/duplicado viven en size-charts.html.
 // Regla clave: size_chart_id entra al payload solo si el selector cargó bien;
 // si la carga falla no se envía y la asignación existente no se toca.
-import { listSizeCharts, openSizeChartEditor } from "./size-charts-shared.js?v=m260607";
+import { listSizeCharts } from "./size-charts-shared.js?v=m260607";
 import {
   MEASURE_TYPES,
   chartStatus,
@@ -22,9 +23,6 @@ export function createProductSizeChartControl({ getCategory, canEdit }) {
   const field = document.getElementById("size-chart-field");
   const select = document.getElementById("size-chart");
   const hint = document.getElementById("size-chart-hint");
-  const newBtn = document.getElementById("size-chart-new-btn");
-  const editBtn = document.getElementById("size-chart-edit-btn");
-  const duplicateBtn = document.getElementById("size-chart-duplicate-btn");
   const retryBtn = document.getElementById("size-chart-retry-btn");
 
   const state = {
@@ -87,19 +85,19 @@ export function createProductSizeChartControl({ getCategory, canEdit }) {
       if (chartStatus(chart) === "archived") {
         parts.push("Archivada: el producto la conserva, pero no se puede volver a elegir.");
       } else if (chartStatus(chart) === "draft") {
-        parts.push("Incompleta: llená todas las medidas (cm) para poder asignarla al guardar.");
+        parts.push("Incompleta: completá las medidas en Talles y calces → Tablas ML antes de asignarla.");
       }
     } else if (!state.selectedId) {
       if (active.length === 0) {
         parts.push(
-          "Todavía no hay tablas. Usá «+ Nueva», cargá los talles con su medida en cm y guardá. Solo las tablas completas se pueden asignar (no es como materiales: acá hace falta cada medida)."
+          "Todavía no hay tablas. Creá y completá una en Talles y calces → Tablas ML; después volvé a elegirla acá."
         );
       } else if (complete.length === 0 && drafts.length > 0) {
         parts.push(
-          `Hay ${drafts.length} tabla(s) en borrador. Completá todas las medidas (cm) — las incompletas aparecen deshabilitadas en la lista.`
+          `Hay ${drafts.length} tabla(s) en borrador. Completalas en el módulo Talles y calces; las incompletas aparecen deshabilitadas.`
         );
       } else {
-        parts.push("Guía de medidas orientativa. No cambia talles ni stock.");
+        parts.push("Solo asignación a este producto. Alta y edición: Talles y calces → Tablas ML.");
       }
     }
     if (state.notice) parts.push(state.notice);
@@ -107,10 +105,6 @@ export function createProductSizeChartControl({ getCategory, canEdit }) {
   }
 
   function renderButtons() {
-    const editable = state.loaded && canEdit();
-    if (newBtn) newBtn.disabled = !editable;
-    if (editBtn) editBtn.disabled = !editable || !findChart(state.selectedId);
-    if (duplicateBtn) duplicateBtn.disabled = !editable || !findChart(state.selectedId);
     if (retryBtn) retryBtn.style.display = state.loadError ? "" : "none";
   }
 
@@ -142,25 +136,6 @@ export function createProductSizeChartControl({ getCategory, canEdit }) {
     render();
   }
 
-  /** Después de guardar desde el editor: recarga y selecciona la tabla si se puede asignar. */
-  async function afterEditorSave(saved, { select: shouldSelect }) {
-    await load();
-    const chart = findChart(saved.id);
-    state.notice = "";
-    if (shouldSelect) {
-      if (chart && isAssignable(chart)) {
-        state.selectedId = chart.id;
-        state.notice = "Tabla guardada y seleccionada. Guardá el producto para asignarla.";
-      } else {
-        state.notice = "Tabla guardada como borrador: completá todas las medidas para poder asignarla.";
-      }
-    } else if (state.selectedId === saved.id && chart && !isAssignable(chart) && state.selectedId !== state.originalId) {
-      state.selectedId = null;
-      state.notice = "La tabla quedó incompleta y se quitó la selección.";
-    }
-    render();
-  }
-
   select?.addEventListener("change", () => {
     state.selectedId = select.value || null;
     state.notice = "";
@@ -176,23 +151,6 @@ export function createProductSizeChartControl({ getCategory, canEdit }) {
     });
   });
   retryBtn?.addEventListener("click", load);
-  newBtn?.addEventListener("click", () =>
-    openSizeChartEditor({ onSaved: (saved) => afterEditorSave(saved, { select: true }) })
-  );
-  editBtn?.addEventListener("click", () => {
-    if (!state.selectedId) return;
-    openSizeChartEditor({
-      chartId: state.selectedId,
-      onSaved: (saved) => afterEditorSave(saved, { select: false }),
-    });
-  });
-  duplicateBtn?.addEventListener("click", () => {
-    if (!state.selectedId) return;
-    openSizeChartEditor({
-      duplicateFromId: state.selectedId,
-      onSaved: (saved) => afterEditorSave(saved, { select: true }),
-    });
-  });
 
   return {
     init: load,

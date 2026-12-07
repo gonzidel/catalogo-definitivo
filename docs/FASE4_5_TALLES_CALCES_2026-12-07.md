@@ -44,7 +44,7 @@ Frontend y lógica admin:
 - `admin/size-charts.html` y `admin/size-charts-app.js`: pestañas Analizador, Historial, Asignación, Masiva y ML.
 - `admin/fit-size-labels-display.js`: formato compartido y lookup de equivalencias.
 - `admin/labels.js`: equivalencia informativa en filas de etiquetas; ZPL sin cambios de identidad.
-- `admin/orders-ops.js` y `admin/pau.js`: carga batch y presentación en preparación.
+- `admin/fit-order-equivalences.js` y `admin/pau.js`: carga batch y presentación en preparación.
 
 Base de datos y pruebas:
 

@@ -7,7 +7,11 @@ import {
   listFitReusableConfigs,
   loadFitCatalog,
 } from "./fit-module-api.js?v=m260607";
-import { commercialCorrectionAllowed } from "./fit-rollout-flags.js?v=m260607";
+import {
+  commercialCorrectionAllowed,
+  commercialCorrectionSource,
+  setFitCommercialTestMode,
+} from "./fit-rollout-flags.js?v=m260607";
 
 function el(tag, props = {}, children = []) {
   const node = document.createElement(tag);
@@ -222,8 +226,10 @@ export function createProductFitControl({
     el("option", {
       value: "commercial_corrected",
       text: commercialCorrectionAllowed()
-        ? "Numeración comercial corregida"
-        : "Numeración comercial corregida (restringida hasta Zebra/smoke)",
+        ? commercialCorrectionSource() === "test"
+          ? "Numeración comercial corregida (modo prueba)"
+          : "Numeración comercial corregida"
+        : "Numeración comercial corregida (restringida)",
       disabled: !commercialCorrectionAllowed(),
     }),
     el("option", { value: "shared_base", text: "Base compartida" })
@@ -235,7 +241,7 @@ export function createProductFitControl({
       className: "fit-muted",
       text: commercialCorrectionAllowed()
         ? "1) Elegí familia/perfil. 2) Ingresá la curva de fábrica. 3) Confirmá la comercial sugerida. 4) Aplicá y usá Generar en cada color. No hace falta crear talles originales. Podés excluir talles por color con ✕ antes de guardar."
-        : "Cutover: la corrección comercial está restringida. Podés asignar perfil/familia con numeración original. La corrección se habilita tras smoke autenticado e impresión Zebra verificada.",
+        : "Corrección comercial restringida para uso general. Asigná perfil/familia con numeración original. Para prueba local: abrí products.html?fit_commercial_test=1",
     }),
     el("label", {}, [el("span", { text: "Talles de fábrica" }), factorySizes]),
     el("label", { className: "fit-radio" }, [
@@ -257,8 +263,25 @@ export function createProductFitControl({
     newProductBox.hidden = true;
   }
 
-  section.append(
+  const testBanner =
+    commercialCorrectionSource() === "test"
+      ? el("div", {
+          className: "fit-banner",
+          text: "MODO PRUEBA (solo este navegador): corrección comercial habilitada temporalmente. El flag global sigue en false. Desactivar: ?fit_commercial_test=0 o localStorage.removeItem('fyl_fit_commercial_test').",
+        })
+      : null;
+
+  if (typeof window !== "undefined") {
+    window.fylFitCommercialTest = {
+      enable: () => setFitCommercialTestMode(true),
+      disable: () => setFitCommercialTestMode(false),
+      status: () => commercialCorrectionSource(),
+    };
+  }
+
+  const sectionChildren = [
     el("h3", { text: "Calce FYL" }),
+    testBanner,
     el("div", {
       className: "fit-banner",
       text: "Calce FYL describe cómo calza el producto. Guía ML (size_chart_id) orienta medidas: son controles separados.",
@@ -276,8 +299,9 @@ export function createProductFitControl({
       rel: "noopener",
     }),
     status,
-    newProductBox
-  );
+    newProductBox,
+  ].filter(Boolean);
+  section.append(...sectionChildren);
 
   async function init() {
     state.loaded = false;

@@ -17,7 +17,7 @@
 | `/catalogo?sku=X` → `/producto/X` | Vigente |
 | `nj-gonzidel.vercel.app` | Fijado el 2026-11-26 en `dpl_8zNa4bzbiynjKKhNLykCJgMzLVP8` (mismo deploy que `www`). Cada deploy nuevo debe volver a fijarlo con `vercel alias set` (con autorización). |
 | Dónde vive el código | En `nj-main` después del merge de `feat/promociones-banner` (`2041b8c`, afiches negros y promo primero) más la fila 12 del admin. |
-| Admin legacy (Firebase `catalogo-fyl-test`, sirve `app.fylmoda.com.ar`) | Publicado el 2026-11-28 con `firebase deploy --only hosting --project catalogo-fyl-test` desde un worktree limpio de `fix/admin-restaurar-products-staging`. Smoke de admin 3/3. Rollback: Firebase Console → Hosting → Historial de versiones del sitio, volver a la versión anterior al 2026-11-28. |
+| Admin legacy (Firebase `catalogo-fyl-test`, sirve `app.fylmoda.com.ar`) | Publicado el **2026-12-06** con `firebase deploy --only hosting --project catalogo-fyl-test` desde `feat/meli-integrada` @ `e33c7f1` (contiene `origin/nj-main`). Incluye Fase 1 talles ML (`p_allowance`, `size-engine`). Smoke admin marcadores 3/3 + smoke prod-nj OK. Rollback: Firebase Console → Hosting → Historial, versión anterior al 2026-12-06. |
 
 ## Funcionalidades que cualquier deploy debe conservar
 

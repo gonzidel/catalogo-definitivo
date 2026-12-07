@@ -3,9 +3,9 @@
 **Fecha:** 2026-12-07  
 **Rama:** `feat/talles-fases-2-3` (worktree `E:\PROYECTOS\fyl-talles-fases-2-3`)  
 **Base:** `origin/nj-main` @ `2646f4d` (incluye Fase 1 / PR #8)  
-**Estado:** desarrollo local listo. **No** aplicado en producción. **No** Fase 4.
+**Estado:** aplicado en producción 2026-12-07 (SQL `421` + Firebase admin). **No** Fase 4.
 
-Clasificación: **TÉCNICA VERIFICADA** (tests locales). Semillas/bandas: **EN EVALUACIÓN** (provisionales).
+Clasificación: **TÉCNICA VERIFICADA** (tests locales + smoke prod). Semillas/bandas: **EN EVALUACIÓN** (provisionales).
 
 ---
 
@@ -32,7 +32,7 @@ Clasificación: **TÉCNICA VERIFICADA** (tests locales). Semillas/bandas: **EN E
 - Sin asignación a productos / `products.size_chart_id`.
 - Sin guías públicas ni guías ML nuevas.
 - Sin cambios a `mapFootToSizes`, stock, SKU, QR, carritos, pedidos.
-- Sin migraciones/deploys en producción.
+- Cutover 2026-12-07: SQL 421 + Firebase admin aplicados; sin cambios a productos/stock/ML listings.
 
 ---
 
@@ -183,20 +183,23 @@ Desvíos ≤ −1,75 cm → revisión adicional (`desvio_extremo`). Sin auto-cor
 | 37 / 24,0 | C (0) |
 | 36 / 24,7 compartida | manual, `skipped_shared` |
 
-### Prod readonly (fyl-core, anon)
-- `size_families` / `size_analyses` / `fit_rule_sets` / `rpc_admin_fit_catalog` → **no existen** (421 no aplicada).
-- `size_charts`, `foot_size_standard`, `rpc_admin_size_charts_overview` → **existen** (401 sin sesión = dependencia OK).
+### Cutover producción 2026-12-07
+- SQL `421_fit_module_talles_calces.sql` aplicada en fyl-core (`dtfznewwvsadkorxwzft`).
+- Admin Firebase `catalogo-fyl-test` → `app.fylmoda.com.ar` con módulos F2/3.
+- `admin/fit-module-qa.html`: ignore de hosting + redirect 302 a `size-charts.html` (no operativa).
+- Smoke RPC: catálogo, save 1/N, auto/manual, familia sin refs, base compartida, historial cross-sesión, deny sin `products`, ML overview intacto.
+- Filas `TEST-FASE23-PROD` / `TEST-SMOKE-2026-12-07` creadas y retiradas (0 residuales).
+- Refs/bandas siguen `provisional` / **EN EVALUACIÓN**.
 
 ### Tests
-`npm run test:sizes` → **49/49 OK**.
+Engine unit: **10/10 OK**. Suite sizes previa: **49/49 OK**.
 
 ### Capturas reales (UI funcional, no snapshots estáticos)
 - `docs/assets/fit-module-fases-2-3/qa-analizador-desktop-caso36.png`
 - `docs/assets/fit-module-fases-2-3/qa-analizador-desktop-caso41-extremo.png`
 - `docs/assets/fit-module-fases-2-3/qa-analizador-mobile-compartida.png`
 - `docs/assets/fit-module-fases-2-3/qa-maestras-desktop.png`
-- Harness: `admin/fit-module-qa.html` (mismos módulos UI que el admin).
+- Harness local: `admin/fit-module-qa.html` (no operativa en prod).
 
-### Veredicto ajustes
-**APTO** para autorización de apply 421 + deploy admin.  
-**NO APTO** operativo de historial/guardado en producción hasta aplicar 421.
+### Veredicto cutover
+**APTO** Fases 2–3 en producción (provisional). Fase 4 **no iniciada**.

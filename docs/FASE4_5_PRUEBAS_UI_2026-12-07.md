@@ -30,13 +30,14 @@ URL: `https://app.fylmoda.com.ar/admin/size-charts.html`
 
 ## B. Producto + variantes + equivalencias (modo prueba)
 
-URL: `https://app.fylmoda.com.ar/admin/products.html?fit_commercial_test=1`
+URL: `https://app.fylmoda.com.ar/admin/products.html?fit_commercial_test=1`  
+(Necesitás permiso de **editar productos**; si los controles de Calce FYL están en gris, usá un usuario con `products/edit`.)
 
-1. **Nuevo producto** (no editar uno ya persistido para renombrar talles).
+1. Tocá **Nuevo** (producto sin guardar). Deberías ver banner **MODO PRUEBA** y el bloque **Curva comercial para producto nuevo**.
 2. Categoría Calzado, nombre p.ej. `TEST FASE45 CURVA A DRAFT`, status **draft**, sin ML.
-3. Calce FYL: familia femenino, perfil **A**, política comercial corregida.
-4. Talles fábrica: `36,37,38,39,40,41` → confirmar corrección → **Aplicar talles comerciales**.
-5. Crear color (ej. Negro) → **Generar** (deben salir **34–39**).
+3. **Antes de cargar color/talles:** Calce FYL → familia femenino, perfil **A**, política comercial corregida.
+4. Talles fábrica: `36,37,38,39,40,41` → confirmar corrección → **Aplicar talles comerciales** (rellena Generar con 34–39).
+5. Completá color (ej. Negro) → revisá talles **34–39** (Generar si hace falta).
 6. Opcional: en un color, excluir un talle con ✕.
 7. Guardar (debe quedar/nacer en **draft** hasta bundle OK).
 8. Verificar en la ficha: equivalencias 34↔36 … 39↔41.

@@ -281,7 +281,14 @@ const productFitControl = createProductFitControl({
   getProductId: () => currentProductId,
   canEdit: canEditProducts,
   getCategory: () => document.getElementById("category")?.value || "",
-  hasVariants: () => (variantsTable?.querySelectorAll("tr")?.length || 0) > 0,
+  // Filas vacías del alta no cuentan: la curva comercial se aplica antes de cargar color/talles.
+  hasVariants: () =>
+    Array.from(variantsTable?.querySelectorAll("tr") || []).some((row) => {
+      if (row.dataset.variantId) return true;
+      const color = row.querySelector(".v-color")?.value?.trim();
+      const sizes = row.querySelector(".v-sizes")?.value?.trim();
+      return !!(color || sizes);
+    }),
   onApplyCommercialSizes: applyCommercialSizesToVariantRows,
 });
 

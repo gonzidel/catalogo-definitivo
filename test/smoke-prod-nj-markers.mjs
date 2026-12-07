@@ -77,6 +77,20 @@ const MARKERS = [
     expect: "Habilitar en Mercado Libre",
     admin: true,
   },
+  {
+    name: "Admin: módulo Talles y calces Fases 2–3 (size-charts.html)",
+    path: "/admin/size-charts.html",
+    kind: "html",
+    expect: "Talles y calces",
+    admin: true,
+  },
+  {
+    name: "Admin: motor fit analyzer Fases 2–3",
+    path: "/admin/fit-analyzer-engine.js",
+    kind: "html",
+    expect: "fitAnalyze",
+    admin: true,
+  },
 ];
 
 async function check(marker) {

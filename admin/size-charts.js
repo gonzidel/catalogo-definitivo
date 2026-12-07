@@ -17,14 +17,10 @@ import {
   sizeChartErrorMessage,
 } from "./size-charts-core.js?v=m260607";
 
-const container = document.getElementById("charts-container");
-const newChartBtn = document.getElementById("new-chart-btn");
-const filterButtons = Array.from(document.querySelectorAll("[data-filter]"));
-
-const state = { charts: [], filter: "active" };
-const actionsInFlight = new Set();
-
-function showMessage(text, type = "success") {
+let container = null;
+let newChartBtn = null;
+let filterButtons = [];
+let showMessage = (text, type = "success") => {
   const box = document.getElementById("message-container");
   if (!box) return;
   const messageEl = document.createElement("div");
@@ -32,7 +28,10 @@ function showMessage(text, type = "success") {
   messageEl.textContent = text;
   box.replaceChildren(messageEl);
   setTimeout(() => messageEl.remove(), 6000);
-}
+};
+
+const state = { charts: [], filter: "active" };
+const actionsInFlight = new Set();
 
 function el(tag, props = {}, children = []) {
   const node = document.createElement(tag);
@@ -191,14 +190,39 @@ function removeChart(chart) {
   runChartAction(chart, () => deleteSizeChart(chart.id, chart.version), `Tabla "${chart.name}" eliminada.`);
 }
 
-async function init() {
-  const user = await requireAuth();
-  if (!user) return;
-  await preloadAuthState();
+/** Panel Tablas ML (comportamiento previo intacto). */
+export async function initMlChartsPanel(root, options = {}) {
+  if (typeof options.showMessage === "function") showMessage = options.showMessage;
+
+  root.replaceChildren();
+  const toolbar = el("div", { className: "list-toolbar" }, [
+    el("div", { className: "filter-group", role: "group", "aria-label": "Filtrar tablas" }, [
+      el("button", { type: "button", "data-filter": "active", "aria-pressed": "true", text: "Activas" }),
+      el("button", { type: "button", "data-filter": "archived", "aria-pressed": "false", text: "Archivadas" }),
+    ]),
+    el("span", { className: "spacer" }),
+  ]);
+  newChartBtn = el("button", {
+    type: "button",
+    id: "new-chart-btn",
+    className: "btn-primary",
+    text: "+ Nueva tabla",
+    disabled: true,
+  });
+  toolbar.appendChild(newChartBtn);
+  container = el("div", { id: "charts-container" }, [
+    el("div", { className: "loading", text: "Cargando tablas de talles…" }),
+  ]);
+  root.append(toolbar, container);
+
+  filterButtons = Array.from(toolbar.querySelectorAll("[data-filter]"));
 
   if (!can("products", "view")) {
     container.replaceChildren(
-      el("div", { className: "message error", text: "No tenés permiso para ver las tablas de talles (módulo Productos)." })
+      el("div", {
+        className: "message error",
+        text: "No tenés permiso para ver las tablas de talles (módulo Productos).",
+      })
     );
     return;
   }
@@ -215,6 +239,17 @@ async function init() {
   await loadCharts();
 }
 
-init().catch((error) => {
+// Compat: si la página vieja aún monta #charts-container sin shell.
+async function bootLegacy() {
+  const legacy = document.getElementById("charts-container");
+  if (!legacy || document.getElementById("fit-tab-panels")) return;
+  const user = await requireAuth();
+  if (!user) return;
+  await preloadAuthState();
+  const parent = legacy.parentElement;
+  await initMlChartsPanel(parent);
+}
+
+bootLegacy().catch((error) => {
   console.error("[size-charts] init failed:", error);
 });

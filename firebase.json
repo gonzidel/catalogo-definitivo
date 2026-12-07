@@ -54,7 +54,8 @@
       "debug-*.html",
       "diagnostico-*.html",
       "test-*.html",
-      "verificar-*.html"
+      "verificar-*.html",
+      "admin/fit-module-qa.html"
     ],
     "redirects": [
       {
@@ -95,6 +96,11 @@
       {
         "source": "/client/dashboard-debug.html",
         "destination": "https://www.fylmoda.com.ar/catalogo",
+        "type": 302
+      },
+      {
+        "source": "/admin/fit-module-qa.html",
+        "destination": "/admin/size-charts.html",
         "type": 302
       }
     ],

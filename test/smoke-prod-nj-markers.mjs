@@ -91,6 +91,20 @@ const MARKERS = [
     expect: "fitAnalyze",
     admin: true,
   },
+  {
+    name: "Admin: asignaciones Fases 4–5 (fit-save-atomic)",
+    path: "/admin/fit-save-atomic.js",
+    kind: "html",
+    expect: "finalizeFitBundleOrDemote",
+    admin: true,
+  },
+  {
+    name: "Admin: flag cutover corrección comercial Fases 4–5",
+    path: "/admin/fit-rollout-flags.js",
+    kind: "html",
+    expect: "FIT_COMMERCIAL_CORRECTION_ENABLED",
+    admin: true,
+  },
 ];
 
 async function check(marker) {

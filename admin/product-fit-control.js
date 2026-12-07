@@ -7,6 +7,7 @@ import {
   listFitReusableConfigs,
   loadFitCatalog,
 } from "./fit-module-api.js?v=m260607";
+import { commercialCorrectionAllowed } from "./fit-rollout-flags.js?v=m260607";
 
 function el(tag, props = {}, children = []) {
   const node = document.createElement(tag);
@@ -192,8 +193,14 @@ export function createProductFitControl({
   });
   profile.addEventListener("change", () => {
     if (profile.value === "D") policy.value = "keep_original";
-    else if (["A", "B"].includes(profile.value) && policy.value === "keep_original") {
+    else if (
+      commercialCorrectionAllowed() &&
+      ["A", "B"].includes(profile.value) &&
+      policy.value === "keep_original"
+    ) {
       policy.value = "commercial_corrected";
+    } else if (!commercialCorrectionAllowed() && policy.value === "commercial_corrected") {
+      policy.value = "keep_original";
     }
     confirmCorrection.checked = policy.value !== "commercial_corrected";
     previewCurve();
@@ -212,7 +219,13 @@ export function createProductFitControl({
   );
   policy.append(
     el("option", { value: "keep_original", text: "Mantener numeración original" }),
-    el("option", { value: "commercial_corrected", text: "Numeración comercial corregida" }),
+    el("option", {
+      value: "commercial_corrected",
+      text: commercialCorrectionAllowed()
+        ? "Numeración comercial corregida"
+        : "Numeración comercial corregida (restringida hasta Zebra/smoke)",
+      disabled: !commercialCorrectionAllowed(),
+    }),
     el("option", { value: "shared_base", text: "Base compartida" })
   );
 
@@ -220,7 +233,9 @@ export function createProductFitControl({
     el("h3", { text: "Curva comercial para producto nuevo" }),
     el("p", {
       className: "fit-muted",
-      text: "Solo antes de crear variantes: ingresá los talles marcados por fábrica y revisá la curva comercial.",
+      text: commercialCorrectionAllowed()
+        ? "1) Elegí familia/perfil. 2) Ingresá la curva de fábrica. 3) Confirmá la comercial sugerida. 4) Aplicá y usá Generar en cada color. No hace falta crear talles originales. Podés excluir talles por color con ✕ antes de guardar."
+        : "Cutover: la corrección comercial está restringida. Podés asignar perfil/familia con numeración original. La corrección se habilita tras smoke autenticado e impresión Zebra verificada.",
     }),
     el("label", {}, [el("span", { text: "Talles de fábrica" }), factorySizes]),
     el("label", { className: "fit-radio" }, [
@@ -228,8 +243,19 @@ export function createProductFitControl({
       el("span", { text: "Confirmo aplicar la corrección sugerida a la numeración comercial" }),
     ]),
     curveBox,
-    applyButton
+    applyButton,
+    el("p", {
+      className: "fit-muted",
+      text: "Si ya guardaste variantes, no se renombra su numeración. Los colores nuevos reutilizan la curva comercial confirmada (sin segunda corrección).",
+    })
   );
+
+  if (!commercialCorrectionAllowed()) {
+    factorySizes.disabled = true;
+    confirmCorrection.disabled = true;
+    applyButton.disabled = true;
+    newProductBox.hidden = true;
+  }
 
   section.append(
     el("h3", { text: "Calce FYL" }),

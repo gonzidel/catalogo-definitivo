@@ -6,6 +6,7 @@ import {
   previewBulkFitAssign,
   searchProductsForFit,
 } from "./fit-module-api.js?v=m260607";
+import { commercialCorrectionAllowed } from "./fit-rollout-flags.js?v=m260607";
 
 function el(tag, props = {}, children = []) {
   const node = document.createElement(tag);
@@ -251,7 +252,10 @@ export async function mountFitBulkPanel(
   root.replaceChildren(wrap);
 
   try {
-    state.configs = (await listFitReusableConfigs()) || [];
+    const allConfigs = (await listFitReusableConfigs()) || [];
+    state.configs = commercialCorrectionAllowed()
+      ? allConfigs
+      : allConfigs.filter((item) => item.numbering_policy !== "commercial_corrected");
     configSelect.replaceChildren(el("option", { value: "", text: "Elegí una configuración" }));
     for (const config of state.configs) {
       configSelect.appendChild(

@@ -21,8 +21,24 @@ export async function finalizeFitBundleOrDemote({
     return { ok: false, demoted: false, error: "product_id requerido" };
   }
 
+  // Preferencia de seguridad: commercial_corrected siempre parte de draft.
+  // Si se interrumpe la conexión antes/durante el bundle, no queda operativo.
+  if (requireComplete) {
+    try {
+      await demoteProductStatus("draft");
+    } catch (draftError) {
+      return {
+        ok: false,
+        demoted: false,
+        error:
+          draftError?.message ||
+          "No se pudo forzar borrador antes del bundle; abortado por seguridad.",
+        cause: draftError,
+      };
+    }
+  }
+
   if (requireComplete && (!Array.isArray(labels) || labels.length === 0)) {
-    await demoteProductStatus("draft");
     return {
       ok: false,
       demoted: true,

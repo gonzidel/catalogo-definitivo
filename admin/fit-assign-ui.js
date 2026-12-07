@@ -1,5 +1,6 @@
 // admin/fit-assign-ui.js — Asignación FYL de calce a uno o más productos.
 // No lee ni modifica products.size_chart_id: la guía ML sigue siendo independiente.
+import { commercialCorrectionAllowed } from "./fit-rollout-flags.js?v=m260607";
 import {
   assignProductFit,
   clearProductFit,
@@ -23,7 +24,10 @@ function el(tag, props = {}, children = []) {
 
 function profileDefaultPolicy(profile, baseType) {
   if (baseType === "compartida") return "shared_base";
-  return ["A", "B"].includes(profile) ? "commercial_corrected" : "keep_original";
+  if (commercialCorrectionAllowed() && ["A", "B"].includes(profile)) {
+    return "commercial_corrected";
+  }
+  return "keep_original";
 }
 
 function resultText(item) {
@@ -103,7 +107,13 @@ export function mountFitAssignPanel(
       text: analysisId ? "Según el análisis" : "Política automática según perfil",
     }),
     el("option", { value: "keep_original", text: "Mantener numeración original" }),
-    el("option", { value: "commercial_corrected", text: "Numeración comercial corregida" }),
+    el("option", {
+      value: "commercial_corrected",
+      text: commercialCorrectionAllowed()
+        ? "Numeración comercial corregida"
+        : "Numeración comercial corregida (restringida)",
+      disabled: !commercialCorrectionAllowed(),
+    }),
     el("option", { value: "shared_base", text: "Base compartida" })
   );
   if (!analysisId) policy.value = profileDefaultPolicy(state.profileCode, state.baseType);
@@ -122,6 +132,11 @@ export function mountFitAssignPanel(
     if (existing.length) {
       items.push(
         `${existing.length} producto(s) ya tienen calce FYL. Se omitirán salvo que habilites reemplazo.`
+      );
+    }
+    if (!commercialCorrectionAllowed()) {
+      items.push(
+        "Corrección comercial restringida en cutover: asigná perfil/familia con numeración original hasta Zebra/smoke."
       );
     }
     if (policy.value === "commercial_corrected" && state.referenceStatus === "sin_referencia") {
@@ -203,6 +218,12 @@ export function mountFitAssignPanel(
     }
     if (overwrite.checked && !reason.value.trim()) {
       return showMessage("Indicá el motivo del reemplazo.", "error");
+    }
+    if (policy.value === "commercial_corrected" && !commercialCorrectionAllowed()) {
+      return showMessage(
+        "Corrección comercial restringida hasta verificar Zebra y smoke autenticado.",
+        "error"
+      );
     }
     if (policy.value === "commercial_corrected" && state.referenceStatus === "sin_referencia") {
       return showMessage("No se puede corregir numeración sin referencias.", "error");

@@ -63,8 +63,9 @@ test("keep_original con fallo de bundle no demota", async () => {
   assert.equal(demotedTo, null);
 });
 
-test("bundle exitoso con commercial_corrected no demota", async () => {
+test("bundle exitoso con commercial_corrected parte de draft y no queda demoted por fallo", async () => {
   let demotedTo = null;
+  let demoteCalls = 0;
   const result = await finalizeFitBundleOrDemote({
     productId: "p1",
     numberingPolicy: "commercial_corrected",
@@ -76,13 +77,17 @@ test("bundle exitoso con commercial_corrected no demota", async () => {
     saveBundle: async (payload) => {
       assert.equal(payload.require_complete, true);
       assert.equal(payload.labels.length, 2);
+      // El producto ya debe estar en draft antes del bundle
+      assert.equal(demotedTo, "draft");
       return { complete: true };
     },
     demoteProductStatus: async (status) => {
+      demoteCalls += 1;
       demotedTo = status;
     },
   });
   assert.equal(result.ok, true);
   assert.equal(result.demoted, false);
-  assert.equal(demotedTo, null);
+  assert.equal(demoteCalls, 1);
+  assert.equal(demotedTo, "draft");
 });

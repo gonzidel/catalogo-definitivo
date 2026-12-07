@@ -1409,4 +1409,173 @@ CROSS JOIN (VALUES
 WHERE f.code = 'femenino'
 ON CONFLICT (code) DO NOTHING;
 
+-- ---------------------------------------------------------------------------
+-- 19) Bloqueo ML backend (además del checkbox/preflight UI)
+--     Extiende fn_product_meli_missing_for + guard de meli_enabled.
+--     Un producto commercial_corrected incompleto no puede habilitarse ML.
+--     No genera publicaciones. No toca size_chart_id.
+-- ---------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION public.fn_fit_meli_blockers_for_product(p_product_id uuid)
+RETURNS text[]
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_asg public.product_fit_assignments%ROWTYPE;
+  v_blockers text[] := ARRAY[]::text[];
+BEGIN
+  IF p_product_id IS NULL THEN
+    RETURN v_blockers;
+  END IF;
+
+  SELECT * INTO v_asg
+  FROM public.product_fit_assignments
+  WHERE product_id = p_product_id;
+
+  IF NOT FOUND THEN
+    RETURN v_blockers;
+  END IF;
+
+  IF v_asg.numbering_policy = 'commercial_corrected' THEN
+    IF EXISTS (
+      SELECT 1
+      FROM public.product_variants pv
+      JOIN public.variant_sizes vs ON vs.variant_id = pv.id
+      LEFT JOIN public.product_size_labels l
+        ON l.product_id = pv.product_id
+       AND l.commercial_size = vs.size
+      WHERE pv.product_id = p_product_id
+        AND l.id IS NULL
+    ) THEN
+      v_blockers := array_append(v_blockers, 'equivalencias_fit_incompletas');
+    END IF;
+
+    -- Segunda corrección / guía ML incompatible con numeración comercial
+    IF EXISTS (
+      SELECT 1
+      FROM public.products p
+      WHERE p.id = p_product_id
+        AND p.size_chart_id IS NOT NULL
+        AND EXISTS (
+          SELECT 1
+          FROM (
+            SELECT DISTINCT vs.size AS label
+            FROM public.product_variants pv
+            JOIN public.variant_sizes vs ON vs.variant_id = pv.id
+            WHERE pv.product_id = p_product_id
+          ) c
+          FULL OUTER JOIN (
+            SELECT DISTINCT r.size_label AS label
+            FROM public.size_chart_rows r
+            WHERE r.size_chart_id = (
+              SELECT size_chart_id FROM public.products WHERE id = p_product_id
+            )
+              AND r.measure_cm IS NOT NULL
+          ) m ON m.label = c.label
+          WHERE c.label IS NULL OR m.label IS NULL
+        )
+    ) THEN
+      v_blockers := array_append(v_blockers, 'tabla_ml_incompatible_con_fit');
+    END IF;
+  END IF;
+
+  IF v_asg.reference_status = 'sin_referencia' THEN
+    v_blockers := array_append(v_blockers, 'sin_referencia_calibrada_fit');
+  END IF;
+
+  RETURN v_blockers;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.fn_product_meli_missing_for(p public.products)
+RETURNS text[]
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  v_missing  text[] := ARRAY[]::text[];
+  v_chart_ok boolean := false;
+  v_fit      text[];
+BEGIN
+  IF p.category IS DISTINCT FROM 'Calzado' THEN
+    RETURN ARRAY['categoria_no_soportada'];
+  END IF;
+
+  IF p.size_chart_id IS NOT NULL THEN
+    SELECT EXISTS (SELECT 1 FROM public.size_charts c
+                    WHERE c.id = p.size_chart_id AND c.archived_at IS NULL)
+       AND EXISTS (SELECT 1 FROM public.size_chart_rows r
+                    WHERE r.size_chart_id = p.size_chart_id)
+       AND NOT EXISTS (SELECT 1 FROM public.size_chart_rows r
+                        WHERE r.size_chart_id = p.size_chart_id AND r.measure_cm IS NULL)
+      INTO v_chart_ok;
+  END IF;
+  IF NOT v_chart_ok THEN
+    v_missing := array_append(v_missing, 'tabla_de_talles'::text);
+  END IF;
+
+  IF p.weight_kg IS NULL OR p.weight_kg <= 0 THEN
+    v_missing := array_append(v_missing, 'peso'::text);
+  END IF;
+
+  IF p.width_cm  IS NULL OR p.width_cm  <= 0
+  OR p.height_cm IS NULL OR p.height_cm <= 0
+  OR p.length_cm IS NULL OR p.length_cm <= 0 THEN
+    v_missing := array_append(v_missing, 'medidas_paquete'::text);
+  END IF;
+
+  IF p.capellada_material_id IS NULL THEN
+    v_missing := array_append(v_missing, 'material_capellada'::text);
+  END IF;
+  IF p.base_material_id IS NULL THEN
+    v_missing := array_append(v_missing, 'material_base'::text);
+  END IF;
+  IF p.base_altura_id IS NULL THEN
+    v_missing := array_append(v_missing, 'altura_base'::text);
+  END IF;
+
+  -- Bloqueos FYL (422): efectivos en backend, no solo checkbox admin
+  IF to_regclass('public.product_fit_assignments') IS NOT NULL THEN
+    v_fit := public.fn_fit_meli_blockers_for_product(p.id);
+    IF coalesce(array_length(v_fit, 1), 0) > 0 THEN
+      v_missing := v_missing || v_fit;
+    END IF;
+  END IF;
+
+  RETURN v_missing;
+END;
+$fn$;
+
+CREATE OR REPLACE FUNCTION public.fn_products_meli_enabled_guard()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $fn$
+DECLARE
+  v_missing text[];
+BEGIN
+  IF NOT NEW.meli_enabled THEN
+    RETURN NEW;
+  END IF;
+
+  v_missing := public.fn_product_meli_missing_for(NEW);
+  IF coalesce(array_length(v_missing, 1), 0) > 0 THEN
+    RAISE EXCEPTION 'MELI_REQUIREMENTS_MISSING: %', array_to_string(v_missing, ',')
+      USING ERRCODE = 'P0001',
+            HINT = 'No se puede habilitar en Mercado Libre: faltan requisitos (incluye bloqueos FYL).';
+  END IF;
+
+  RETURN NEW;
+END;
+$fn$;
+
+REVOKE ALL ON FUNCTION public.fn_fit_meli_blockers_for_product(uuid) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_fit_meli_blockers_for_product(uuid) TO service_role;
+
 COMMIT;

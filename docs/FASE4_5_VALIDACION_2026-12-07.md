@@ -99,5 +99,6 @@ Cubiertas en módulos: asignación directa, desde analizador, historial, masiva,
 
 ## 10. Veredicto
 
-- **APTO** para continuar ensayo staging (cuando se autorice apply 422 ahí).
-- **NO APTO para producción** hasta apply controlado + smoke + autorización explícita de SQL/Firebase.
+- Ensayo aislado Docker (`fyl-fit-essay-422`) completado el mismo día: ver `docs/FASE4_5_ENSAYO_FINAL_2026-12-07.md`.
+- **APTO** para cutover controlado / apply 422 con autorización explícita.
+- **NO APTO para producción** hasta apply en fyl-core + smoke autenticado + autorización explícita de SQL/Firebase.

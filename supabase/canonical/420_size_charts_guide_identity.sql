@@ -3,6 +3,43 @@
 -- (solo agrega columnas nullable y clasifica guías históricas).
 -- NO APLICAR EN PRODUCCIÓN sin autorización explícita + verificación previa (verify_talles_meli_readonly.sql).
 -- algorithm_id alineado con supabase/functions/_shared/size-engine.js: mapFootToSizes@v1
+--
+-- Transacción: este script NO envuelve todo en BEGIN/COMMIT (cada sentencia auto-commit).
+-- Por eso la pausa de onboard/publish se activa en el paso 0, antes del resto.
+
+-- ---------------------------------------------------------------------------
+-- 0) Pausa dura inmediata de generación de guías + publicación (NO stock)
+--     Los cron llaman estos RPC; al reemplazarlos por no-op, las Edge *viejas*
+--     dejan de invocarse aunque aún no exista pause_guide_and_publish.
+--     Ejecuciones Edge ya en curso pueden terminar; no se abortan mid-flight.
+--     meli-sync / rpc_meli_sync_trigger NO se toca.
+-- ---------------------------------------------------------------------------
+create or replace function public.rpc_meli_onboard_trigger()
+returns void
+language plpgsql
+security definer
+set search_path to 'public', 'pg_catalog', 'extensions', 'net'
+as $function$
+begin
+  -- 420 paso 0: pausa dura hasta el paso 13 (flag + triggers con chequeo).
+  return;
+end;
+$function$;
+
+create or replace function public.rpc_meli_publish_trigger()
+returns void
+language plpgsql
+security definer
+set search_path to 'public', 'pg_catalog', 'extensions', 'net'
+as $function$
+begin
+  -- 420 paso 0: pausa dura hasta el paso 13 (flag + triggers con chequeo).
+  return;
+end;
+$function$;
+
+revoke all on function public.rpc_meli_onboard_trigger() from public, anon, authenticated;
+revoke all on function public.rpc_meli_publish_trigger() from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 1) Columnas en size_charts
@@ -42,8 +79,31 @@ comment on column public.meli_size_charts.hash_status is
 -- La unicidad por version (398) bloquea: mismo size_chart_version con distinto
 -- guide_content_hash (p.ej. cambió foot_size_standard / holgura global sin save).
 -- Se reemplaza por: legado sin hash (una fila por version) + identidad por hash.
-alter table public.meli_size_charts
-  drop constraint if exists meli_size_charts_domain_uniq;
+-- fyl-core usa el nombre largo meli_size_charts_chart_version_gender_brand_domain_key
+-- (398 documentó que el nombre puede diferir de meli_size_charts_domain_uniq).
+do $$
+declare
+  v_con text;
+begin
+  if exists (
+    select 1 from pg_constraint
+     where conrelid = 'public.meli_size_charts'::regclass
+       and conname = 'meli_size_charts_domain_uniq'
+  ) then
+    alter table public.meli_size_charts drop constraint meli_size_charts_domain_uniq;
+  end if;
+
+  for v_con in
+    select c.conname
+      from pg_constraint c
+     where c.conrelid = 'public.meli_size_charts'::regclass
+       and c.contype = 'u'
+       and pg_get_constraintdef(c.oid) =
+           'UNIQUE (size_chart_id, size_chart_version, gender, brand, domain_id)'
+  loop
+    execute format('alter table public.meli_size_charts drop constraint %I', v_con);
+  end loop;
+end $$;
 
 create unique index if not exists ux_meli_size_charts_legacy_version
   on public.meli_size_charts (size_chart_id, size_chart_version, gender, brand, domain_id)
@@ -748,15 +808,22 @@ grant execute on function public.fn_size_charts_refresh_all_hashes() to service_
 grant execute on function public.fn_size_charts_refresh_hashes_using_global_allowance() to service_role;
 
 -- ---------------------------------------------------------------------------
--- 13) Pausa temporal de generación de guías + publicación automática (no stock)
---     Crítico: las Edge *viejas* no leen pause_guide_and_publish. Por eso la
---     pausa se aplica en los RPC de cron (no se invoca Edge). meli-sync intacto.
+-- 13) Flag de pausa + triggers con chequeo (relevo de la pausa dura del paso 0)
+--     Orden obligatorio: columna → pause=true → helper → triggers con flag.
+--     default true evita ventana con flag false tras ADD COLUMN.
+--     meli-sync intacto. Reanudar solo tras deploy+verify:
+--       update public.meli_settings set pause_guide_and_publish = false where id;
 -- ---------------------------------------------------------------------------
 alter table public.meli_settings
-  add column if not exists pause_guide_and_publish boolean not null default false;
+  add column if not exists pause_guide_and_publish boolean not null default true;
 
 comment on column public.meli_settings.pause_guide_and_publish is
   '420: si true, rpc_meli_onboard/publish_trigger no llaman Edge; meli-sync sigue. Reanudar solo tras deploy+verify.';
+
+-- Activa pausa ANTES de instalar triggers que leen el flag (singleton id=true).
+update public.meli_settings
+   set pause_guide_and_publish = true
+ where id;
 
 create or replace function public.fn_meli_guide_publish_paused()
 returns boolean
@@ -767,14 +834,14 @@ set search_path to 'public', 'pg_catalog'
 as $$
   select coalesce(
     (select pause_guide_and_publish from public.meli_settings where id),
-    false
+    true
   );
 $$;
 
 revoke all on function public.fn_meli_guide_publish_paused() from public, anon, authenticated;
 grant execute on function public.fn_meli_guide_publish_paused() to service_role;
 
--- Misma URL/body que 396; solo se añade el early-return por pausa.
+-- Misma URL/body que 396; early-return por pausa (estado post-paso-0: pausado).
 create or replace function public.rpc_meli_onboard_trigger()
 returns void
 language plpgsql
@@ -816,8 +883,7 @@ $function$;
 revoke all on function public.rpc_meli_onboard_trigger() from public, anon, authenticated;
 revoke all on function public.rpc_meli_publish_trigger() from public, anon, authenticated;
 
--- Tras aplicar 420: pausa activa hasta deploy Edge/admin + verificaciones.
--- Reanudar: update public.meli_settings set pause_guide_and_publish = false where id;
+-- Asegura pausa true al cierre (por si ADD COLUMN IF NOT EXISTS no aplicó default en fila previa).
 update public.meli_settings
    set pause_guide_and_publish = true
  where id;

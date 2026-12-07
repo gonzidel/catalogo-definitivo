@@ -64,20 +64,25 @@ Capa adicional (Edge nuevas): `meli-chart` / `meli-onboard` / `meli-publish` tam
 
 **No** pausa: `rpc_meli_sync_trigger` / cron `meli-sync`, token-refresh, notificaciones/ventas.
 
-La migración 420 deja `pause_guide_and_publish = true` al finalizar.
+La migración 420: (0) pausa dura inmediata en RPC cron → … → (13) flag `pause_guide_and_publish` default/true **antes** de reinstalar triggers con `http_post`. UNIQUE version se dropea por definición (nombre largo de fyl-core incluido).
 
 ```sql
 -- Verificar pausa (post-420)
 select pause_guide_and_publish from public.meli_settings where id;
 select public.fn_meli_guide_publish_paused();
+-- No debe quedar UNIQUE version completa:
+select conname, pg_get_constraintdef(oid) from pg_constraint
+ where conrelid='public.meli_size_charts'::regclass and contype='u';
 
 -- Crons (solo metadatos; sync debe seguir active)
 select jobname, schedule, active from cron.job
  where jobname in ('meli-onboard','meli-publish','meli-sync');
 
+-- Tras apply: esperar ≥2 min y confirmar sin inflight antes de deploy Edge
 -- Reanudar SOLO tras: Edge nuevas + admin + verify post OK
 update public.meli_settings set pause_guide_and_publish = false where id;
 ```
+
 
 Post-reanudación — inconsistencias a revisar:
 

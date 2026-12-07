@@ -141,10 +141,17 @@ commit;
 --      archivarlas y DELETE solo si ningún listing las usa.
 --    - NO borrar en ML las guías huérfanas desde este rollback (quedan en el archivo).
 --
--- 3) Restaurar unicidad 398 solo cuando el SELECT del paso 1 devuelva 0 filas:
+-- 3) Restaurar unicidad 398 solo cuando el SELECT del paso 1 devuelva 0 filas.
+--    En fyl-core el nombre real observado es:
+--      meli_size_charts_chart_version_gender_brand_domain_key
+--    (meli_size_charts_domain_uniq es el nombre del script 398; puede no existir).
 --
 -- alter table public.meli_size_charts
---   add constraint meli_size_charts_domain_uniq
+--   drop constraint if exists meli_size_charts_domain_uniq;
+-- alter table public.meli_size_charts
+--   drop constraint if exists meli_size_charts_chart_version_gender_brand_domain_key;
+-- alter table public.meli_size_charts
+--   add constraint meli_size_charts_chart_version_gender_brand_domain_key
 --   unique (size_chart_id, size_chart_version, gender, brand, domain_id);
 --
 -- 4) Reaplicar CREATE rpc_admin_save_size_chart de 378_size_charts.sql (firma sin p_allowance)

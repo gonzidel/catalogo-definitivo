@@ -20,6 +20,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { mapFootToSizes } from "../meli-publish/copy.ts";
+import { isGuidePublishPaused } from "../_shared/guide-guard.ts";
 
 const ML_API = "https://api.mercadolibre.com";
 const DOMAIN_RE = /^MLA-[A-Z0-9_]{2,60}$/;
@@ -71,6 +72,9 @@ serve(async (req) => {
 
   // ---- Uso 2: crear lo aprobado ----
   if (input?.process_pending === true) {
+    if (await isGuidePublishPaused(sb)) {
+      return json(200, { ok: true, paused: true, processed: 0, results: [], reason: "pause_guide_and_publish" });
+    }
     const { data: pending } = await sb.from("meli_size_charts").select("*").eq("status", "pending").limit(3);
     const results: Array<Record<string, unknown>> = [];
 
@@ -122,6 +126,22 @@ serve(async (req) => {
         })),
       };
 
+      // Si un intento previo creó la guía en ML pero falló el UPDATE, no volver a POST.
+      if (row.ml_chart_id) {
+        results.push({ id: row.id, status: "skip_already_has_ml_chart_id", ml_chart_id: row.ml_chart_id });
+        continue;
+      }
+
+      // CAS: solo un worker procesa este pending.
+      const { data: claimed, error: claimErr } = await sb.from("meli_size_charts")
+        .update({ error: "processing" })
+        .eq("id", row.id).eq("status", "pending")
+        .select("id").maybeSingle();
+      if (claimErr || !claimed) {
+        results.push({ id: row.id, status: "skip_race" });
+        continue;
+      }
+
       const res = await mlFetch("/catalog/charts", token, { method: "POST", body: JSON.stringify(body) });
       await sb.from("meli_api_probe").insert({
         label: "meli_chart_create", request: JSON.stringify(body), status: res.status, body: res.body,
@@ -131,6 +151,7 @@ serve(async (req) => {
         continue;
       }
 
+      const mlChartId = String(res.body.id);
       // Id de fila de ML por talle: se busca por AR_SIZE ("36 AR"); si no, por orden.
       const mlRows: Record<string, string> = {};
       const respRows: any[] = Array.isArray(res.body.rows) ? res.body.rows : [];
@@ -142,8 +163,8 @@ serve(async (req) => {
         );
         if (hit?.id) mlRows[String(r.size_label)] = String(hit.id);
       }
-      await sb.from("meli_size_charts").update({
-        status: "created", ml_chart_id: String(res.body.id), ml_rows: mlRows, ml_response: res.body, error: null,
+      const persist = {
+        status: "created", ml_chart_id: mlChartId, ml_rows: mlRows, ml_response: res.body, error: null,
         size_map: mapped.sizeMap, foot_rows: mapped.footRows, allowance_cm: allowance,
         guide_content_hash: chart.guide_content_hash ?? row.guide_content_hash ?? null,
         table_content_hash: chart.table_content_hash ?? null,
@@ -151,8 +172,22 @@ serve(async (req) => {
         algorithm_id: chart.algorithm_id ?? "mapFootToSizes@v1",
         effective_allowance_cm: allowance,
         hash_status: chart.guide_content_hash ? "verified" : "unreconstructable",
-      }).eq("id", row.id);
-      results.push({ id: row.id, status: "created", ml_chart_id: String(res.body.id), rows: Object.keys(mlRows).length });
+      };
+      const { error: upErr } = await sb.from("meli_size_charts").update(persist).eq("id", row.id);
+      if (upErr) {
+        // Guía ya existe en ML: persistir al menos ml_chart_id para no huérfana + no re-POST.
+        await sb.from("meli_size_charts").update({
+          status: "created",
+          ml_chart_id: mlChartId,
+          ml_response: res.body,
+          error: `db_partial:${String(upErr.message ?? upErr).slice(0, 200)}`,
+          guide_content_hash: persist.guide_content_hash,
+          hash_status: persist.hash_status,
+        }).eq("id", row.id);
+        results.push({ id: row.id, status: "created_partial", ml_chart_id: mlChartId, error: String(upErr.message ?? upErr).slice(0, 200) });
+        continue;
+      }
+      results.push({ id: row.id, status: "created", ml_chart_id: mlChartId, rows: Object.keys(mlRows).length });
     }
     return json(200, { ok: true, processed: results.length, results });
   }

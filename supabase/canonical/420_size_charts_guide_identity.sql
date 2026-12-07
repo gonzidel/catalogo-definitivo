@@ -34,14 +34,30 @@ alter table public.meli_size_charts
   add column if not exists effective_allowance_cm numeric(3,1),
   add column if not exists payload_fingerprint text,
   add column if not exists hash_status text
-    check (hash_status is null or hash_status in ('verified', 'incompatible', 'unreconstructable'));
+    check (hash_status is null or hash_status in ('verified', 'incompatible', 'unreconstructable', 'pending_verify'));
 
 comment on column public.meli_size_charts.hash_status is
-  '420: verified = guide_content_hash confiable y alineado a payload; incompatible = payload no coincide con tabla actual; unreconstructable = faltan datos históricos.';
+  '420: verified = guide_content_hash asignado con evidencia; pending_verify = misma version actual pero sin recompute de payload; incompatible = version distinta o payload no usable como actual; unreconstructable = faltan size_map/foot_rows.';
 
+-- La unicidad por version (398) bloquea: mismo size_chart_version con distinto
+-- guide_content_hash (p.ej. cambió foot_size_standard / holgura global sin save).
+-- Se reemplaza por: legado sin hash (una fila por version) + identidad por hash.
+alter table public.meli_size_charts
+  drop constraint if exists meli_size_charts_domain_uniq;
+
+create unique index if not exists ux_meli_size_charts_legacy_version
+  on public.meli_size_charts (size_chart_id, size_chart_version, gender, brand, domain_id)
+  where guide_content_hash is null;
+
+-- Reutilización de guías created por identidad efectiva.
 create unique index if not exists ux_meli_size_charts_guide_reuse
   on public.meli_size_charts (size_chart_id, guide_content_hash, gender, brand, domain_id)
   where guide_content_hash is not null and status = 'created';
+
+-- Evita dos pending concurrentes con el mismo hash (reduce doble alta en ML).
+create unique index if not exists ux_meli_size_charts_guide_pending
+  on public.meli_size_charts (size_chart_id, guide_content_hash, gender, brand, domain_id)
+  where guide_content_hash is not null and status = 'pending';
 
 -- ---------------------------------------------------------------------------
 -- 3) meli_listings.meli_size_chart_id (nullable; sin backfill forzado)
@@ -202,8 +218,15 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------------
--- 6) Backfill meli_size_charts (clasificación histórica; no inventa hashes)
+-- 6) Backfill meli_size_charts (clasificación histórica; NO inventa hashes)
 -- ---------------------------------------------------------------------------
+-- Política:
+--  * unreconstructable: falta size_map o foot_rows → guide_content_hash NULL
+--  * incompatible: hay payload pero size_chart_version <> version actual → hash NULL
+--  * pending_verify: misma version actual + payload presente, PERO sin recompute de
+--    mapFootToSizes en SQL → NO se copia el guide_content_hash actual (evitar falso verified)
+--  * verified: solo se asigna más adelante cuando Edge/admin confirmen paridad de payload
+--    (o un job de verificación explícito). El backfill NUNCA marca verified.
 update public.meli_size_charts m
    set payload_fingerprint = md5(
          coalesce(m.size_map::text, '') || '|' ||
@@ -217,39 +240,14 @@ update public.meli_size_charts m
            select 1 from public.size_charts c
             where c.id = m.size_chart_id
               and c.version = m.size_chart_version
-              and c.guide_content_hash is not null
-         ) then 'verified'
+         ) then 'pending_verify'
          else 'incompatible'
        end,
-       guide_content_hash = case
-         when m.size_map is null or m.foot_rows is null then null
-         when exists (
-           select 1 from public.size_charts c
-            where c.id = m.size_chart_id
-              and c.version = m.size_chart_version
-              and c.guide_content_hash is not null
-         ) then (select c.guide_content_hash from public.size_charts c where c.id = m.size_chart_id)
-         else null
-       end,
-       table_content_hash = case
-         when exists (
-           select 1 from public.size_charts c
-            where c.id = m.size_chart_id and c.version = m.size_chart_version
-         ) then (select c.table_content_hash from public.size_charts c where c.id = m.size_chart_id)
-         else null
-       end,
-       ml_revision = case
-         when exists (
-           select 1 from public.size_charts c
-            where c.id = m.size_chart_id and c.version = m.size_chart_version
-         ) then (select c.ml_revision from public.size_charts c where c.id = m.size_chart_id)
-         else m.size_chart_version
-       end,
+       guide_content_hash = null, -- nunca copiar hash actual sin evidencia de payload
+       table_content_hash = null,
+       ml_revision = m.size_chart_version,
        effective_allowance_cm = m.allowance_cm
  where m.hash_status is null;
-
--- Nota: 'verified' aquí significa "la guía apunta a la versión actual de la tabla y hay payload";
--- no re-ejecuta mapFootToSizes en SQL. Las incompatible/unreconstructable quedan sin guide_content_hash inventado.
 
 -- ---------------------------------------------------------------------------
 -- 7) RPC save: p_allowance opcional + refresh hashes (ml_revision solo si cambia guía)
@@ -531,6 +529,7 @@ begin
     'guides_total', (select count(*) from public.meli_size_charts where size_chart_id = p_id),
     'guides_created', (select count(*) from public.meli_size_charts where size_chart_id = p_id and status = 'created'),
     'guides_verified', (select count(*) from public.meli_size_charts where size_chart_id = p_id and hash_status = 'verified'),
+    'guides_pending_verify', (select count(*) from public.meli_size_charts where size_chart_id = p_id and hash_status = 'pending_verify'),
     'guides_incompatible', (select count(*) from public.meli_size_charts where size_chart_id = p_id and hash_status = 'incompatible'),
     'guides_unreconstructable', (select count(*) from public.meli_size_charts where size_chart_id = p_id and hash_status = 'unreconstructable'),
     'listings_linked', (select count(*) from public.meli_listings where meli_size_chart_id in (
@@ -577,7 +576,15 @@ begin
           and not exists (select 1 from public.meli_listings l where l.variant_id = v.id and l.size = s.size))
      and not exists (
        select 1 from public.meli_onboard_issues i
-        where i.product_id = p.id and i.resolved_at is null and i.last_seen_at > now() - interval '6 hours')
+        where i.product_id = p.id and i.resolved_at is null
+          and (
+            i.kind in (
+              'guia_historica_pendiente_verificar',
+              'guia_publicada_indeterminada',
+              'guia_de_talles_dispar'
+            )
+            or i.last_seen_at > now() - interval '6 hours'
+          ))
    order by p.created_at
    limit 1;
   if not found then
@@ -609,5 +616,210 @@ begin
   );
 end;
 $fn$;
+
+-- ---------------------------------------------------------------------------
+-- 11) Soft-link conservador: meli_listings.meli_size_chart_id desde SIZE_GRID_ID
+--     Solo cuando hay exactamente UNA fila meli_size_charts created con ese ml_chart_id.
+--     No modifica publicaciones en ML ni stock.
+-- ---------------------------------------------------------------------------
+update public.meli_listings l
+   set meli_size_chart_id = x.guide_id
+  from (
+    select l2.id as listing_id,
+           (
+             select m.id
+               from public.meli_size_charts m
+              where m.status = 'created'
+                and m.ml_chart_id = (
+                  select a->>'value_name'
+                    from jsonb_array_elements(coalesce(l2.ml_response->'attributes', '[]'::jsonb)) a
+                   where a->>'id' = 'SIZE_GRID_ID'
+                   limit 1
+                )
+              order by m.created_at desc nulls last
+              limit 1
+           ) as guide_id,
+           (
+             select count(*)::int
+               from public.meli_size_charts m
+              where m.status = 'created'
+                and m.ml_chart_id = (
+                  select a->>'value_name'
+                    from jsonb_array_elements(coalesce(l2.ml_response->'attributes', '[]'::jsonb)) a
+                   where a->>'id' = 'SIZE_GRID_ID'
+                   limit 1
+                )
+           ) as n_guides
+      from public.meli_listings l2
+     where l2.status = 'published'
+       and l2.meli_size_chart_id is null
+       and l2.ml_response is not null
+  ) x
+ where l.id = x.listing_id
+   and x.n_guides = 1
+   and x.guide_id is not null
+   and l.meli_size_chart_id is null;
+
+-- ---------------------------------------------------------------------------
+-- 12) Auto-refresh de hashes (no depender de llamada manual)
+--     - foot_size_standard cambia → refresca todas las tablas
+--     - meli_settings.insole_to_foot_cm → solo tablas largo_plantilla con holgura NULL
+-- ---------------------------------------------------------------------------
+create or replace function public.fn_size_charts_refresh_all_hashes()
+returns integer
+language plpgsql
+security definer
+set search_path to 'public', 'pg_catalog'
+as $fn$
+declare
+  r record;
+  n integer := 0;
+begin
+  for r in select id from public.size_charts loop
+    perform public.fn_size_chart_refresh_hashes(r.id);
+    n := n + 1;
+  end loop;
+  return n;
+end;
+$fn$;
+
+create or replace function public.fn_size_charts_refresh_hashes_using_global_allowance()
+returns integer
+language plpgsql
+security definer
+set search_path to 'public', 'pg_catalog'
+as $fn$
+declare
+  r record;
+  n integer := 0;
+begin
+  for r in
+    select id from public.size_charts
+     where measure_type = 'largo_plantilla' and foot_allowance_cm is null
+  loop
+    perform public.fn_size_chart_refresh_hashes(r.id);
+    n := n + 1;
+  end loop;
+  return n;
+end;
+$fn$;
+
+create or replace function public.tg_foot_size_standard_refresh_hashes()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public', 'pg_catalog'
+as $fn$
+begin
+  perform public.fn_size_charts_refresh_all_hashes();
+  return null;
+end;
+$fn$;
+
+create or replace function public.tg_meli_settings_refresh_hashes()
+returns trigger
+language plpgsql
+security definer
+set search_path to 'public', 'pg_catalog'
+as $fn$
+begin
+  if tg_op = 'UPDATE' and new.insole_to_foot_cm is distinct from old.insole_to_foot_cm then
+    perform public.fn_size_charts_refresh_hashes_using_global_allowance();
+  end if;
+  return new;
+end;
+$fn$;
+
+drop trigger if exists trg_foot_size_standard_refresh_hashes on public.foot_size_standard;
+create trigger trg_foot_size_standard_refresh_hashes
+  after insert or update or delete on public.foot_size_standard
+  for each statement
+  execute function public.tg_foot_size_standard_refresh_hashes();
+
+drop trigger if exists trg_meli_settings_refresh_hashes on public.meli_settings;
+create trigger trg_meli_settings_refresh_hashes
+  after update on public.meli_settings
+  for each row
+  execute function public.tg_meli_settings_refresh_hashes();
+
+revoke all on function public.fn_size_charts_refresh_all_hashes() from public, anon, authenticated;
+revoke all on function public.fn_size_charts_refresh_hashes_using_global_allowance() from public, anon, authenticated;
+grant execute on function public.fn_size_charts_refresh_all_hashes() to service_role;
+grant execute on function public.fn_size_charts_refresh_hashes_using_global_allowance() to service_role;
+
+-- ---------------------------------------------------------------------------
+-- 13) Pausa temporal de generación de guías + publicación automática (no stock)
+--     Crítico: las Edge *viejas* no leen pause_guide_and_publish. Por eso la
+--     pausa se aplica en los RPC de cron (no se invoca Edge). meli-sync intacto.
+-- ---------------------------------------------------------------------------
+alter table public.meli_settings
+  add column if not exists pause_guide_and_publish boolean not null default false;
+
+comment on column public.meli_settings.pause_guide_and_publish is
+  '420: si true, rpc_meli_onboard/publish_trigger no llaman Edge; meli-sync sigue. Reanudar solo tras deploy+verify.';
+
+create or replace function public.fn_meli_guide_publish_paused()
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public', 'pg_catalog'
+as $$
+  select coalesce(
+    (select pause_guide_and_publish from public.meli_settings where id),
+    false
+  );
+$$;
+
+revoke all on function public.fn_meli_guide_publish_paused() from public, anon, authenticated;
+grant execute on function public.fn_meli_guide_publish_paused() to service_role;
+
+-- Misma URL/body que 396; solo se añade el early-return por pausa.
+create or replace function public.rpc_meli_onboard_trigger()
+returns void
+language plpgsql
+security definer
+set search_path to 'public', 'pg_catalog', 'extensions', 'net'
+as $function$
+begin
+  if public.fn_meli_guide_publish_paused() then
+    return;
+  end if;
+  perform net.http_post(
+    url := 'https://dtfznewwvsadkorxwzft.supabase.co/functions/v1/meli-onboard',
+    headers := jsonb_build_object('Content-Type', 'application/json'),
+    body := '{}'::jsonb
+  );
+end;
+$function$;
+
+create or replace function public.rpc_meli_publish_trigger()
+returns void
+language plpgsql
+security definer
+set search_path to 'public', 'pg_catalog', 'extensions', 'net'
+as $function$
+begin
+  if public.fn_meli_guide_publish_paused() then
+    return;
+  end if;
+  if exists (select 1 from public.meli_listings where status = 'pending' and error is null) then
+    perform net.http_post(
+      url := 'https://dtfznewwvsadkorxwzft.supabase.co/functions/v1/meli-publish',
+      headers := jsonb_build_object('Content-Type', 'application/json'),
+      body := '{"process_pending": true}'::jsonb
+    );
+  end if;
+end;
+$function$;
+
+revoke all on function public.rpc_meli_onboard_trigger() from public, anon, authenticated;
+revoke all on function public.rpc_meli_publish_trigger() from public, anon, authenticated;
+
+-- Tras aplicar 420: pausa activa hasta deploy Edge/admin + verificaciones.
+-- Reanudar: update public.meli_settings set pause_guide_and_publish = false where id;
+update public.meli_settings
+   set pause_guide_and_publish = true
+ where id;
 
 notify pgrst, 'reload schema';

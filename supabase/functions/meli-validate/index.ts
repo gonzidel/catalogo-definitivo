@@ -110,7 +110,7 @@ serve(async (req) => {
   });
   if (!desc.ok) return json(422, { error: desc.error });
 
-  // Guía de talles: preferir la del guide_content_hash actual (420); fallback la más reciente created.
+  // Guía: con hash SOLO esa identidad; sin hash, version exacta (nunca "la más reciente").
   const brandForGrid = fam.value.brand;
   const domain = CHART_DOMAIN[mapping.ml_category_id as string] ?? "SANDALS_AND_CLOGS";
   const { data: sc } = await sb.from("size_charts").select("version, guide_content_hash").eq("id", p.size_chart_id).maybeSingle();
@@ -121,11 +121,11 @@ serve(async (req) => {
       .eq("brand", brandForGrid).eq("domain_id", domain).eq("guide_content_hash", sc.guide_content_hash)
       .eq("status", "created").order("created_at", { ascending: false }).limit(1).maybeSingle();
     grid = data;
-  }
-  if (!grid) {
+  } else {
     const { data } = await sb.from("meli_size_charts")
       .select("ml_chart_id, ml_rows, size_map").eq("size_chart_id", p.size_chart_id).eq("gender", p.meli_gender)
       .eq("brand", brandForGrid).eq("domain_id", domain)
+      .eq("size_chart_version", sc?.version ?? -1)
       .eq("status", "created").order("created_at", { ascending: false }).limit(1).maybeSingle();
     grid = data;
   }

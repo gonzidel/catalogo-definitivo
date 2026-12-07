@@ -17,6 +17,7 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { buildDescription, buildFamilyName, footLengthCm, GENDER_LABEL, parseHeightCm } from "./copy.ts";
 import type { Gender } from "./copy.ts";
+import { gateNewGuideOrPublish, isGuidePublishPaused } from "../_shared/guide-guard.ts";
 
 const ML_API = "https://api.mercadolibre.com";
 const PUBLISH_BATCH = 5;
@@ -40,7 +41,11 @@ function familyMaxLen(color: string | null | undefined): number {
   return Math.max(60 - (String(color ?? "").length + 7), 10);
 }
 
-/** Resuelve la guía ML: preferir guide_content_hash (420); fallback size_chart_version (legado). */
+/**
+ * Resuelve la guía ML.
+ * Con guide_content_hash (420): SOLO reutiliza por hash (nunca por version: evita contenido incompatible).
+ * Sin hash (DB pre-420): fallback legado por size_chart_version.
+ */
 async function resolveMeliGrid(
   sb: any,
   opts: {
@@ -60,7 +65,7 @@ async function resolveMeliGrid(
       .eq("size_chart_id", opts.sizeChartId).eq("gender", opts.gender).eq("brand", opts.brand)
       .eq("domain_id", opts.domainId).eq("guide_content_hash", sc.guide_content_hash)
       .eq("status", "created").order("created_at", { ascending: false }).limit(1).maybeSingle();
-    if (data) return data;
+    return data ?? null;
   }
   const { data } = await sb.from("meli_size_charts").select(select)
     .eq("size_chart_id", opts.sizeChartId).eq("gender", opts.gender).eq("brand", opts.brand)
@@ -69,26 +74,16 @@ async function resolveMeliGrid(
   return data;
 }
 
-/** Si hay ítems publicados del producto con otra guía efectiva, no publicar más (bloqueo F-2). */
+/** Bloqueo conservador: guías históricas no verificadas / dispar / indeterminadas (vía FK o SIZE_GRID_ID). */
 async function assertGuideCoherent(
   sb: any,
   productId: string,
-  currentGuideId: string | null,
+  _currentGuideId: string | null,
   currentHash: string | null,
-): Promise<string | null> {
-  if (!currentHash && !currentGuideId) return null;
-  const { data: variants } = await sb.from("product_variants").select("id").eq("product_id", productId);
-  const vids = (variants ?? []).map((v: any) => v.id);
-  if (!vids.length) return null;
-  const { data: pubs } = await sb.from("meli_listings")
-    .select("id, meli_size_chart_id").eq("status", "published").in("variant_id", vids).limit(50);
-  const otherIds = [...new Set((pubs ?? []).map((p: any) => p.meli_size_chart_id).filter(Boolean))]
-    .filter((id) => id !== currentGuideId);
-  if (!otherIds.length) return null;
-  const { data: others } = await sb.from("meli_size_charts")
-    .select("id, guide_content_hash").in("id", otherIds);
-  const clash = (others ?? []).some((o: any) => o.guide_content_hash && currentHash && o.guide_content_hash !== currentHash);
-  return clash ? "guia_de_talles_dispar" : null;
+): Promise<{ kind: string; detail: string } | null> {
+  const gate = await gateNewGuideOrPublish(sb, productId, currentHash);
+  if (gate.ok) return null;
+  return { kind: gate.kind, detail: gate.detail };
 }
 
 /** Calcula family_name y descripción de un color (sin red hacia ML). */
@@ -121,7 +116,8 @@ async function loadCopy(sb: any, variantId: string): Promise<{ error: string } |
   });
   if (!fam.ok) return { error: `family_name:${fam.error}` };
 
-  // Sin domain_id aquí: loadCopy es genérico; prioriza foot_rows de cualquier guía created del hash/version.
+  // Sin domain_id aquí: loadCopy es genérico. Con hash: solo ese hash; sin hash: version legado.
+  // Si no hay foot_rows, footChartRows recalcula desde la tabla (no reutiliza guía incompatible).
   const { data: sc } = await sb.from("size_charts").select("version, guide_content_hash").eq("id", p.size_chart_id).maybeSingle();
   let g: any = null;
   if (sc?.guide_content_hash) {
@@ -130,8 +126,7 @@ async function loadCopy(sb: any, variantId: string): Promise<{ error: string } |
       .eq("guide_content_hash", sc.guide_content_hash).eq("status", "created")
       .order("created_at", { ascending: false }).limit(1).maybeSingle();
     g = data;
-  }
-  if (!g) {
+  } else {
     const { data } = await sb.from("meli_size_charts").select("foot_rows")
       .eq("size_chart_id", p.size_chart_id).eq("gender", p.meli_gender).eq("brand", fam.value.brand)
       .eq("size_chart_version", sc?.version ?? -1).eq("status", "created")
@@ -367,6 +362,9 @@ serve(async (req) => {
     return json(200, { ok: r.status >= 200 && r.status < 300, status: r.status, error: r.body?.message ?? null });
   }
   if (input?.process_pending !== true) return json(400, { error: "accion_no_permitida" });
+  if (await isGuidePublishPaused(sb)) {
+    return json(200, { ok: true, paused: true, processed: 0, results: [], reason: "pause_guide_and_publish" });
+  }
 
   const { data: pending } = await sb.from("meli_listings").select("*").eq("status", "pending").is("error", null).limit(PUBLISH_BATCH);
   const results: Array<Record<string, unknown>> = [];
@@ -432,13 +430,15 @@ serve(async (req) => {
     });
     const gridRowId = grid?.ml_rows ? (grid.ml_rows as Record<string, string>)[row.size] : null;
     if (!grid || !gridRowId) { await fail("sin_guia_de_talles_en_meli"); continue; }
-    const dispar = await assertGuideCoherent(sb, p.id, grid.id ?? null, grid.guide_content_hash ?? null);
+    const { data: scHash } = await sb.from("size_charts").select("guide_content_hash").eq("id", p.size_chart_id).maybeSingle();
+    const currentHash = scHash?.guide_content_hash ?? grid.guide_content_hash ?? null;
+    const dispar = await assertGuideCoherent(sb, p.id, grid.id ?? null, currentHash);
     if (dispar) {
       await sb.from("meli_onboard_issues").upsert({
-        product_id: p.id, kind: dispar, detail: "La guía actual difiere de la de ítems ya publicados",
+        product_id: p.id, kind: dispar.kind, detail: dispar.detail.slice(0, 500),
         last_seen_at: new Date().toISOString(), resolved_at: null,
       }, { onConflict: "product_id,kind" });
-      await fail(dispar);
+      await fail(dispar.kind);
       continue;
     }
     // Talle de ML = el del pie calculado (puede diferir del marcado en el calzado); el stock sigue siendo el del talle marcado.

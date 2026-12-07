@@ -19,6 +19,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { solvePrice } from "./price.ts";
+import { gateNewGuideOrPublish, isGuidePublishPaused } from "../_shared/guide-guard.ts";
 
 const ML_API = "https://api.mercadolibre.com";
 const LISTING_TYPE = "gold_pro";
@@ -63,29 +64,50 @@ async function onboardOne(sb: any, token: string, sellerId: string | number): Pr
   const domain = CHART_DOMAIN[job.ml_category_id as string];
   if (!domain) return await issue("guia_de_talles_dominio_desconocido", `Sin dominio de guía de talles para ${job.ml_category_id} (producto ${job.name})`);
 
-  // 2) Guía de talles en ML: reutilizar por guide_content_hash si existe; si no, por version (legado).
+  // 2) Gate conservador: si hay publicaciones con guía histórica no verificada / indeterminada,
+  // no crear guía nueva ni encolar altas (stock sync no se toca).
+  const gate = await gateNewGuideOrPublish(sb, productId, job.guide_content_hash ?? null);
+  if (!gate.ok) return await issue(gate.kind, gate.detail);
+
+  // Guía ML: con hash SOLO por guide_content_hash. Sin hash: legado por version.
+  // Nunca recreación masiva: si el producto ya publica y el gate pasó, reutiliza verified.
   let chart: { id: string; status: string; error?: string | null } | null = null;
-  if (job.guide_content_hash) {
+  if (gate.reuseGuideId) {
+    const { data } = await sb.from("meli_size_charts").select("id, status, error").eq("id", gate.reuseGuideId).maybeSingle();
+    chart = data;
+  }
+  if (!chart && job.guide_content_hash) {
     const { data } = await sb.from("meli_size_charts").select("id, status, error")
       .eq("size_chart_id", job.size_chart_id).eq("guide_content_hash", job.guide_content_hash)
       .eq("gender", job.gender).eq("brand", job.brand).eq("domain_id", domain)
-      .eq("status", "created").order("created_at", { ascending: false }).limit(1).maybeSingle();
+      .in("status", ["created", "pending", "error"])
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
     chart = data;
-  }
-  if (!chart) {
+  } else if (!chart) {
     const { data } = await sb.from("meli_size_charts").select("id, status, error")
       .eq("size_chart_id", job.size_chart_id).eq("size_chart_version", job.size_chart_version)
       .eq("gender", job.gender).eq("brand", job.brand).eq("domain_id", domain).maybeSingle();
     chart = data;
   }
   if (!chart) {
-    await sb.from("meli_size_charts").insert({
+    // Solo crear guía nueva si NO hay publicaciones (gate.reason === no_published).
+    if (gate.reason !== "no_published") {
+      return await issue(
+        "guia_historica_pendiente_verificar",
+        "Producto con publicaciones: no se crea guía nueva sin identidad verificada compatible.",
+      );
+    }
+    const { error: insErr } = await sb.from("meli_size_charts").insert({
       size_chart_id: job.size_chart_id, size_chart_version: job.size_chart_version, domain_id: domain,
       gender: job.gender, brand: job.brand, status: "pending",
       guide_content_hash: job.guide_content_hash ?? null,
       ml_revision: job.ml_revision ?? null,
       algorithm_id: "mapFootToSizes@v1",
+      hash_status: job.guide_content_hash ? "verified" : null,
     });
+    if (insErr && !/duplicate|unique/i.test(String(insErr.message ?? insErr))) {
+      return await issue("guia_de_talles_error", `No se pudo encolar guía: ${String(insErr.message ?? insErr).slice(0, 300)}`);
+    }
     await fetch(`${Deno.env.get("SUPABASE_URL")}/functions/v1/meli-chart`, {
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ process_pending: true }),
     });
@@ -171,6 +193,9 @@ serve(async (req) => {
   const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
     auth: { persistSession: false },
   });
+  if (await isGuidePublishPaused(sb)) {
+    return json(200, { ok: true, paused: true, reason: "pause_guide_and_publish" });
+  }
   const { data: tok } = await sb.from("meli_oauth_tokens").select("seller_id, access_token, expires_at").limit(1).maybeSingle();
   if (!tok) return json(503, { error: "sin_token" });
   if (new Date(tok.expires_at).getTime() < Date.now() + 60_000) return json(503, { error: "token_vencido" });

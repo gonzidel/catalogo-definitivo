@@ -17,7 +17,7 @@
 | `/catalogo?sku=X` → `/producto/X` | Vigente |
 | `nj-gonzidel.vercel.app` | Fijado el 2026-11-26 en `dpl_8zNa4bzbiynjKKhNLykCJgMzLVP8` (mismo deploy que `www`). Cada deploy nuevo debe volver a fijarlo con `vercel alias set` (con autorización). |
 | Dónde vive el código | En `nj-main` después del merge de `feat/promociones-banner` (`2041b8c`, afiches negros y promo primero) más la fila 12 del admin. |
-| Admin legacy (Firebase `catalogo-fyl-test`, sirve `app.fylmoda.com.ar`) | Publicado el **2026-12-07** Fases 4–5 desde `feat/talles-fases-4-5` @ `5aa7dce` (`firebase deploy --only hosting --project catalogo-fyl-test`). SQL `422`+`422b` en fyl-core. Corrección comercial **restringida** (`FIT_COMMERCIAL_CORRECTION_ENABLED=false`) hasta Zebra física. Etiquetas Zebra sin cambios (solo talle comercial). Rollback admin: Firebase Hosting historial (versión Fases 2–3 del mismo día). Rollback SQL: `422_ROLLBACK_…`. Detalle: `docs/FASE4_5_CUTOVER_2026-12-07.md`. |
+| Admin legacy (Firebase `catalogo-fyl-test`, sirve `app.fylmoda.com.ar`) | Publicado el **2026-12-07** Fases 4–5 desde `feat/talles-fases-4-5` @ `1a7dbbb` (`firebase deploy --only hosting --project catalogo-fyl-test`). SQL `422`+`422b` en fyl-core. En `/admin/products` solo selector de tabla ML (CRUD en `size-charts.html`). Corrección comercial **restringida** (`FIT_COMMERCIAL_CORRECTION_ENABLED=false`) hasta Zebra física. Etiquetas Zebra sin cambios (solo talle comercial). Rollback admin: Firebase Hosting historial. Rollback SQL: `422_ROLLBACK_…`. Detalle: `docs/FASE4_5_CUTOVER_2026-12-07.md`. |
 
 ## Funcionalidades que cualquier deploy debe conservar
 

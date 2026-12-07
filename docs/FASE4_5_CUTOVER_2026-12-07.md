@@ -18,9 +18,10 @@
 | Integridad variant_sizes pre | fp `c9343b3d…` n=22809 |
 | Integridad post (+3 talles TEST) | n=22812; activos 771 sin cambio |
 | Smoke auth SQL keep_original | OK (assign → get → search → preflight → clear) |
-| Firebase admin deploy | **BLOQUEADO**: credenciales Firebase inválidas; ventana `firebase login --reauth` abierta |
-| Smoke UI autenticado admin | Pendiente de deploy |
-| Merge `nj-main` | PR pendiente / tras Firebase |
+| Firebase admin deploy | **OK** 2026-12-07 `firebase deploy --only hosting --project catalogo-fyl-test` desde `feat/talles-fases-4-5` @ `5aa7dce` |
+| Smoke marcadores prod | **12/12 OK** (incl. `fit-save-atomic` + `fit-rollout-flags`) |
+| Etiquetas Zebra | Sin cambios vs sistema actual (solo talle comercial en ZPL/UI etiquetas) |
+| Merge `nj-main` | PR #11 |
 | Corrección comercial empleados | **RESTRINGIDA** (`FIT_COMMERCIAL_CORRECTION_ENABLED=false`) |
 | Asignación keep_original / perfiles | **HABILITADA** |
 

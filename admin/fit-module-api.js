@@ -1,0 +1,228 @@
+// admin/fit-module-api.js — RPC del módulo talles/calces + catálogo local solo para cálculo.
+// Supabase es la única fuente de verdad para análisis guardados. Sin localStorage operativo.
+import { supabase } from "../scripts/supabase-client.js?v=m260607";
+import {
+  DEFAULT_CONSISTENCY_TOL_CM,
+  DEFAULT_PROFILES,
+  DEFAULT_PROGRESSION_CM,
+  FEMALE_SHOE_SEED,
+} from "./fit-analyzer-engine.js?v=m260607";
+
+function localFamilies() {
+  return [
+    { id: "local-fem", code: "femenino", name: "Calzado femenino", analyzer_enabled: true, sort_order: 10 },
+    { id: "local-masc", code: "masculino", name: "Calzado masculino", analyzer_enabled: true, sort_order: 20 },
+    { id: "local-inf", code: "infantil", name: "Calzado infantil", analyzer_enabled: true, sort_order: 30 },
+    { id: "local-bebe", code: "bebe", name: "Calzado de bebés", analyzer_enabled: true, sort_order: 40 },
+    { id: "local-app", code: "apparel", name: "Indumentaria", analyzer_enabled: false, sort_order: 90 },
+  ];
+}
+
+function localMethods() {
+  return [
+    {
+      id: "local-plantilla",
+      code: "plantilla_interna",
+      name: "Plantilla interna",
+      status: "provisional",
+      sort_order: 10,
+      instructions:
+        "Sacá la plantilla (si es removible) o medí por dentro del calzado, desde el talón hasta la punta más larga, en cm. Apoyá la regla sobre una superficie plana. No midas el pie del cliente para clasificar el calzado.",
+    },
+    {
+      id: "local-horma",
+      code: "largo_horma_fisica",
+      name: "Largo físico del calzado (exterior)",
+      status: "provisional",
+      sort_order: 20,
+      instructions:
+        "Medí el largo externo de la suela/horma de talón a punta, en cm. Usá el mismo método en todas las mediciones del análisis. El método exacto de la referencia experimental femenina aún debe confirmarse.",
+    },
+  ];
+}
+
+function localCatalog() {
+  const families = localFamilies();
+  const methods = localMethods();
+  const fem = families.find((f) => f.code === "femenino");
+  const method = methods.find((m) => m.code === "plantilla_interna");
+  const shoeRows = FEMALE_SHOE_SEED.map((r, i) => ({
+    position: i + 1,
+    size_label: r.size_label,
+    measure_cm: r.measure_cm,
+    origin: r.origin,
+    is_double: false,
+  }));
+  const footRows = FEMALE_SHOE_SEED.map((r, i) => ({
+    position: i + 1,
+    size_label: r.size_label,
+    measure_cm: Math.round((r.measure_cm - 1) * 10) / 10,
+    origin: "extrapolado",
+    is_double: false,
+  }));
+  return {
+    source: "local_seed",
+    persistence_enabled: false,
+    families,
+    methods,
+    reference_sets: [
+      {
+        id: "local-shoe-cerrado",
+        family_id: fem.id,
+        family_code: "femenino",
+        kind: "shoe",
+        method_id: method.id,
+        method_code: "plantilla_interna",
+        shoe_type: "cerrado",
+        status: "provisional",
+        version: 1,
+        name: "Femenino cerrado — plantilla v1 (experimental)",
+        notes: "Ancla 37=24,0 cm medido; resto extrapolado +0,7. Pendiente confirmar método.",
+        rows: shoeRows,
+      },
+      {
+        id: "local-shoe-abierto",
+        family_id: fem.id,
+        family_code: "femenino",
+        kind: "shoe",
+        method_id: method.id,
+        method_code: "plantilla_interna",
+        shoe_type: "abierto",
+        status: "provisional",
+        version: 1,
+        name: "Femenino abierto — plantilla v1 (copia provisional)",
+        notes: "Copia del cerrado hasta medir abiertos.",
+        rows: shoeRows,
+      },
+      {
+        id: "local-foot",
+        family_id: fem.id,
+        family_code: "femenino",
+        kind: "foot",
+        method_id: null,
+        method_code: null,
+        shoe_type: null,
+        status: "provisional",
+        version: 1,
+        name: "Femenino pie recomendado v1 (provisional)",
+        notes: "Estimación shoe − 1,0 cm. No publicar.",
+        rows: footRows,
+      },
+    ],
+    rule_sets: [
+      {
+        id: "local-rules",
+        family_id: fem.id,
+        family_code: "femenino",
+        code: "default_bands",
+        name: "Bandas A–D provisionales (femenino)",
+        status: "active",
+        version: 1,
+        consistency_tol_cm: DEFAULT_CONSISTENCY_TOL_CM,
+        progression_cm: DEFAULT_PROGRESSION_CM,
+        notes: "Provisional — calibrar. A≤-1.05; B(-1.05,-0.35]; C(-0.35,0.35); D≥0.35.",
+        profiles: DEFAULT_PROFILES.map((p) => ({
+          code: p.code,
+          label: p.label,
+          classification: p.classification,
+          dev_min_cm: p.dev_min_cm,
+          dev_max_cm: p.dev_max_cm,
+          suggested_shift: p.suggested_shift,
+        })),
+      },
+    ],
+  };
+}
+
+export async function loadFitCatalog() {
+  try {
+    const { data, error } = await supabase.rpc("rpc_admin_fit_catalog");
+    if (error) throw error;
+    return { ...data, source: "rpc", persistence_enabled: true };
+  } catch (error) {
+    console.warn("[fit-module] catálogo RPC no disponible; semilla local solo para cálculo:", error?.message || error);
+    return localCatalog();
+  }
+}
+
+export function buildEngineCatalog(catalog, { familyCode, shoeType, methodCode }) {
+  const shoeSet = (catalog.reference_sets || []).find(
+    (s) =>
+      s.kind === "shoe" &&
+      s.family_code === familyCode &&
+      s.shoe_type === shoeType &&
+      s.method_code === methodCode
+  );
+  const sameFamilyShoeAnyMethod = (catalog.reference_sets || []).find(
+    (s) => s.kind === "shoe" && s.family_code === familyCode && s.shoe_type === shoeType
+  );
+  const methodCompatible = !!shoeSet || !sameFamilyShoeAnyMethod;
+  // Si hay refs de la familia/tipo pero de otro método → incompatible (no comparar).
+  const incompatible =
+    !shoeSet && !!sameFamilyShoeAnyMethod && sameFamilyShoeAnyMethod.method_code !== methodCode;
+
+  const ruleSet =
+    (catalog.rule_sets || []).find((r) => r.family_code === familyCode && r.status === "active") ||
+    (catalog.rule_sets || []).find((r) => r.status === "active");
+  const family = (catalog.families || []).find((f) => f.code === familyCode);
+  return {
+    shoeRows: incompatible ? [] : shoeSet?.rows || [],
+    profiles: ruleSet?.profiles || DEFAULT_PROFILES,
+    consistencyTolCm: ruleSet?.consistency_tol_cm ?? DEFAULT_CONSISTENCY_TOL_CM,
+    progressionCm: ruleSet?.progression_cm ?? DEFAULT_PROGRESSION_CM,
+    familyHasEnoughRefs: !!(shoeSet && shoeSet.rows && shoeSet.rows.length >= 3),
+    methodCompatible: !incompatible,
+    referenceStatus: shoeSet?.status || (incompatible ? "sin_referencia" : "sin_referencia"),
+    shoeSet: incompatible ? null : shoeSet,
+    ruleSet,
+    family,
+  };
+}
+
+export async function saveSizeAnalysis(payload) {
+  const { data, error } = await supabase.rpc("rpc_admin_save_size_analysis", { p_payload: payload });
+  if (error) {
+    const err = new Error(error.message || "No se pudo guardar el análisis en Supabase.");
+    err.code = "FIT_PERSISTENCE_UNAVAILABLE";
+    err.cause = error;
+    throw err;
+  }
+  return { ...data, source: "rpc" };
+}
+
+export async function listSizeAnalyses(limit = 50) {
+  try {
+    const { data, error } = await supabase.rpc("rpc_admin_list_size_analyses", { p_limit: limit });
+    if (error) throw error;
+    return { rows: data || [], source: "rpc", persistence_enabled: true };
+  } catch (error) {
+    console.warn("[fit-module] list RPC no disponible:", error?.message || error);
+    return {
+      rows: [],
+      source: "unavailable",
+      persistence_enabled: false,
+      warning:
+        "Historial no disponible: la migración 421 / RPC aún no está aplicada o no hay sesión con permiso.",
+    };
+  }
+}
+
+export async function getSizeAnalysis(id) {
+  const { data, error } = await supabase.rpc("rpc_admin_get_size_analysis", { p_id: id });
+  if (error) throw error;
+  return { ...data, source: "rpc" };
+}
+
+export function fitErrorMessage(error) {
+  const msg = error?.message || String(error || "Error desconocido");
+  if (error?.code === "FIT_PERSISTENCE_UNAVAILABLE" || /FIT_PERSISTENCE_UNAVAILABLE/i.test(msg)) {
+    return "No se puede guardar: Supabase no tiene el módulo 421 disponible. El cálculo local sigue activo.";
+  }
+  if (/FIT_MODULE_FORBIDDEN|42501/i.test(msg)) return "No tenés permiso para esta acción (módulo Productos).";
+  if (/FIT_MODULE_FAMILY/i.test(msg)) return "Familia no válida para el analizador.";
+  if (/FIT_MODULE_NOT_FOUND/i.test(msg)) return "Análisis no encontrado.";
+  if (/Could not find the function|PGRST202|404/i.test(msg)) {
+    return "RPC del módulo de talles no disponible (¿migración 421 aplicada?).";
+  }
+  return msg;
+}

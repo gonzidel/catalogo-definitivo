@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <title>QA funcional — Talles y calces</title>
+  <link rel="stylesheet" href="../styles.css" />
+  <style>
+    /* Mismos estilos operativos que size-charts.html (sin auth). */
+    body { font-family: system-ui, -apple-system, sans-serif; background: #f5f5f5; margin: 0; }
+    .admin-container { max-width: 960px; margin: 0 auto; padding: 24px 16px; }
+    .page-header, .section-card { background: #fff; border-radius: 12px; padding: 20px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,.1); }
+    .fit-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 16px; }
+    .fit-tabs button { padding: 10px 14px; min-height: 44px; border: 1px solid #ddd; border-radius: 8px; background: #fff; cursor: pointer; }
+    .fit-tabs button.is-active { background: #333; color: #fff; border-color: #333; }
+    button { padding: 8px 14px; min-height: 40px; border: 1px solid #ddd; border-radius: 6px; background: #fff; cursor: pointer; font-size: 14px; }
+    .btn-primary { background: #CD844D; border-color: #CD844D; color: #fff; }
+    .btn-danger { color: #c0392b; border-color: #e6a39b; }
+    .fit-table { width: 100%; border-collapse: collapse; }
+    .fit-table th { text-align: left; padding: 10px 8px; border-bottom: 2px solid #e9ecef; color: #666; font-size: 12px; text-transform: uppercase; }
+    .fit-table td { padding: 10px 8px; border-bottom: 1px solid #f0f0f0; font-size: 14px; }
+    .fit-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+    .fit-analyzer label, .fit-advanced label, .fit-decision label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+    .fit-analyzer input, .fit-analyzer select, .fit-analyzer textarea,
+    .fit-advanced input, .fit-advanced select, .fit-decision select, .fit-decision textarea {
+      padding: 8px; border: 1px solid #ccc; border-radius: 6px; font-size: 14px; width: 100%; box-sizing: border-box; font-weight: 400; font-family: inherit;
+    }
+    .fit-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; margin-bottom: 8px; }
+    .fit-rows-head { display: flex; align-items: center; justify-content: space-between; margin: 12px 0 8px; }
+    .fit-rows-head h3, .fit-result-title, .fit-masters h3 { margin: 12px 0 8px; font-size: 16px; }
+    .fit-advanced { margin: 12px 0; border: 1px solid #eee; border-radius: 8px; padding: 8px 12px; background: #fafafa; }
+    .fit-advanced summary { cursor: pointer; font-weight: 600; min-height: 36px; display: flex; align-items: center; }
+    .fit-result { margin-top: 8px; padding: 12px; border: 1px solid #e9ecef; border-radius: 10px; background: #fcfcfc; }
+    .fit-headline { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+    .fit-meta, .fit-lead, .fit-muted, .fit-instructions { color: #666; font-size: 14px; line-height: 1.45; }
+    .fit-banner { background: #fff7ed; border: 1px solid #fed7aa; color: #9a3412; padding: 10px 12px; border-radius: 8px; margin-bottom: 12px; font-size: 13px; }
+    .fit-warnings { color: #92400e; font-size: 13px; }
+    .fit-inline { display: flex; flex-wrap: wrap; gap: 12px; }
+    .fit-radio { display: flex !important; flex-direction: row !important; align-items: center; gap: 8px; font-weight: 500 !important; }
+    .fit-radio input { width: auto; }
+    .fit-card { border: 1px solid #eee; border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+    .fit-card-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+    .fit-badge { display: inline-block; border-radius: 10px; padding: 2px 10px; font-size: 12px; margin-left: 6px; background: #f3f4f6; }
+    .fit-badge-measured { background: #dcfce7; color: #166534; }
+    .fit-badge-extra { background: #e0e7ff; color: #3730a3; }
+    .fit-badge-provisional { background: #fef3c7; color: #92400e; }
+    .message { padding: 12px 16px; border-radius: 6px; margin-bottom: 16px; font-size: 14px; }
+    .message.success { background: #d4edda; color: #155724; }
+    .message.error { background: #f8d7da; color: #721c24; }
+    .qa-cases { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; }
+    .qa-cases button { font-size: 13px; }
+    @media (max-width: 640px) {
+      .admin-container { padding: 12px 10px; }
+      .fit-grid, .fit-row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="admin-container">
+    <div class="page-header">
+      <h1>QA funcional — Talles y calces</h1>
+      <p>Monta los mismos módulos UI del admin (`fit-analyzer-ui`, `fit-masters-ui`) sin login. Persistencia real solo vía Supabase 421.</p>
+    </div>
+    <div id="message-container"></div>
+    <div class="section-card">
+      <div class="fit-tabs">
+        <button type="button" class="is-active" data-tab="analyzer">Analizador</button>
+        <button type="button" data-tab="masters">Tablas maestras</button>
+      </div>
+      <div class="qa-cases" id="qa-cases"></div>
+      <div id="panel-analyzer"></div>
+      <div id="panel-masters" hidden></div>
+    </div>
+  </div>
+
+  <script type="module" src="../scripts/config.js"></script>
+  <script defer src="../scripts/vendor/supabase-js.bundle.min.js?v=m260607"></script>
+  <script type="module" src="../scripts/supabase-client.js?v=m260607"></script>
+  <script type="module">
+    import { BUSINESS_CASES } from "./fit-analyzer-engine.js?v=m260607b";
+    import { loadFitCatalog } from "./fit-module-api.js?v=m260607b";
+    import { mountFitAnalyzer } from "./fit-analyzer-ui.js?v=m260607b";
+    import { mountFitMasters } from "./fit-masters-ui.js?v=m260607b";
+
+    function showMessage(text, type = "success") {
+      const box = document.getElementById("message-container");
+      const el = document.createElement("div");
+      el.className = `message ${type}`;
+      el.textContent = text;
+      box.replaceChildren(el);
+    }
+
+    const catalog = await loadFitCatalog();
+    const analyzer = document.getElementById("panel-analyzer");
+    const masters = document.getElementById("panel-masters");
+
+    mountFitAnalyzer(analyzer, { catalog, showMessage, canEdit: true });
+    mountFitMasters(masters, { catalog });
+
+    const casesBox = document.getElementById("qa-cases");
+    for (const c of BUSINESS_CASES) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = `${c.size_label} / ${c.measure_cm} (${c.base_type})`;
+      btn.addEventListener("click", () => {
+        const sizeInput = analyzer.querySelector(".fit-row input[type='text']");
+        const measureInput = analyzer.querySelectorAll(".fit-row input")[1];
+        const baseSelect = analyzer.querySelectorAll(".fit-grid select")[2];
+        if (sizeInput) {
+          sizeInput.value = c.size_label;
+          sizeInput.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        if (measureInput) {
+          measureInput.value = String(c.measure_cm).replace(".", ",");
+          measureInput.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+        if (baseSelect) {
+          baseSelect.value = c.base_type;
+          baseSelect.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        showMessage(`Caso cargado: ${c.note}`);
+      });
+      casesBox.appendChild(btn);
+    }
+
+    document.querySelectorAll("[data-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-tab]").forEach((b) => b.classList.toggle("is-active", b === btn));
+        analyzer.hidden = btn.dataset.tab !== "analyzer";
+        masters.hidden = btn.dataset.tab !== "masters";
+      });
+    });
+  </script>
+</body>
+</html>

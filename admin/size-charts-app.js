@@ -1,0 +1,110 @@
+// admin/size-charts-app.js — Carcasa del módulo Talles y calces (Analizador / Maestras / Historial / Tablas ML).
+import { requireAuth } from "./admin-auth.js?v=m260607";
+import { preloadAuthState, can } from "./auth-state.js?v=m260607";
+import { loadFitCatalog } from "./fit-module-api.js?v=m260607";
+import { mountFitAnalyzer } from "./fit-analyzer-ui.js?v=m260607";
+import { mountFitMasters } from "./fit-masters-ui.js?v=m260607";
+import { mountFitHistory } from "./fit-history-ui.js?v=m260607";
+import { initMlChartsPanel } from "./size-charts.js?v=m260607";
+
+const tabs = Array.from(document.querySelectorAll("[data-fit-tab]"));
+const panels = {
+  analyzer: document.getElementById("panel-analyzer"),
+  masters: document.getElementById("panel-masters"),
+  history: document.getElementById("panel-history"),
+  ml: document.getElementById("panel-ml"),
+};
+
+let catalog = null;
+const mounted = { analyzer: false, masters: false, history: false, ml: false };
+
+function showMessage(text, type = "success") {
+  const box = document.getElementById("message-container");
+  if (!box) return;
+  const messageEl = document.createElement("div");
+  messageEl.className = `message ${type}`;
+  messageEl.textContent = text;
+  box.replaceChildren(messageEl);
+  setTimeout(() => messageEl.remove(), 7000);
+}
+
+function activateTab(name) {
+  for (const tab of tabs) {
+    const on = tab.dataset.fitTab === name;
+    tab.setAttribute("aria-selected", String(on));
+    tab.classList.toggle("is-active", on);
+  }
+  for (const [key, panel] of Object.entries(panels)) {
+    if (!panel) continue;
+    panel.hidden = key !== name;
+  }
+  const hash = `#${name}`;
+  if (location.hash !== hash) history.replaceState(null, "", hash);
+}
+
+async function ensureTab(name) {
+  if (!can("products", "view")) return;
+  if (name === "analyzer" && !mounted.analyzer) {
+    mountFitAnalyzer(panels.analyzer, { catalog, showMessage });
+    mounted.analyzer = true;
+  }
+  if (name === "masters" && !mounted.masters) {
+    mountFitMasters(panels.masters, { catalog });
+    mounted.masters = true;
+  }
+  if (name === "history" && !mounted.history) {
+    await mountFitHistory(panels.history, { showMessage });
+    mounted.history = true;
+  }
+  if (name === "ml" && !mounted.ml) {
+    await initMlChartsPanel(panels.ml, { showMessage });
+    mounted.ml = true;
+  }
+  // Historial: refrescar al volver a entrar
+  if (name === "history" && mounted.history) {
+    await mountFitHistory(panels.history, { showMessage });
+  }
+}
+
+async function init() {
+  const user = await requireAuth();
+  if (!user) return;
+  await preloadAuthState();
+
+  if (!can("products", "view")) {
+    document.getElementById("fit-tab-panels")?.replaceChildren(
+      Object.assign(document.createElement("div"), {
+        className: "message error",
+        textContent: "No tenés permiso para ver el módulo de talles (Productos).",
+      })
+    );
+    return;
+  }
+
+  catalog = await loadFitCatalog();
+  const sourceEl = document.getElementById("fit-catalog-source");
+  if (sourceEl) {
+    sourceEl.textContent =
+      catalog.source === "rpc"
+        ? "Catálogo desde Supabase (421)."
+        : "Catálogo local de semilla (421 no aplicada en este entorno).";
+  }
+
+  for (const tab of tabs) {
+    tab.addEventListener("click", async () => {
+      const name = tab.dataset.fitTab;
+      activateTab(name);
+      await ensureTab(name);
+    });
+  }
+
+  const initial = (location.hash || "#analyzer").replace("#", "");
+  const start = panels[initial] ? initial : "analyzer";
+  activateTab(start);
+  await ensureTab(start);
+}
+
+init().catch((error) => {
+  console.error("[size-charts-app] init failed:", error);
+  showMessage(error?.message || "No se pudo iniciar el módulo de talles.", "error");
+});

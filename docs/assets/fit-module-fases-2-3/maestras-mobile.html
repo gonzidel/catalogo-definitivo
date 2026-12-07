@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Maestras mobile</title>
+<style>
+  body{margin:0;font-family:system-ui,sans-serif;background:#f5f5f5;color:#222}
+  .frame{margin:0 auto;background:#fff;min-height:100vh;box-shadow:0 0 0 1px #eee}
+  .desktop{max-width:960px;padding:24px}
+  .mobile{max-width:390px;padding:14px}
+  h1{font-size:22px;margin:0 0 8px}
+  .sub{color:#666;font-size:13px;margin-bottom:16px}
+  .tabs{display:flex;gap:6px;margin-bottom:14px}
+  .tabs span{padding:8px 12px;border-radius:8px;border:1px solid #ddd;font-size:13px}
+  .tabs .on{background:#333;color:#fff;border-color:#333}
+  .card{border:1px solid #eee;border-radius:10px;padding:12px;margin-bottom:12px}
+  .card h2{font-size:15px;margin:0 0 6px}
+  .note{color:#666;font-size:13px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:6px;border-bottom:1px solid #f0f0f0;text-align:left}
+  .warn{font-size:12px;color:#92400e}
+  .ui-mock label{display:block;font-size:12px;font-weight:600;margin:8px 0 4px}
+  .ui-mock .fake{border:1px solid #ccc;border-radius:6px;padding:8px;background:#fafafa}
+  .grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+  .mobile .grid{grid-template-columns:1fr}
+</style>
+</head>
+<body>
+<div class="frame mobile">
+  <h1>Talles y calces — Analizador</h1>
+  <p class="sub">Captura estática Fases 2–3 · semilla provisional femenina · 2026-12-07</p>
+  <div class="tabs"><span class="on">Analizador</span><span>Tablas maestras</span><span>Historial</span><span>Tablas ML</span></div>
+  <div class="ui-mock">
+    <div class="grid">
+      <div><label>Familia</label><div class="fake">Calzado femenino</div></div>
+      <div><label>Abierto / cerrado</label><div class="fake">Cerrado</div></div>
+      <div><label>Base</label><div class="fake">Individual / compartida según caso</div></div>
+    </div>
+  </div>
+  <article class="card">
+<h2>Referencia shoe femenina v1</h2>
+<p class="note">37 medido = 24,0 cm; resto extrapolado +0,7. Estado provisional.</p>
+<table><thead><tr><th>Talle</th><th>cm</th><th>Origen</th></tr></thead>
+<tbody>
+<tr><td>33</td><td>21.2</td><td>extrapolado</td></tr><tr><td>34</td><td>21.9</td><td>extrapolado</td></tr><tr><td>35</td><td>22.6</td><td>extrapolado</td></tr><tr><td>36</td><td>23.3</td><td>extrapolado</td></tr><tr><td>37</td><td>24</td><td>medido</td></tr><tr><td>38</td><td>24.7</td><td>extrapolado</td></tr><tr><td>39</td><td>25.4</td><td>extrapolado</td></tr><tr><td>40</td><td>26.1</td><td>extrapolado</td></tr><tr><td>41</td><td>26.8</td><td>extrapolado</td></tr><tr><td>42</td><td>27.5</td><td>extrapolado</td></tr><tr><td>43</td><td>28.2</td><td>extrapolado</td></tr>
+</tbody></table>
+</article>
+<article class="card">
+<h2>Perfiles A–D (bandas provisionales)</h2>
+<table><thead><tr><th>Perfil</th><th>Banda</th><th>Shift</th></tr></thead>
+<tbody>
+<tr><td>A Muy chico</td><td>… −1,75</td><td>-2</td></tr>
+<tr><td>B Chico</td><td>(−1,75 … −0,45]</td><td>-1</td></tr>
+<tr><td>C Normal</td><td>(−0,45 … 0,70)</td><td>0</td></tr>
+<tr><td>D Grande</td><td>[0,70 …</td><td>0</td></tr>
+</tbody></table>
+</article>
+</div>
+</body></html>

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Capturas Fases 4–5</title>
+  <style>
+    body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: #edf0f3; color: #111; }
+    .page { max-width: 920px; margin: 0 auto; padding: 20px; display: grid; gap: 16px; }
+    .card { background: #fff; border-radius: 12px; padding: 16px; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+    h1,h2,h3 { margin: 0 0 8px; }
+    .muted { color: #667; font-size: 13px; }
+    .banner { background: #e8f1ff; border-left: 4px solid #2563eb; padding: 10px 12px; margin: 10px 0; border-radius: 4px; }
+    .warn { background: #fff7e6; border-left: 4px solid #d97706; }
+    .grid { display: grid; gap: 10px; grid-template-columns: repeat(2, minmax(0,1fr)); }
+    label { display: grid; gap: 4px; font-size: 13px; }
+    input, select, textarea { padding: 8px; border: 1px solid #ccd; border-radius: 8px; }
+    .btn { display: inline-block; background: #111; color: #fff; padding: 8px 12px; border-radius: 8px; margin-top: 8px; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid #eee; }
+    .tag { background: #f3f4f6; border-radius: 999px; padding: 2px 8px; font-size: 12px; }
+    .ok { color: #047857; }
+    .skip { color: #b45309; }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <section class="card" id="shot-product-new">
+      <h1>Calce FYL · producto nuevo</h1>
+      <div class="banner">Calce FYL describe cómo calza. Guía ML (size_chart_id) es otro control.</div>
+      <div class="grid">
+        <label>Familia<select><option>Calzado femenino</option></select></label>
+        <label>Perfil A–D<select><option>Perfil A</option></select></label>
+        <label>Configuración<select><option>Femenino perfil A (muy chico, −2)</option></select></label>
+        <label>Política<select><option>Numeración comercial corregida</option></select></label>
+      </div>
+      <h3 style="margin-top:14px">Curva comercial</h3>
+      <p class="muted">Fábrica: 36, 37, 38, 39, 40, 41</p>
+      <p><strong>36→34 · 37→35 · 38→36 · 39→37 · 40→38 · 41→39</strong></p>
+      <label><input type="checkbox" checked /> Confirmo aplicar la corrección sugerida</label>
+      <div class="btn">Aplicar talles comerciales</div>
+    </section>
+
+    <section class="card" id="shot-assign">
+      <h2>Asignación a productos</h2>
+      <p class="muted">Asignación directa · perfil A · shift −2 · refs provisional</p>
+      <label>Buscar<input value="demo calce" /></label>
+      <div class="row"><input type="checkbox" checked /> <strong>DEMO CALCE CHICO</strong> <span class="tag">39 40 41</span> <span class="muted">sin calce FYL</span></div>
+      <div class="row"><input type="checkbox" /> <strong>DEMO YA ASIGNADO</strong> <span class="tag">36 37 38</span> <span class="skip">perfil C · keep_original</span></div>
+      <div class="banner warn">No se modifica products.size_chart_id ni publicaciones ML.</div>
+      <div class="btn">Confirmar asignación</div>
+    </section>
+
+    <section class="card" id="shot-bulk">
+      <h2>Asignación masiva</h2>
+      <label>Configuración<select><option>Femenino perfil A (muy chico, −2)</option></select></label>
+      <h3>Vista previa</h3>
+      <div class="row"><span class="ok">would_assign</span> DEMO CALCE CHICO</div>
+      <div class="row"><span class="skip">would_overwrite</span> DEMO YA ASIGNADO (perfil C) — requiere motivo</div>
+      <label>Motivo<textarea>Reposición misma horma temporada 26</textarea></label>
+      <div class="btn">Aplicar masiva</div>
+    </section>
+
+    <section class="card" id="shot-labels">
+      <h2>Etiquetas / preparación</h2>
+      <div class="row"><strong>FYL 39 · fábrica 41</strong> <span class="muted">SKU … | Stock 4</span></div>
+      <div class="row"><strong>FYL 40 · fábrica 42</strong> <span class="muted">SKU … | Stock 2</span></div>
+      <p class="muted">El identificador operativo sigue siendo el talle comercial. Pedidos históricos no cambian.</p>
+    </section>
+  </div>
+</body>
+</html>

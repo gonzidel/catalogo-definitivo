@@ -12,7 +12,7 @@
 // negocio: "Genérica" posiciona peor). El valor por defecto lo aplica el publicador, no la base.
 
 const LABELS = {
-  tabla_de_talles: "tabla de talles",
+  tabla_de_talles: "tabla de talles ML",
   peso: "peso",
   medidas_paquete: "medidas del paquete (alto, ancho y largo)",
   material_capellada: "material de la capellada",

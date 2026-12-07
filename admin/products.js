@@ -5,6 +5,13 @@ import { isSuperAdmin } from "./permissions-helper.js?v=m260607";
 import { createProductSizeChartControl, productSaveErrorMessage } from "./product-size-chart.js?v=m260607";
 import { createProductFeaturesControl } from "./product-features.js?v=m260607";
 import { createProductMeliControl, meliSaveErrorMessage } from "./product-meli.js?v=m260607";
+import { createProductFitControl } from "./product-fit-control.js?v=m260607";
+import {
+  assignProductFit,
+  fitErrorMessage,
+  fitMlPreflight,
+  saveProductSizeLabels,
+} from "./fit-module-api.js?v=m260607";
 import {
   PRODUCT_ADMIN_COLUMNS,
   fetchProductPricingMap,
@@ -228,6 +235,31 @@ const productMeliControl = createProductMeliControl({
     if (error) throw error;
     return data?.missing ?? [];
   },
+});
+
+function applyCommercialSizesToVariantRows(commercialSizes) {
+  const sizesText = (commercialSizes || []).join(",");
+  if (!sizesText) return;
+  const rows = variantsTable?.querySelectorAll("tr") || [];
+  if (!rows.length) {
+    // Producto nuevo sin filas: crear una variante vacía y cargar talles.
+    if (typeof addVariantRow === "function") addVariantRow({});
+  }
+  (variantsTable?.querySelectorAll("tr") || []).forEach((row) => {
+    const sizesInput = row.querySelector(".v-sizes");
+    const generateBtn = row.querySelector(".sizes-generate");
+    if (!sizesInput) return;
+    sizesInput.value = sizesText;
+    generateBtn?.click();
+  });
+}
+
+const productFitControl = createProductFitControl({
+  getProductId: () => currentProductId,
+  canEdit: canEditProducts,
+  getCategory: () => document.getElementById("category")?.value || "",
+  hasVariants: () => (variantsTable?.querySelectorAll("tr")?.length || 0) > 0,
+  onApplyCommercialSizes: applyCommercialSizesToVariantRows,
 });
 
 /** Temporada: valor efectivo en DB + origen auto|manual. Reglas de cálculo viven en tag1_season_map/triggers. */
@@ -4440,6 +4472,8 @@ await loadSuppliers();
 sizeChartControl.init();
 productFeaturesControl.init();
 productMeliControl.init();
+document.getElementById("product-fit-slot")?.replaceChildren(productFitControl.element);
+productFitControl.init();
 
 /**
  * Los campos de tabla de talles, materiales y género se habilitan según el permiso de edición. Ese permiso puede llegar
@@ -4456,6 +4490,7 @@ async function syncEditableControls() {
   sizeChartControl.refreshEditable();
   productFeaturesControl.refreshEditable();
   productMeliControl.refresh();
+  productFitControl.refreshEditable();
 }
 function scheduleEditableSync() {
   clearTimeout(editableSyncTimer);
@@ -6029,6 +6064,7 @@ document.getElementById("category")?.addEventListener("change", async () => {
   updateNamePrefix();
   sizeChartControl.refreshVisibility();
   await productFeaturesControl.refreshVisibility();
+  productFitControl.refreshVisibility();
   if ((document.getElementById("category")?.value || "") === "Calzado") {
     productFeaturesControl.applyDefaultsForNewProduct();
   } else {
@@ -6429,6 +6465,7 @@ async function loadProductById(id) {
   setSeasonUi(prod.season, prod.season_source === "manual" ? "manual" : "auto");
   setDimensionsUi(prod);
   productMeliControl.setProduct(prod);
+  await productFitControl.setProduct(prod.id);
   
   // Actualizar dropdowns de talles guardados con la categoría del producto
   variantsTable.querySelectorAll(".sizes-presets").forEach(sel => refreshSizesPresets(sel, category));
@@ -6658,6 +6695,7 @@ async function cloneCurrentProductAsDraft() {
   const sizeChartCloneWarning = sizeChartControl.prepareClone();
   productFeaturesControl.prepareClone();
   productMeliControl.prepareClone();
+  productFitControl.resetForNew();
   // Clon: temporada vuelve a automático (se recalcula al guardar según Tag 1)
   seasonSource = "auto";
   await refreshSeasonFromAuto();
@@ -7286,6 +7324,54 @@ async function saveProduct(shouldReset = true) {
   removedVariantIds = new Set();
   updateCloneProductButtonVisibility();
 
+  // Calce FYL + equivalencias (422). Independiente de size_chart_id / ML.
+  // Orden: primero talles comerciales ya persistidos; luego labels; luego asignación.
+  let fitSaveNote = "";
+  try {
+    const labelsPayload = productFitControl.getLabelsPayload(null, prodId);
+    if (labelsPayload) {
+      // Si hay corrección comercial sin labels (mapa vacío), no dejar inconsistencia.
+      await saveProductSizeLabels(labelsPayload);
+      fitSaveNote += " Equivalencias de talles guardadas.";
+    } else if (productFitControl.getAssignmentPayload(prodId)?.numbering_policy === "commercial_corrected") {
+      // Producto nuevo corregido debe traer labels desde la curva confirmada.
+      const curveLabels = productFitControl.getCurveLabelMap?.();
+      if (curveLabels?.length) {
+        await saveProductSizeLabels({
+          product_id: prodId,
+          numbering_policy: "commercial_corrected",
+          labels: curveLabels,
+        });
+        fitSaveNote += " Equivalencias de talles guardadas.";
+      }
+    }
+
+    const assignPayload = productFitControl.getAssignmentPayload(prodId);
+    if (assignPayload?.profile_code) {
+      const assignResult = await assignProductFit(assignPayload);
+      const first = assignResult?.results?.[0];
+      if (first?.status === "ok") fitSaveNote += " Calce FYL asignado.";
+      else if (first?.status === "skipped") fitSaveNote += " Calce FYL sin cambios (ya asignado).";
+      else if (first?.status === "incompatible") {
+        fitSaveNote += ` Calce FYL no aplicado: ${first.reason || "incompatible"}.`;
+      }
+      if (prodId) {
+        try {
+          const preflight = await fitMlPreflight(prodId);
+          if (preflight?.warnings?.length) {
+            console.info("[fit] preflight ML:", preflight.warnings);
+          }
+        } catch (preflightErr) {
+          console.warn("[fit] preflight ML no disponible:", preflightErr?.message || preflightErr);
+        }
+      }
+    }
+    await productFitControl.setProduct(prodId);
+  } catch (fitErr) {
+    console.warn("[fit] no se pudo persistir calce/equivalencias:", fitErr);
+    fitSaveNote += ` Calce FYL: ${fitErrorMessage(fitErr)}`;
+  }
+
   // Verificar que las variantes se guardaron correctamente
   console.log("🔧 Verificando variantes guardadas...");
   try {
@@ -7367,7 +7453,7 @@ async function saveProduct(shouldReset = true) {
   const baseSavedMsg = deletionNotes.length
     ? `Producto guardado. ${deletionNotes.join(". ")}.`
     : "Producto y variantes guardados";
-  const saveWarnings = `${detailsSaveWarning}${pricingSkipWarning}`;
+  const saveWarnings = `${detailsSaveWarning}${pricingSkipWarning}${fitSaveNote}`;
   statusEl.textContent = saveWarnings ? `${baseSavedMsg}${saveWarnings}` : baseSavedMsg;
   statusEl.style.color = saveWarnings ? "#b45309" : "#090";
   
@@ -7417,6 +7503,7 @@ async function saveProduct(shouldReset = true) {
     // Agregar variante vacía por defecto
     ensureDefaultVariant();
     updateCloneProductButtonVisibility();
+    productFitControl.resetForNew();
   } else {
     // Pre-guardado: solo actualizar el mensaje y recargar el producto para refrescar datos
     if (currentProductId) {

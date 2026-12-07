@@ -257,12 +257,15 @@ export function createProductFitControl({
     state.loaded = false;
     state.loadError = null;
     try {
-      const [catalog, configs] = await Promise.all([
-        loadFitCatalog(),
-        listFitReusableConfigs(),
-      ]);
+      const catalog = await loadFitCatalog();
+      let configs = [];
+      try {
+        configs = (await listFitReusableConfigs()) || [];
+      } catch (configError) {
+        console.warn("[product-fit] configs 422 no disponibles:", configError?.message || configError);
+      }
       state.families = (catalog.families || []).filter((item) => item.code !== "apparel");
-      state.configs = configs || [];
+      state.configs = configs;
       state.loaded = true;
       renderFamilies();
       renderConfigs();
@@ -307,33 +310,48 @@ export function createProductFitControl({
     config.value = "";
     policy.value = "keep_original";
     factorySizes.value = "";
-    confirmCorrection.checked = true;
+    confirmCorrection.checked = policy.value !== "commercial_corrected";
     status.textContent = "Sin asignación FYL.";
     previewCurve();
     refreshVisibility();
   }
 
-  function getAssignmentPayload() {
+  function getAssignmentPayload(productIdOverride) {
     if (!family.value) return null;
     const reusable = selectedConfig();
+    const profileCode = profile.value || reusable?.profile_code;
+    if (!profileCode) return null;
     return {
-      product_id: getProductId() || undefined,
+      product_id: productIdOverride || getProductId() || undefined,
       family_code: family.value,
-      profile_code: profile.value || reusable?.profile_code || undefined,
+      profile_code: profileCode,
       reusable_config_id: config.value || undefined,
       numbering_policy: policy.value,
       suggested_shift: defaultShift(),
       reference_status: reusable?.reference_status || "provisional",
       base_type: reusable?.base_type || (policy.value === "shared_base" ? "compartida" : "individual"),
       source: config.value ? "reusable_config" : "direct_profile",
+      reason: state.assignment ? "Actualización desde ficha de producto" : "Alta desde ficha de producto",
+      allow_overwrite: !!state.assignment,
     };
   }
 
-  function getLabelsPayload(commercialToFactoryMap) {
-    const labels = labelsFromMap(commercialToFactoryMap, policy.value);
-    if (!getProductId() || !labels.length) return null;
+  function getCurveLabelMap() {
+    if (!state.curve?.rows?.length) return null;
+    return state.curve.rows.map((row) => ({
+      commercial_size: row.commercial_size,
+      factory_size: row.factory_size,
+      numbering_policy: policy.value,
+    }));
+  }
+
+  function getLabelsPayload(commercialToFactoryMap, productIdOverride) {
+    const source = commercialToFactoryMap || getCurveLabelMap();
+    const labels = labelsFromMap(source, policy.value);
+    const productId = productIdOverride || getProductId();
+    if (!productId || !labels.length) return null;
     return {
-      product_id: getProductId(),
+      product_id: productId,
       numbering_policy: policy.value,
       labels,
     };
@@ -348,5 +366,6 @@ export function createProductFitControl({
     refreshEditable: setEditable,
     getAssignmentPayload,
     getLabelsPayload,
+    getCurveLabelMap,
   };
 }

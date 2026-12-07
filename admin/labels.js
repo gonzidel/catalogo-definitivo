@@ -3,6 +3,11 @@ import { requireAuth } from "./admin-auth.js?v=m260607";
 import { supabase } from "../scripts/supabase-client.js?v=m260607";
 import { compareCatalogSizes } from "../scripts/utils/size-normalizer.js?v=m260607";
 import { loadQZ, qzConnect, qzGetPrinterConfig } from "./qz-printing.js?v=m260607";
+import { getSizeEquivalences } from "./fit-module-api.js?v=m260607";
+import {
+  buildFactoryLookup,
+  formatSizeWithFactory,
+} from "./fit-size-labels-display.js?v=m260607";
 
 await requireAuth();
 
@@ -471,6 +476,14 @@ async function showLabelProductDetail(product) {
 
     // Enriquecer con talles y stock desde variant_sizes
     const enrichedVariants = await enrichVariantsWithStock(variants);
+    let equivalencesByProduct = {};
+    try {
+      equivalencesByProduct = await getSizeEquivalences([product.id]);
+    } catch (equivalenceError) {
+      console.warn("Equivalencias de fábrica no disponibles para etiquetas:", equivalenceError);
+    }
+    const factoryLookup = buildFactoryLookup(equivalencesByProduct);
+    const productFactorySizes = factoryLookup.get(String(product.id)) || new Map();
 
     // Agrupar por color
     const variantsByColor = {};
@@ -588,6 +601,8 @@ async function showLabelProductDetail(product) {
         const stockTotal = sizeData.stock_qty || 0;
         const stockDeposito = sizeData.stock_deposito || 0;
         const stockLocal = sizeData.stock_local || 0;
+        const factorySize = productFactorySizes.get(String(sizeData.size || "").trim());
+        const displaySize = formatSizeWithFactory(sizeData.size, factorySize);
 
         html += `
             <div class="label-size-row" 
@@ -600,7 +615,7 @@ async function showLabelProductDetail(product) {
                  data-stock="${stockTotal}"
                  data-stock-deposito="${stockDeposito}"
                  data-stock-local="${stockLocal}">
-              <span class="label-size-name">${escapeHtml(sizeData.size)}</span>
+              <span class="label-size-name">${escapeHtml(displaySize)}</span>
               <span class="label-size-stock">SKU: ${escapeHtml(sizeSku)}${qrCode ? ` | QR: ${escapeHtml(qrCode)}` : ""}</span>
               <span class="label-size-stock">Stock: ${stockTotal} (Dep: ${stockDeposito} | Loc: ${stockLocal})</span>
               <input type="number" class="label-size-qty" min="1" value="" />

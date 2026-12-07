@@ -81,15 +81,23 @@
       color: #333;
       font-size: 14px;
     }
-    .form-group input {
+    .form-group input,
+    .form-group textarea {
       width: 100%;
       padding: 12px 14px;
       border: 1px solid #ddd;
       border-radius: 8px;
       font-size: 15px;
       box-sizing: border-box;
+      font-family: inherit;
     }
-    .form-group input:focus {
+    .form-group textarea {
+      min-height: 180px;
+      resize: vertical;
+      line-height: 1.45;
+    }
+    .form-group input:focus,
+    .form-group textarea:focus {
       outline: none;
       border-color: #CD844D;
       box-shadow: 0 0 0 3px rgba(205, 132, 77, 0.12);
@@ -138,6 +146,39 @@
       font-size: 13px;
       color: #777;
     }
+    .track-list {
+      list-style: none;
+      margin: 18px 0 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .track-row {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      border: 1px solid #eee;
+      border-radius: 8px;
+      background: #fafafa;
+    }
+    .track-name {
+      flex: 1;
+      min-width: 0;
+      font-size: 15px;
+      color: #222;
+    }
+    .track-empty {
+      color: #777;
+      font-size: 14px;
+      padding: 8px 0;
+    }
+    .track-remove {
+      flex: 0 0 auto;
+      padding: 8px 12px;
+      font-size: 13px;
+    }
     code {
       background: #f4f4f4;
       padding: 2px 6px;
@@ -151,8 +192,8 @@
     <div class="page-header">
       <h1>📺 TV del local</h1>
       <p>
-        Configurá la playlist de YouTube que reproduce la pantalla del local.
-        La TV lee este valor desde el servidor (no desde el navegador de la tele).
+        Pegá los links de la música del local, uno por línea.
+        La tele los pasa en orden, en loop, sin mostrar el video.
         Requiere login de admin.
       </p>
       <div class="nav-bar">
@@ -163,31 +204,35 @@
     </div>
 
     <div class="section-card">
-      <h2>Playlist de YouTube</h2>
+      <h2>Links de música</h2>
       <p class="hint">
-        Usá una playlist <strong>pública</strong> o <strong>no listada</strong> creada por vos
-        (el link debe tener <code>list=PL…</code>). Los mixes/radios (<code>RD…</code>) suelen fallar en Smart TV.
+        Un link por línea. Sirve el link de cada tema de YouTube o YouTube Music
+        (tiene que verse <code>v=</code> o ser <code>youtu.be/…</code>).
+        También un archivo directo (<code>.mp3</code>, <code>.m4a</code>, <code>.ogg</code>).
+        Un mix o radio (<code>list=RD…</code> sin tema) no suena en la tele.
       </p>
 
       <div class="form-group">
-        <label for="playlist-url">Link de la playlist</label>
-        <input
+        <label for="playlist-url">Agregar links (uno por línea)</label>
+        <textarea
           id="playlist-url"
-          type="url"
-          placeholder="https://www.youtube.com/playlist?list=PL…"
+          rows="8"
+          placeholder="https://www.youtube.com/watch?v=…&#10;https://youtu.be/…&#10;https://ejemplo.com/tema.mp3"
           autocomplete="off"
-        />
+          spellcheck="false"
+        ></textarea>
       </div>
 
       <div class="actions">
-        <button type="button" id="save-btn" class="btn-primary">Guardar playlist</button>
-        <button type="button" id="clear-btn" class="btn-secondary">Quitar música</button>
+        <button type="button" id="save-btn" class="btn-primary">Agregar a la lista</button>
+        <button type="button" id="clear-btn" class="btn-secondary">Vaciar lista</button>
       </div>
       <p id="status" class="status"></p>
+      <ul id="track-list" class="track-list"></ul>
       <div id="meta" class="meta">Cargando…</div>
     </div>
   </div>
 
-  <script type="module" src="./tv.js?v=m260607"></script>
+  <script type="module" src="./tv.js?v=m261202b"></script>
 </body>
 </html>

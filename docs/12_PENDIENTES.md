@@ -141,7 +141,7 @@ Estas preguntas siguen requiriendo respuesta humana o acceso productivo. Las res
 | OTR-03 | IMPORTANTE | ¿Quién aprueba un mensaje como vigente, en prueba o histórico? |
 | OTR-04 | COMPLEMENTARIA | ¿Qué conversaciones o campañas pueden incorporarse como ejemplos autorizados y anonimizados? |
 | TV-01 | IMPORTANTE | ¿Se autoriza aplicar en producción `supabase/canonical/252_offer_promo_images_storage.sql` (buckets `offer-images` / `promo-images`) para habilitar banners de ofertas en admin y en la TV del local? Pendiente desde 2026-11-20. |
-| TV-02 | IMPORTANTE | ¿Se autoriza el deploy de `feat/tv-local` al proyecto Vercel `nj` (`deploy --prod --skip-domain` → smoke → `promote`) para publicar `/tv-fyl-7k3q`? |
+| TV-02 | IMPORTANTE | ~~Deploy NJ TV?~~ **Publicado 2026-12-02** (`dpl_HBk8et43ay1ey2KQcqbs86HT8LTi`, commit `35cca25`): la tele toma varios links y no muestra el video. El panel con la lista de nombres es `www.fylmoda.com.ar/admin/tv`. Falta mergear `feat/tv-local` a `nj-main`. Firebase `admin/tv.html` no se republicó en este turno. |
 | TV-03 | IMPORTANTE | ~~¿Se autoriza aplicar 383_tv_local_settings?~~ **Aplicada 2026-11-24** en fyl-core (`tv_local_settings`). |
 
 ## Fuentes necesarias para responder

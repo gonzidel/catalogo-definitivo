@@ -635,30 +635,26 @@ html, body {
   color: rgba(255, 247, 239, 0.72);
 }
 
+/* El reproductor de YouTube tiene que existir con tamaño real.
+   opacity 0 lo saca de la pantalla; display:none corta el audio en varias TV. */
 .yt-wrap {
-  position: absolute;
-  right: 16px;
-  bottom: 28px;
-  width: 240px;
-  height: 135px;
-  z-index: 12;
-  opacity: 0.92;
-  border-radius: 10px;
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  width: 320px;
+  height: 180px;
+  z-index: 0;
+  opacity: 0;
   overflow: hidden;
-  pointer-events: auto;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: #000;
-}
-
-/* Nunca ocultar el iframe: muchas Smart TV cortan el audio si no hay video visible */
-.yt-wrap.yt-wrap--boot,
-.yt-wrap.is-hidden {
-  opacity: 0.85;
+  pointer-events: none;
 }
 
 #yt-player,
 #yt-player iframe {
-  width: 240px;
-  height: 135px;
+  width: 320px;
+  height: 180px;
+}
+
+#tv-audio {
+  display: none;
 }

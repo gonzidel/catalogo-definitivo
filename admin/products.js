@@ -7,11 +7,11 @@ import { createProductFeaturesControl } from "./product-features.js?v=m260607";
 import { createProductMeliControl, meliSaveErrorMessage } from "./product-meli.js?v=m260607";
 import { createProductFitControl } from "./product-fit-control.js?v=m260607";
 import {
-  assignProductFit,
   fitErrorMessage,
   fitMlPreflight,
-  saveProductSizeLabels,
+  saveProductFitBundle,
 } from "./fit-module-api.js?v=m260607";
+import { finalizeFitBundleOrDemote } from "./fit-save-atomic.js?v=m260607";
 import {
   PRODUCT_ADMIN_COLUMNS,
   fetchProductPricingMap,
@@ -235,6 +235,7 @@ const productMeliControl = createProductMeliControl({
     if (error) throw error;
     return data?.missing ?? [];
   },
+  fitMlPreflight,
 });
 
 function applyCommercialSizesToVariantRows(commercialSizes) {
@@ -7324,52 +7325,54 @@ async function saveProduct(shouldReset = true) {
   removedVariantIds = new Set();
   updateCloneProductButtonVisibility();
 
-  // Calce FYL + equivalencias (422). Independiente de size_chart_id / ML.
-  // Orden: primero talles comerciales ya persistidos; luego labels; luego asignación.
+  // Calce FYL + equivalencias (422): bundle atómico.
+  // Si commercial_corrected falla, se fuerza draft para no dejar producto operativo incompleto.
   let fitSaveNote = "";
-  try {
-    const labelsPayload = productFitControl.getLabelsPayload(null, prodId);
-    if (labelsPayload) {
-      // Si hay corrección comercial sin labels (mapa vacío), no dejar inconsistencia.
-      await saveProductSizeLabels(labelsPayload);
-      fitSaveNote += " Equivalencias de talles guardadas.";
-    } else if (productFitControl.getAssignmentPayload(prodId)?.numbering_policy === "commercial_corrected") {
-      // Producto nuevo corregido debe traer labels desde la curva confirmada.
-      const curveLabels = productFitControl.getCurveLabelMap?.();
-      if (curveLabels?.length) {
-        await saveProductSizeLabels({
-          product_id: prodId,
-          numbering_policy: "commercial_corrected",
-          labels: curveLabels,
-        });
-        fitSaveNote += " Equivalencias de talles guardadas.";
-      }
-    }
+  const assignPayload = productFitControl.getAssignmentPayload(prodId);
+  const labelsPayload = productFitControl.getLabelsPayload(null, prodId);
+  const curveLabels = productFitControl.getCurveLabelMap?.() || null;
+  const numberingPolicy =
+    assignPayload?.numbering_policy ||
+    labelsPayload?.numbering_policy ||
+    (curveLabels?.length ? "commercial_corrected" : null);
 
-    const assignPayload = productFitControl.getAssignmentPayload(prodId);
-    if (assignPayload?.profile_code) {
-      const assignResult = await assignProductFit(assignPayload);
-      const first = assignResult?.results?.[0];
-      if (first?.status === "ok") fitSaveNote += " Calce FYL asignado.";
-      else if (first?.status === "skipped") fitSaveNote += " Calce FYL sin cambios (ya asignado).";
-      else if (first?.status === "incompatible") {
-        fitSaveNote += ` Calce FYL no aplicado: ${first.reason || "incompatible"}.`;
-      }
-      if (prodId) {
-        try {
-          const preflight = await fitMlPreflight(prodId);
-          if (preflight?.warnings?.length) {
-            console.info("[fit] preflight ML:", preflight.warnings);
-          }
-        } catch (preflightErr) {
-          console.warn("[fit] preflight ML no disponible:", preflightErr?.message || preflightErr);
+  if (numberingPolicy || assignPayload?.profile_code || labelsPayload || curveLabels?.length) {
+    const labels =
+      labelsPayload?.labels ||
+      curveLabels ||
+      [];
+    const finalize = await finalizeFitBundleOrDemote({
+      productId: prodId,
+      numberingPolicy: numberingPolicy || "keep_original",
+      labels,
+      assignment: assignPayload || {},
+      saveBundle: saveProductFitBundle,
+      demoteProductStatus: async (status) => {
+        await supabase.from("products").update({ status }).eq("id", prodId);
+        const statusSelect = document.getElementById("status");
+        if (statusSelect) statusSelect.value = status;
+      },
+    });
+    if (finalize.ok) {
+      fitSaveNote += " Calce FYL y equivalencias guardados (bundle atómico).";
+      try {
+        const preflight = await fitMlPreflight(prodId);
+        if (preflight?.blockers?.length) {
+          fitSaveNote += ` ML bloqueado: ${preflight.blockers.join("; ")}.`;
+        } else if (preflight?.warnings?.length) {
+          console.info("[fit] preflight ML:", preflight.warnings);
         }
+      } catch (preflightErr) {
+        console.warn("[fit] preflight ML no disponible:", preflightErr?.message || preflightErr);
+      }
+    } else {
+      fitSaveNote += ` ${fitErrorMessage(finalize.cause || { message: finalize.error })}`;
+      if (finalize.demoted) {
+        fitSaveNote +=
+          " Producto pasado a borrador: no operativo hasta completar equivalencias.";
       }
     }
     await productFitControl.setProduct(prodId);
-  } catch (fitErr) {
-    console.warn("[fit] no se pudo persistir calce/equivalencias:", fitErr);
-    fitSaveNote += ` Calce FYL: ${fitErrorMessage(fitErr)}`;
   }
 
   // Verificar que las variantes se guardaron correctamente

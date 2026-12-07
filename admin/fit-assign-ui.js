@@ -2,6 +2,7 @@
 // No lee ni modifica products.size_chart_id: la guía ML sigue siendo independiente.
 import {
   assignProductFit,
+  clearProductFit,
   fitErrorMessage,
   searchProductsForFit,
 } from "./fit-module-api.js?v=m260607";
@@ -273,6 +274,34 @@ export function mountFitAssignPanel(
     onClick: assign,
   });
 
+  async function clearSelected() {
+    if (!allowEdit) return;
+    if (!state.selected.size) return showMessage("Seleccioná al menos un producto.", "error");
+    const why = reason.value.trim() || "Eliminación de asignación FYL";
+    let cleared = 0;
+    for (const productId of state.selected) {
+      try {
+        const result = await clearProductFit(productId, why);
+        if (result?.cleared) cleared += 1;
+      } catch (error) {
+        showMessage(fitErrorMessage(error), "error");
+        return;
+      }
+    }
+    showMessage(
+      `Asignación eliminada en ${cleared} producto(s). Las equivalencias de talles se conservan.`
+    );
+    await search();
+  }
+
+  const clearButton = el("button", {
+    type: "button",
+    className: "btn",
+    text: allowEdit ? "Quitar asignación (conserva equivalencias)" : "Sin permiso",
+    disabled: !allowEdit,
+    onClick: clearSelected,
+  });
+
   wrap.append(
     el("p", {
       className: "fit-lead",
@@ -292,8 +321,9 @@ export function mountFitAssignPanel(
       overwrite,
       el("span", { text: "Reemplazar asignaciones existentes" }),
     ]),
-    el("label", {}, [el("span", { text: "Motivo del reemplazo" }), reason]),
-    assignButton
+    el("label", {}, [el("span", { text: "Motivo del reemplazo / baja" }), reason]),
+    assignButton,
+    clearButton
   );
   root.replaceChildren(wrap);
   updateContext();

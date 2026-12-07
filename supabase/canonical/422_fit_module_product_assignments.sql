@@ -1075,11 +1075,57 @@ BEGIN
     v_warnings := v_warnings || jsonb_build_array(
       'numeracion_ya_corregida_comercial: el motor ML no debe volver a desplazar talles'
     );
+
+    -- Labels incompletos → no habilitar ML
+    IF EXISTS (
+      SELECT 1
+      FROM public.product_variants pv
+      JOIN public.variant_sizes vs ON vs.variant_id = pv.id
+      LEFT JOIN public.product_size_labels l
+        ON l.product_id = pv.product_id
+       AND l.commercial_size = vs.size
+      WHERE pv.product_id = p_product_id
+        AND l.id IS NULL
+    ) THEN
+      v_blockers := v_blockers || jsonb_build_array(
+        'equivalencias_incompletas: no se puede habilitar ML con numeración corregida sin product_size_labels'
+      );
+    END IF;
+
+    -- Tabla ML con etiquetas distintas a la numeración comercial → bloqueo
+    IF v_prod.size_chart_id IS NOT NULL THEN
+      IF EXISTS (
+        SELECT 1
+        FROM (
+          SELECT DISTINCT vs.size AS label
+          FROM public.product_variants pv
+          JOIN public.variant_sizes vs ON vs.variant_id = pv.id
+          WHERE pv.product_id = p_product_id
+        ) c
+        FULL OUTER JOIN (
+          SELECT DISTINCT r.size_label AS label
+          FROM public.size_chart_rows r
+          WHERE r.size_chart_id = v_prod.size_chart_id
+            AND r.measure_cm IS NOT NULL
+        ) m ON m.label = c.label
+        WHERE c.label IS NULL OR m.label IS NULL
+      ) THEN
+        v_blockers := v_blockers || jsonb_build_array(
+          'tabla_ml_incompatible: las etiquetas de size_charts no coinciden con la numeración comercial FYL'
+        );
+      END IF;
+    END IF;
   END IF;
 
   IF v_asg.id IS NOT NULL AND v_asg.reference_status = 'provisional' THEN
     v_warnings := v_warnings || jsonb_build_array(
       'referencia_provisional: no valida automáticamente una guía de pie pública'
+    );
+  END IF;
+
+  IF v_asg.id IS NOT NULL AND v_asg.reference_status = 'sin_referencia' THEN
+    v_blockers := v_blockers || jsonb_build_array(
+      'sin_referencia_calibrada: no preparar guía ML ni corrección adicional'
     );
   END IF;
 
@@ -1098,7 +1144,8 @@ BEGIN
     'fit_assignment', CASE WHEN v_asg.id IS NULL THEN NULL ELSE to_jsonb(v_asg) END,
     'blockers', v_blockers,
     'warnings', v_warnings,
-    'can_prepare_ml', jsonb_array_length(v_blockers) = 0
+    'can_prepare_ml', jsonb_array_length(v_blockers) = 0,
+    'can_enable_meli', jsonb_array_length(v_blockers) = 0
   );
 END;
 $$;
@@ -1165,7 +1212,151 @@ END;
 $$;
 
 -- ---------------------------------------------------------------------------
--- 18) GRANTs RPC
+-- 18) Bundle atómico: labels + assignment + validación de cobertura
+-- ---------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION public.rpc_admin_save_product_fit_bundle(p_payload jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_product_id uuid;
+  v_policy text;
+  v_labels jsonb;
+  v_assign jsonb;
+  v_labels_result jsonb;
+  v_assign_result jsonb;
+  v_missing text[];
+  v_require_complete boolean;
+BEGIN
+  PERFORM public.fn_fit_module_assert_permission('edit');
+
+  IF p_payload IS NULL OR jsonb_typeof(p_payload) <> 'object' THEN
+    RAISE EXCEPTION 'FIT_MODULE_BAD_PAYLOAD: payload inválido' USING ERRCODE = '22023';
+  END IF;
+
+  v_product_id := NULLIF(p_payload->>'product_id', '')::uuid;
+  IF v_product_id IS NULL OR NOT EXISTS (SELECT 1 FROM public.products WHERE id = v_product_id) THEN
+    RAISE EXCEPTION 'FIT_MODULE_PRODUCT: producto no encontrado' USING ERRCODE = 'P0001';
+  END IF;
+
+  v_policy := coalesce(nullif(p_payload->>'numbering_policy', ''), 'keep_original');
+  v_require_complete := coalesce((p_payload->>'require_complete')::boolean, v_policy = 'commercial_corrected');
+  v_labels := coalesce(p_payload->'labels', '[]'::jsonb);
+  v_assign := coalesce(p_payload->'assignment', '{}'::jsonb);
+  v_assign := v_assign || jsonb_build_object(
+    'product_id', v_product_id,
+    'numbering_policy', coalesce(nullif(v_assign->>'numbering_policy', ''), v_policy)
+  );
+
+  -- 1) Labels (misma transacción de la función)
+  IF jsonb_typeof(v_labels) = 'array' AND jsonb_array_length(v_labels) > 0 THEN
+    v_labels_result := public.rpc_admin_save_product_size_labels(jsonb_build_object(
+      'product_id', v_product_id,
+      'numbering_policy', v_policy,
+      'labels', v_labels
+    ));
+  ELSIF v_require_complete THEN
+    RAISE EXCEPTION 'FIT_MODULE_LABELS: commercial_corrected exige equivalencias en el mismo guardado'
+      USING ERRCODE = '22023';
+  END IF;
+
+  -- 2) Asignación opcional
+  IF v_assign ? 'profile_code' OR v_assign ? 'reusable_config_id' OR v_assign ? 'analysis_id' THEN
+    v_assign := v_assign || jsonb_build_object(
+      'allow_overwrite', coalesce((v_assign->>'allow_overwrite')::boolean, true),
+      'reason', coalesce(nullif(v_assign->>'reason', ''), 'Bundle atómico ficha producto')
+    );
+    v_assign_result := public.rpc_admin_assign_product_fit(v_assign);
+  END IF;
+
+  -- 3) Cobertura: todo talle comercial debe tener fábrica si require_complete
+  IF v_require_complete THEN
+    SELECT array_agg(DISTINCT vs.size ORDER BY vs.size) INTO v_missing
+    FROM public.product_variants pv
+    JOIN public.variant_sizes vs ON vs.variant_id = pv.id
+    LEFT JOIN public.product_size_labels l
+      ON l.product_id = pv.product_id
+     AND l.commercial_size = vs.size
+    WHERE pv.product_id = v_product_id
+      AND l.id IS NULL;
+
+    IF v_missing IS NOT NULL THEN
+      RAISE EXCEPTION 'FIT_MODULE_INCOMPLETE: faltan equivalencias para talles comerciales: %',
+        array_to_string(v_missing, ', ')
+        USING ERRCODE = 'P0001';
+    END IF;
+  END IF;
+
+  -- Evento de bundle
+  INSERT INTO public.product_fit_assignment_events (product_id, assignment_id, event_type, payload, actor_id)
+  VALUES (
+    v_product_id,
+    (SELECT id FROM public.product_fit_assignments WHERE product_id = v_product_id),
+    'labels_saved',
+    jsonb_build_object(
+      'bundle', true,
+      'numbering_policy', v_policy,
+      'labels', v_labels_result,
+      'assignment', v_assign_result
+    ),
+    v_uid
+  );
+
+  RETURN jsonb_build_object(
+    'product_id', v_product_id,
+    'labels', v_labels_result,
+    'assignment', v_assign_result,
+    'complete', true
+  );
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.rpc_admin_clear_product_fit(p_product_id uuid, p_reason text DEFAULT NULL)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_asg public.product_fit_assignments%ROWTYPE;
+BEGIN
+  PERFORM public.fn_fit_module_assert_permission('edit');
+  IF p_product_id IS NULL THEN
+    RAISE EXCEPTION 'FIT_MODULE_BAD_PAYLOAD: product_id requerido' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_asg FROM public.product_fit_assignments WHERE product_id = p_product_id;
+  IF NOT FOUND THEN
+    RETURN jsonb_build_object('cleared', false, 'reason', 'sin_asignacion');
+  END IF;
+
+  DELETE FROM public.product_fit_assignments WHERE product_id = p_product_id;
+
+  INSERT INTO public.product_fit_assignment_events (product_id, assignment_id, event_type, payload, actor_id)
+  VALUES (
+    p_product_id,
+    v_asg.id,
+    'cleared',
+    jsonb_build_object(
+      'previous', to_jsonb(v_asg),
+      'reason', nullif(btrim(coalesce(p_reason, '')), ''),
+      'labels_preserved', true
+    ),
+    v_uid
+  );
+
+  -- IMPORTANTE: no borra product_size_labels
+  RETURN jsonb_build_object('cleared', true, 'labels_preserved', true);
+END;
+$$;
+
+-- ---------------------------------------------------------------------------
+-- 19) GRANTs RPC
 -- ---------------------------------------------------------------------------
 
 REVOKE ALL ON FUNCTION public.rpc_admin_search_products_for_fit(text, integer) FROM PUBLIC, anon, service_role;
@@ -1179,6 +1370,8 @@ REVOKE ALL ON FUNCTION public.rpc_admin_list_fit_reusable_configs() FROM PUBLIC,
 REVOKE ALL ON FUNCTION public.rpc_admin_save_fit_reusable_config(jsonb) FROM PUBLIC, anon, service_role;
 REVOKE ALL ON FUNCTION public.rpc_admin_fit_ml_preflight(uuid) FROM PUBLIC, anon, service_role;
 REVOKE ALL ON FUNCTION public.rpc_admin_preview_commercial_curve(jsonb) FROM PUBLIC, anon, service_role;
+REVOKE ALL ON FUNCTION public.rpc_admin_save_product_fit_bundle(jsonb) FROM PUBLIC, anon, service_role;
+REVOKE ALL ON FUNCTION public.rpc_admin_clear_product_fit(uuid, text) FROM PUBLIC, anon, service_role;
 
 GRANT EXECUTE ON FUNCTION public.rpc_admin_search_products_for_fit(text, integer) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_admin_get_product_fit(uuid) TO authenticated;
@@ -1191,6 +1384,8 @@ GRANT EXECUTE ON FUNCTION public.rpc_admin_list_fit_reusable_configs() TO authen
 GRANT EXECUTE ON FUNCTION public.rpc_admin_save_fit_reusable_config(jsonb) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_admin_fit_ml_preflight(uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.rpc_admin_preview_commercial_curve(jsonb) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_admin_save_product_fit_bundle(jsonb) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.rpc_admin_clear_product_fit(uuid, text) TO authenticated;
 
 -- Semilla: configs genéricas A/B/C/D femenino (provisional)
 INSERT INTO public.fit_reusable_configs (

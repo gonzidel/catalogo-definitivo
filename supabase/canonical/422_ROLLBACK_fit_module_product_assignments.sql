@@ -8,6 +8,8 @@ SET LOCAL lock_timeout = '5s';
 
 DROP FUNCTION IF EXISTS public.rpc_admin_preview_commercial_curve(jsonb);
 DROP FUNCTION IF EXISTS public.rpc_admin_fit_ml_preflight(uuid);
+DROP FUNCTION IF EXISTS public.rpc_admin_clear_product_fit(uuid, text);
+DROP FUNCTION IF EXISTS public.rpc_admin_save_product_fit_bundle(jsonb);
 DROP FUNCTION IF EXISTS public.rpc_admin_save_fit_reusable_config(jsonb);
 DROP FUNCTION IF EXISTS public.rpc_admin_list_fit_reusable_configs();
 DROP FUNCTION IF EXISTS public.rpc_admin_get_size_equivalences(uuid[]);

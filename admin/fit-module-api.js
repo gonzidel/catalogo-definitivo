@@ -246,6 +246,17 @@ export function saveProductSizeLabels(payload) {
   return callFitRpc("rpc_admin_save_product_size_labels", { p_payload: payload });
 }
 
+export function saveProductFitBundle(payload) {
+  return callFitRpc("rpc_admin_save_product_fit_bundle", { p_payload: payload });
+}
+
+export function clearProductFit(productId, reason = null) {
+  return callFitRpc("rpc_admin_clear_product_fit", {
+    p_product_id: productId,
+    p_reason: reason,
+  });
+}
+
 export function getSizeEquivalences(productIds) {
   return callFitRpc("rpc_admin_get_size_equivalences", { p_product_ids: productIds });
 }
@@ -276,6 +287,9 @@ export function fitErrorMessage(error) {
   if (/FIT_MODULE_PRODUCT/i.test(msg)) return "Producto no encontrado.";
   if (/FIT_MODULE_POLICY/i.test(msg)) return "Política de numeración no válida.";
   if (/FIT_MODULE_LABELS/i.test(msg)) return "Revisá las equivalencias de talles.";
+  if (/FIT_MODULE_INCOMPLETE/i.test(msg)) {
+    return "Equivalencias incompletas: el producto no puede quedar operativo con numeración corregida.";
+  }
   if (/FIT_MODULE_BAD_PAYLOAD/i.test(msg)) return "Faltan datos válidos para completar la acción.";
   if (/FIT_MODULE_NOT_FOUND/i.test(msg)) return "Análisis no encontrado.";
   if (/Could not find the function|PGRST202|404/i.test(msg)) {

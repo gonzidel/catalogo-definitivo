@@ -102,7 +102,13 @@ export function meliSaveErrorMessage(error) {
  */
 const DEFAULT_GENDER = "mujer";
 
-export function createProductMeliControl({ getCategory, canEdit, getProductId, fetchServerMissing }) {
+export function createProductMeliControl({
+  getCategory,
+  canEdit,
+  getProductId,
+  fetchServerMissing,
+  fitMlPreflight = null,
+}) {
   const box = document.getElementById("meli-enabled");
   const hint = document.getElementById("meli-enabled-hint");
   const fields = document.getElementById("meli-fields");
@@ -214,7 +220,32 @@ export function createProductMeliControl({ getCategory, canEdit, getProductId, f
 
   function bind() {
     if (!box) return;
-    box.addEventListener("change", () => refresh());
+    box.addEventListener("change", async () => {
+      if (!box.checked) {
+        refresh();
+        return;
+      }
+      const productId = knownProductId || (getProductId && getProductId());
+      if (productId && typeof fitMlPreflight === "function") {
+        try {
+          const preflight = await fitMlPreflight(productId);
+          if (preflight?.blockers?.length) {
+            box.checked = false;
+            notice = `ML bloqueado: ${preflight.blockers.join("; ")}`;
+            setHint(notice, "#b45309");
+            refresh();
+            return;
+          }
+          if (preflight?.warnings?.length) {
+            notice = preflight.warnings.join(" · ");
+          }
+        } catch (error) {
+          // Si 422 no está, no bloquear por este camino; la base sigue mandando.
+          console.warn("[meli] preflight FYL no disponible:", error?.message || error);
+        }
+      }
+      refresh();
+    });
     brandFromSupplierBtn?.addEventListener("click", useSupplierAsBrand);
     // Cambios hechos por la persona en cualquier campo que influya en los requisitos.
     const onUserChange = (e) => {

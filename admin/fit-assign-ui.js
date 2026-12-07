@@ -136,7 +136,7 @@ export function mountFitAssignPanel(
     }
     if (!commercialCorrectionAllowed()) {
       items.push(
-        "Corrección comercial restringida en cutover: asigná perfil/familia con numeración original hasta Zebra/smoke."
+        "Corrección comercial restringida para uso general: asigná con numeración original. Prueba local: ?fit_commercial_test=1"
       );
     }
     if (policy.value === "commercial_corrected" && state.referenceStatus === "sin_referencia") {

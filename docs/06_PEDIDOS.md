@@ -48,6 +48,7 @@ Esto coincide con la regla empresarial confirmada: un pedido que queda vacío de
 
 - Cada línea usa `get_effective_price(variant_id)` al confirmar.
 - Snapshot del carrito se usa para UI/transporte, no como autoridad final.
+- **TÉCNICA VERIFICADA (auditoría 2026-12-07):** el `price_snapshot` del carrito se fija al agregar y no se recalcula; una oferta vencida seguía mostrándose en el carrito hasta el checkout, que cobra `get_effective_price` sin avisar. **En implementación local (sin deploy ni SQL aplicado):** `fn_effective_price_batch` (SQL 421) y un aviso en `CartTab` con "de $A a $B" + Aceptar; "Hacer pedido" revalida y no avanza con cambios sin aceptar. Detalle en `FYL-Obsidian/78-CARRITO-PRECIO-VIGENTE-AVISO-2026-12-07.md`.
 - Total = suma de líneas no canceladas menos promociones activas aplicables.
 - Migraciones locales recientes excluyen `missing` del total y agregan trigger de recálculo; su despliegue no se prueba solo por existir en el repo.
 - **NEGOCIO CONFIRMADO (2026-10-02):** si se crea o activa una oferta por color, los pedidos abiertos (`active` / `closing_soon`) que ya tenían ese producto+color también pasan al precio de oferta.

@@ -8,6 +8,13 @@ import LineItemRow, { formatItemARS } from "@/components/cart/LineItemRow";
 import PromoGroupRow, { type PromoChildControls } from "@/components/cart/PromoGroupRow";
 import { useProfileGate } from "@/components/profile/ProfileGateProvider";
 import { useSellableStock } from "@/hooks/useSellableStock";
+import { useEffectivePrices } from "@/hooks/useEffectivePrices";
+import PriceChangeSheet from "@/components/cart/PriceChangeSheet";
+import {
+  applyFreshPrices,
+  diffCartPrices,
+  reconcileOfferFlags,
+} from "@/lib/cart/cart-price-changes";
 import {
   cartLineStockStatus,
   formatSellableRemaining,
@@ -86,7 +93,10 @@ export default function CartTab({ customerId, onOrderCreated, activeOrderStatus,
   const checkoutError    = useCartStore((s) => s.checkoutError);
   const setCheckingOut   = useCartStore((s) => s.setCheckingOut);
   const setCheckoutError = useCartStore((s) => s.setCheckoutError);
+  const setItems         = useCartStore((s) => s.setItems);
   const [showConfirm, setShowConfirm] = useState(false);
+  // Firma de los cambios de precio que la clienta cerró con "Ver carrito" (sin aceptar).
+  const [dismissedPriceNotice, setDismissedPriceNotice] = useState<string | null>(null);
   const checkoutLock = useRef(false);
 
   const { removeFromSupabase, syncNow } = useCartSync(customerId);
@@ -100,6 +110,36 @@ export default function CartTab({ customerId, onOrderCreated, activeOrderStatus,
     isValidating,
     revalidate: revalidateSellable,
   } = useSellableStock(sellableVariantIds);
+  const {
+    byVariant: freshPrices,
+    revalidate: revalidatePrices,
+  } = useEffectivePrices(sellableVariantIds);
+
+  // Precios que cambiaron desde que el producto entró al carrito (oferta que terminó o empezó).
+  const priceChanges = useMemo(
+    () => (freshPrices ? diffCartPrices(items, freshPrices) : []),
+    [items, freshPrices]
+  );
+  const priceChangesSignature = priceChanges
+    .map((c) => `${c.variantId}:${c.oldPrice}:${c.newPrice}`)
+    .join("|");
+  const priceNoticeOpen =
+    priceChanges.length > 0 && dismissedPriceNotice !== priceChangesSignature;
+
+  // Sin cambio de precio pendiente, solo corrige la 🔥 (is_offer no existe en la base).
+  useEffect(() => {
+    if (!freshPrices) return;
+    const current = useCartStore.getState().items;
+    const next = reconcileOfferFlags(current, freshPrices);
+    if (next !== current) setItems([...next]);
+  }, [freshPrices, items, setItems]);
+
+  function handleAcceptPriceChanges() {
+    if (!freshPrices) return;
+    setItems(applyFreshPrices(useCartStore.getState().items, freshPrices));
+    setDismissedPriceNotice(null);
+    setCheckoutError(null);
+  }
   const { requireProfileComplete, profileComplete } = useProfileGate();
   const [promotions, setPromotions] = useState<ActivePromotion[]>([]);
 
@@ -202,6 +242,25 @@ export default function CartTab({ customerId, onOrderCreated, activeOrderStatus,
       setCheckoutError(
         "Hay productos sin precio válido en el carrito. Quitalos para hacer el pedido."
       );
+      return false;
+    }
+    // Precio vigente (misma autoridad que el checkout): si cambió algo, la clienta lo ve
+    // y acepta antes de hacer el pedido. Si no se puede verificar, no se avanza (como el stock).
+    let latestPrices;
+    try {
+      latestPrices = await revalidatePrices();
+    } catch {
+      setCheckoutError("No pudimos verificar los precios. Intentá nuevamente.");
+      return false;
+    }
+    if (!latestPrices) {
+      setCheckoutError("No pudimos verificar los precios. Intentá nuevamente.");
+      return false;
+    }
+    if (diffCartPrices(useCartStore.getState().items, latestPrices).length > 0) {
+      setShowConfirm(false);
+      setDismissedPriceNotice(null);
+      setCheckoutError("Cambió el precio de algún producto. Revisalo y aceptalo para hacer el pedido.");
       return false;
     }
     let latest;
@@ -310,6 +369,29 @@ export default function CartTab({ customerId, onOrderCreated, activeOrderStatus,
             <div className="cart-tab-banner__title">No pudimos verificar el stock</div>
             <div className="cart-tab-banner__text">
               Tus productos siguen en el carrito. Reintentá o volvé a esta pestaña.
+            </div>
+          </div>
+        </div>
+      )}
+
+      {priceChanges.length > 0 && !priceNoticeOpen && (
+        <div className="cart-tab-banner cart-tab-banner--oos">
+          <span className="cart-tab-banner__icon">🏷️</span>
+          <div className="cart-tab-banner__body">
+            <div className="cart-tab-banner__title">
+              {priceChanges.length === 1
+                ? "Cambió el precio de 1 producto"
+                : `Cambió el precio de ${priceChanges.length} productos`}
+            </div>
+            <div className="cart-tab-banner__text">
+              Aceptá los nuevos precios para hacer el pedido.{" "}
+              <button
+                type="button"
+                onClick={() => setDismissedPriceNotice(null)}
+                className="cart-tab-banner__link"
+              >
+                Revisar precios →
+              </button>
             </div>
           </div>
         </div>
@@ -699,6 +781,14 @@ export default function CartTab({ customerId, onOrderCreated, activeOrderStatus,
         </div>
       </div>
       </div>
+
+      {priceNoticeOpen && (
+        <PriceChangeSheet
+          changes={priceChanges}
+          onAccept={handleAcceptPriceChanges}
+          onDismiss={() => setDismissedPriceNotice(priceChangesSignature)}
+        />
+      )}
 
       {showConfirm && (
         <div

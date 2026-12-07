@@ -1,6 +1,7 @@
 // admin/fit-analyzer-ui.js — Pantalla única del analizador de calce.
 import { analyzeFit, PROFILE_META } from "./fit-analyzer-engine.js?v=m260607";
 import { buildEngineCatalog, fitErrorMessage, saveSizeAnalysis } from "./fit-module-api.js?v=m260607";
+import { mountFitAssignPanel } from "./fit-assign-ui.js?v=m260607";
 import { can } from "./auth-state.js?v=m260607";
 import { formatCm, parseCm } from "./size-charts-core.js?v=m260607";
 
@@ -36,6 +37,20 @@ function warnLabel(code) {
   return code;
 }
 
+export function openFitAssignForAnalysis(root, analysis, { showMessage, allowEdit } = {}) {
+  const data = typeof analysis === "string" ? { id: analysis } : analysis || {};
+  return mountFitAssignPanel(root, {
+    showMessage,
+    allowEdit,
+    analysisId: data.id || data.analysis_id || null,
+    initialProfile: data.decision_profile_code || data.auto_profile_code || "",
+    familyCode: data.family_code || "",
+    suggestedShift: data.decision_shift ?? data.auto_suggested_shift ?? null,
+    referenceStatus: data.reference_status || "provisional",
+    baseType: data.base_type || "individual",
+  });
+}
+
 export function mountFitAnalyzer(root, { catalog, showMessage, canEdit }) {
   const persistenceEnabled = catalog?.persistence_enabled === true || catalog?.source === "rpc";
   const allowEdit = canEdit != null ? !!canEdit : can("products", "edit");
@@ -53,6 +68,7 @@ export function mountFitAnalyzer(root, { catalog, showMessage, canEdit }) {
     decisionProfile: "",
     decisionNotes: "",
     decisionMode: "accept", // accept | manual
+    savedAnalysisId: null,
   };
 
   const families = (catalog.families || []).filter((f) => f.analyzer_enabled);
@@ -60,6 +76,7 @@ export function mountFitAnalyzer(root, { catalog, showMessage, canEdit }) {
 
   const form = el("div", { className: "fit-analyzer" });
   const resultBox = el("div", { className: "fit-result", id: "fit-result" });
+  const assignBox = el("div", { className: "fit-assign-host" });
   const rowsBox = el("div", { className: "fit-rows" });
 
   function currentMethod() {
@@ -130,14 +147,18 @@ export function mountFitAnalyzer(root, { catalog, showMessage, canEdit }) {
     const { out, errors } = collectMeasurements();
     if (errors.length) {
       state.lastResult = null;
+      state.savedAnalysisId = null;
       resultBox.replaceChildren(el("div", { className: "fit-warn", text: errors[0] }));
+      assignBox.replaceChildren();
       return;
     }
     if (!out.length) {
       state.lastResult = null;
+      state.savedAnalysisId = null;
       resultBox.replaceChildren(
         el("p", { className: "fit-muted", text: "Ingresá talle y medida para ver la recomendación." })
       );
+      assignBox.replaceChildren();
       return;
     }
     const engineCatalog = buildEngineCatalog(catalog, {
@@ -156,6 +177,7 @@ export function mountFitAnalyzer(root, { catalog, showMessage, canEdit }) {
       engineCatalog
     );
     state.lastResult = result;
+    state.savedAnalysisId = null;
     if (result.auto_profile_code && state.decisionMode === "accept") {
       state.decisionProfile = result.auto_profile_code;
     } else if (!result.auto_profile_code) {
@@ -332,6 +354,21 @@ export function mountFitAnalyzer(root, { catalog, showMessage, canEdit }) {
       })
     );
     resultBox.appendChild(decision);
+    if (result.ok) {
+      mountFitAssignPanel(assignBox, {
+        showMessage,
+        allowEdit,
+        analysisId: state.savedAnalysisId,
+        initialProfile:
+          state.decisionProfile || result.auto_profile_code || "",
+        familyCode: state.familyCode,
+        suggestedShift:
+          PROFILE_META[state.decisionProfile || result.auto_profile_code]?.suggested_shift ??
+          result.auto_suggested_shift,
+        referenceStatus: result.reference_status,
+        baseType: state.baseType,
+      });
+    }
   }
 
   async function persist(result) {
@@ -386,7 +423,9 @@ export function mountFitAnalyzer(root, { catalog, showMessage, canEdit }) {
     };
     try {
       const saved = await saveSizeAnalysis(payload);
+      state.savedAnalysisId = saved.id;
       showMessage(`Análisis guardado en Supabase (${String(saved.id).slice(0, 8)}…).`);
+      openFitAssignForAnalysis(assignBox, { ...payload, id: saved.id }, { showMessage, allowEdit });
     } catch (error) {
       showMessage(fitErrorMessage(error), "error");
     }
@@ -501,6 +540,8 @@ export function mountFitAnalyzer(root, { catalog, showMessage, canEdit }) {
     rowsBox,
     el("h3", { className: "fit-result-title", text: "2. Resultado y decisión" }),
     resultBox,
+    el("h3", { className: "fit-result-title", text: "3. Asignación a productos" }),
+    assignBox,
     advanced
   );
 
@@ -520,4 +561,9 @@ export function mountFitAnalyzer(root, { catalog, showMessage, canEdit }) {
   paintInstructions();
   renderRows();
   recompute();
+
+  return {
+    openAssignForAnalysis: (analysis) =>
+      openFitAssignForAnalysis(assignBox, analysis, { showMessage, allowEdit }),
+  };
 }

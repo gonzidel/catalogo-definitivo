@@ -1,4 +1,4 @@
-// admin/fit-history-ui.js — Historial básico de análisis (Fases 2–3; sin asignación a productos).
+// admin/fit-history-ui.js — Historial de análisis con acceso a asignación de productos.
 import { fitErrorMessage, getSizeAnalysis, listSizeAnalyses } from "./fit-module-api.js?v=m260607";
 import { formatCm } from "./size-charts-core.js?v=m260607";
 
@@ -24,7 +24,7 @@ function fmtDate(iso) {
   }
 }
 
-export async function mountFitHistory(root, { showMessage }) {
+export async function mountFitHistory(root, { showMessage, onAssign } = {}) {
   root.replaceChildren(el("div", { className: "loading", text: "Cargando historial…" }));
   try {
     const { rows, source } = await listSizeAnalyses(80);
@@ -32,7 +32,7 @@ export async function mountFitHistory(root, { showMessage }) {
     wrap.appendChild(
       el("p", {
         className: "fit-lead",
-        text: "Análisis guardados para calibrar el sistema. La asignación a productos es Fase 4.",
+        text: "Análisis guardados para calibrar el sistema y reutilizar el perfil en productos.",
       })
     );
     if (source === "unavailable") {
@@ -62,7 +62,7 @@ export async function mountFitHistory(root, { showMessage }) {
           detail.replaceChildren(el("div", { className: "loading", text: "Cargando…" }));
           try {
             const full = await getSizeAnalysis(row.id);
-            paintDetail(detail, full);
+            paintDetail(detail, full, onAssign);
           } catch (error) {
             detail.replaceChildren(el("div", { className: "message error", text: fitErrorMessage(error) }));
           }
@@ -88,7 +88,7 @@ export async function mountFitHistory(root, { showMessage }) {
   }
 }
 
-function paintDetail(root, full) {
+function paintDetail(root, full, onAssign) {
   const meas = full.measurements || full.auto_result?.rows || [];
   root.replaceChildren(
     el("div", { className: "fit-card" }, [
@@ -117,6 +117,23 @@ function paintDetail(root, full) {
         } · ${fmtDate(full.created_at)}`,
       }),
       full.decision_notes ? el("p", { text: `Notas: ${full.decision_notes}` }) : null,
+      el("button", {
+        type: "button",
+        className: "btn-primary",
+        text: "Asignar a productos",
+        onClick: () => {
+          if (typeof onAssign === "function") {
+            onAssign(full);
+            return;
+          }
+          root.dispatchEvent(
+            new CustomEvent("fit:open-assign", {
+              bubbles: true,
+              detail: { analysis: full },
+            })
+          );
+        },
+      }),
       (() => {
         const t = el("table", { className: "fit-table" }, [
           el("thead", {}, [

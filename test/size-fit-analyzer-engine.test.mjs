@@ -5,9 +5,11 @@ import {
   EXTREME_NEG_DEV_CM,
   FEMALE_SHOE_SEED,
   analyzeFit,
+  buildCommercialCurve,
   catalogFromFemaleSeed,
   classifyDeviation,
   parseSizeToken,
+  shiftSizeLabel,
   sizeKey,
 } from "../admin/fit-analyzer-engine.js";
 
@@ -179,4 +181,49 @@ test("clasificación: preview de corrección no se aplica sola", () => {
   assert.ok(result.numbering_preview.length >= 1);
   assert.equal(result.auto_profile_code, "A");
   assert.equal(result.auto_suggested_shift, -2);
+});
+
+test("shiftSizeLabel desplaza talles simples y dobles", () => {
+  assert.equal(shiftSizeLabel("37", -1), "36");
+  assert.equal(shiftSizeLabel("37/38", -2), "35/36");
+  assert.equal(shiftSizeLabel("37,5", 1), "38.5");
+  assert.equal(shiftSizeLabel("M", -1), null);
+});
+
+test("curva comercial previsualiza pero exige confirmar corrección", () => {
+  const preview = buildCommercialCurve({
+    factorySizes: ["37", "37/38"],
+    profileCode: "A",
+    numberingPolicy: "commercial_corrected",
+    suggestedShift: -2,
+    confirmCorrection: false,
+  });
+  assert.deepEqual(
+    preview.rows.map((row) => row.commercial_size),
+    ["35", "35/36"]
+  );
+  assert.equal(preview.suggested_shift, -2);
+  assert.equal(preview.ready_to_persist, false);
+
+  const confirmed = buildCommercialCurve({
+    factorySizes: ["37"],
+    profileCode: "A",
+    numberingPolicy: "commercial_corrected",
+    suggestedShift: -2,
+    confirmCorrection: true,
+  });
+  assert.equal(confirmed.ready_to_persist, true);
+});
+
+test("perfil D y políticas sin corrección conservan numeración", () => {
+  for (const input of [
+    { profileCode: "D", numberingPolicy: "commercial_corrected", suggestedShift: -2 },
+    { profileCode: "A", numberingPolicy: "keep_original", suggestedShift: -2 },
+    { profileCode: "A", numberingPolicy: "shared_base", suggestedShift: -2 },
+  ]) {
+    const result = buildCommercialCurve({ factorySizes: ["37/38"], ...input });
+    assert.equal(result.rows[0].commercial_size, "37/38");
+    assert.equal(result.suggested_shift, 0);
+    assert.equal(result.ready_to_persist, input.numberingPolicy !== "commercial_corrected");
+  }
 });

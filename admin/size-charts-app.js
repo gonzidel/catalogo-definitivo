@@ -1,10 +1,12 @@
-// admin/size-charts-app.js — Carcasa del módulo Talles y calces (Analizador / Maestras / Historial / Tablas ML).
+// admin/size-charts-app.js — Carcasa del módulo Talles y calces.
 import { requireAuth } from "./admin-auth.js?v=m260607";
 import { preloadAuthState, can } from "./auth-state.js?v=m260607";
 import { loadFitCatalog } from "./fit-module-api.js?v=m260607";
 import { mountFitAnalyzer } from "./fit-analyzer-ui.js?v=m260607";
 import { mountFitMasters } from "./fit-masters-ui.js?v=m260607";
 import { mountFitHistory } from "./fit-history-ui.js?v=m260607";
+import { mountFitAssignPanel } from "./fit-assign-ui.js?v=m260607";
+import { mountFitBulkPanel } from "./fit-bulk-ui.js?v=m260607";
 import { initMlChartsPanel } from "./size-charts.js?v=m260607";
 
 const tabs = Array.from(document.querySelectorAll("[data-fit-tab]"));
@@ -12,11 +14,13 @@ const panels = {
   analyzer: document.getElementById("panel-analyzer"),
   masters: document.getElementById("panel-masters"),
   history: document.getElementById("panel-history"),
+  assign: document.getElementById("panel-assign"),
+  bulk: document.getElementById("panel-bulk"),
   ml: document.getElementById("panel-ml"),
 };
 
 let catalog = null;
-const mounted = { analyzer: false, masters: false, history: false, ml: false };
+const mounted = { analyzer: false, masters: false, history: false, assign: false, bulk: false, ml: false };
 
 function showMessage(text, type = "success") {
   const box = document.getElementById("message-container");
@@ -42,8 +46,24 @@ function activateTab(name) {
   if (location.hash !== hash) history.replaceState(null, "", hash);
 }
 
+function openAssignment(analysis = null) {
+  activateTab("assign");
+  mountFitAssignPanel(panels.assign, {
+    showMessage,
+    allowEdit: can("products", "edit"),
+    analysisId: analysis?.id || analysis?.analysis_id || null,
+    initialProfile: analysis?.decision_profile_code || analysis?.auto_profile_code || "",
+    familyCode: analysis?.family_code || "",
+    suggestedShift: analysis?.decision_shift ?? analysis?.auto_suggested_shift ?? null,
+    referenceStatus: analysis?.reference_status || "provisional",
+    baseType: analysis?.base_type || "individual",
+  });
+  mounted.assign = true;
+}
+
 async function ensureTab(name) {
   if (!can("products", "view")) return;
+  const historyWasMounted = mounted.history;
   if (name === "analyzer" && !mounted.analyzer) {
     mountFitAnalyzer(panels.analyzer, { catalog, showMessage });
     mounted.analyzer = true;
@@ -53,16 +73,26 @@ async function ensureTab(name) {
     mounted.masters = true;
   }
   if (name === "history" && !mounted.history) {
-    await mountFitHistory(panels.history, { showMessage });
+    await mountFitHistory(panels.history, { showMessage, onAssign: openAssignment });
     mounted.history = true;
+  }
+  if (name === "assign" && !mounted.assign) {
+    openAssignment();
+  }
+  if (name === "bulk" && !mounted.bulk) {
+    await mountFitBulkPanel(panels.bulk, {
+      showMessage,
+      allowEdit: can("products", "edit"),
+    });
+    mounted.bulk = true;
   }
   if (name === "ml" && !mounted.ml) {
     await initMlChartsPanel(panels.ml, { showMessage });
     mounted.ml = true;
   }
   // Historial: refrescar al volver a entrar
-  if (name === "history" && mounted.history) {
-    await mountFitHistory(panels.history, { showMessage });
+  if (name === "history" && historyWasMounted) {
+    await mountFitHistory(panels.history, { showMessage, onAssign: openAssignment });
   }
 }
 

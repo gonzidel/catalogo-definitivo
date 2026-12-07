@@ -39,9 +39,11 @@
 
 ## Zebra física
 
+Plantillas ZPL y flujo de impresión **sin cambios** respecto del sistema actual: la etiqueta lleva solo el **talle comercial** (sin talle de fábrica). La equivalencia fábrica↔comercial se ve en productos/stock/recepción/reposición/PAU, no en la etiqueta.
+
 1. Abrir `docs/assets/fit-module-fases-4-5/ensayo-etiqueta-36-41-a-34-39.zpl`
 2. Enviar raw a Zebra GK420t (QZ Tray / herramienta ZPL).
-3. Verificar texto `FYL 34 · fab 36` / `FYL 35 · fab 37`.
+3. Verificar talles comerciales `34` / `35` (sin texto de fábrica en la etiqueta).
 4. Tras OK + smoke UI: poner `FIT_COMMERCIAL_CORRECTION_ENABLED=true` en `admin/fit-rollout-flags.js`, commit, redeploy admin.
 
 ## Veredicto parcial

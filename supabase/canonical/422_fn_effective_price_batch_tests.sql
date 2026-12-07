@@ -1,6 +1,6 @@
--- 421_fn_effective_price_batch_tests.sql
+-- 422_fn_effective_price_batch_tests.sql
 -- Verificación SOLO LECTURA (SELECT) de fn_effective_price_batch. Correr después de
--- aplicar 421. No modifica datos.
+-- aplicar 422. No modifica datos.
 
 -- 1) La función existe, es STABLE, security invoker y tiene los grants esperados.
 select

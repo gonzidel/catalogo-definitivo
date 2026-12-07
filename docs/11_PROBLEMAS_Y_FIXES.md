@@ -198,7 +198,7 @@ La nota contenía un valor literal identificado como secreto de webhook. Fue ree
 |---|---|---|
 | Doble checkout por reintento/pestañas | Locks frontend + `operation_id` + `rpc_operations` + lock DB | Migración 174 y `nj/lib/cart` |
 | Precio de carrito viejo o manipulado | `get_effective_price` en checkout (protege lo que se **cobra**, no lo que se **muestra**) | Migración 335 |
-| Carrito muestra oferta vencida (precio y 🔥 congelados al agregar) | **EN IMPLEMENTACIÓN (2026-12-07, sin deploy):** `fn_effective_price_batch` (SQL 421) + aviso "de $A a $B" con Aceptar en `CartTab` | `FYL-Obsidian/78-CARRITO-PRECIO-VIGENTE-AVISO-2026-12-07.md` |
+| Carrito muestra oferta vencida (precio y 🔥 congelados al agregar) | **EN IMPLEMENTACIÓN (2026-12-07, sin deploy):** `fn_effective_price_batch` (SQL 422) + aviso "de $A a $B" con Aceptar en `CartTab` | `FYL-Obsidian/78-CARRITO-PRECIO-VIGENTE-AVISO-2026-12-07.md` |
 | Stock fantasma por devolución ciega | Devolver según `order_item_stock_sources` | Migración 342 y RPCs de cancelación |
 | Drift de `reserved_qty` | Reconciliación y orden correcto de liberación | Migraciones 176, 246, 249, 260 |
 | Pedido vencido invisible | Columna Vencido y clasificación explícita | `classification.ts` y auditorías |

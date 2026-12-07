@@ -1,4 +1,4 @@
--- 421_fn_effective_price_batch.sql
+-- 422_fn_effective_price_batch.sql
 -- Precio vigente por variante, en batch, para que el carrito NJ detecte precios
 -- que cambiaron desde que la clienta agregó el producto (oferta que terminó o
 -- empezó, cambio de lista) y se lo avise antes de "Hacer pedido".
@@ -18,8 +18,8 @@
 -- Grants (regla FYL Supabase Production Safety): solo authenticated (+ service_role).
 -- anon no: el carrito solo existe con sesión.
 --
--- Rollback: 421_ROLLBACK_fn_effective_price_batch.sql
--- Verificación: 421_fn_effective_price_batch_tests.sql (solo SELECT)
+-- Rollback: 422_ROLLBACK_fn_effective_price_batch.sql
+-- Verificación: 422_fn_effective_price_batch_tests.sql (solo SELECT)
 
 create or replace function public.fn_effective_price_batch(p_variant_ids uuid[])
 returns table(

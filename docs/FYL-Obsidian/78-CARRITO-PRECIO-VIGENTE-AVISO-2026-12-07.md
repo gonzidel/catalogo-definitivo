@@ -17,7 +17,7 @@ Una clienta agrega al carrito un producto en oferta. La oferta termina (por ejem
 
 ## Qué cambia
 
-**Base (SQL 421, solo lectura):** `public.fn_effective_price_batch(uuid[])` → `variant_id, list_price, effective_price, is_offer`. Es un envoltorio de `get_effective_price`, la **misma autoridad** que el checkout, para que precio avisado = precio cobrado. `security invoker` (como `fn_sellable_stock_batch`), máx 500 ids, `GRANT` solo a `authenticated` y `service_role`. Archivos: `supabase/canonical/421_fn_effective_price_batch.sql`, `421_ROLLBACK_…`, `421_…_tests.sql`.
+**Base (SQL 422, solo lectura).** El número pasó de 421 a 422 porque `origin/nj-main` ya usa 421 para el módulo de talles (`421_fit_module_talles_calces`). `public.fn_effective_price_batch(uuid[])` → `variant_id, list_price, effective_price, is_offer`. Es un envoltorio de `get_effective_price`, la **misma autoridad** que el checkout, para que precio avisado = precio cobrado. `security invoker` (como `fn_sellable_stock_batch`), máx 500 ids, `GRANT` solo a `authenticated` y `service_role`. Archivos: `supabase/canonical/422_fn_effective_price_batch.sql`, `422_ROLLBACK_…`, `422_…_tests.sql`.
 
 **NJ:**
 - `nj/lib/cart/cart-price-changes.ts` (puro): `diffCartPrices`, `applyFreshPrices`, `reconcileOfferFlags`, `describePriceChange`. Tolerancia 0,5 peso. Test: `cart-price-changes.test.ts`.
@@ -44,12 +44,12 @@ Una clienta agrega al carrito un producto en oferta. La oferta termina (por ejem
 
 ## Riesgos y deuda
 
-- **Zona horaria sin verificar:** `get_effective_price` y la vista del catálogo usan `current_date` de la sesión de la base. Si es UTC, una oferta termina a las 21:00 ART de su `end_date`. Verificar con `421_fn_effective_price_batch_tests.sql` (sección 5, solo SELECT). El aviso y el cobro coinciden igual, porque comparten función.
+- **Zona horaria sin verificar:** `get_effective_price` y la vista del catálogo usan `current_date` de la sesión de la base. Si es UTC, una oferta termina a las 21:00 ART de su `end_date`. Verificar con `422_fn_effective_price_batch_tests.sql` (sección 5, solo SELECT). El aviso y el cobro coinciden igual, porque comparten función.
 - La barra flotante del carrito (`CartFloatingBar`, `selectCartTotal`) en el catálogo sigue mostrando el snapshot hasta que la clienta entra al carrito. Pendiente.
-- Si el SQL 421 no está aplicado, `fn_effective_price_batch` falla y "Hacer pedido" queda bloqueado con "No pudimos verificar los precios": **aplicar el SQL antes de publicar el frontend.**
+- Si el SQL 422 no está aplicado, `fn_effective_price_batch` falla y "Hacer pedido" queda bloqueado con "No pudimos verificar los precios": **aplicar el SQL antes de publicar el frontend.**
 - El nuevo `price_snapshot` aceptado llega a `cart_items` en el próximo sync (checkout); el servidor no lo usa como autoridad.
 
 ## Rollback
 
 - Frontend: promover el deploy anterior (ver `docs/15_PRODUCCION_NJ_ACTUAL.md`).
-- SQL: `supabase/canonical/421_ROLLBACK_fn_effective_price_batch.sql` (`DROP FUNCTION`). Nada depende de la función en la base.
+- SQL: `supabase/canonical/422_ROLLBACK_fn_effective_price_batch.sql` (`DROP FUNCTION`). Nada depende de la función en la base.

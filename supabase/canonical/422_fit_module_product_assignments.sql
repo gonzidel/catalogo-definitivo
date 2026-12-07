@@ -1335,8 +1335,7 @@ BEGIN
     RETURN jsonb_build_object('cleared', false, 'reason', 'sin_asignacion');
   END IF;
 
-  DELETE FROM public.product_fit_assignments WHERE product_id = p_product_id;
-
+  -- Evento ANTES del DELETE: assignment_id tiene FK a product_fit_assignments.
   INSERT INTO public.product_fit_assignment_events (product_id, assignment_id, event_type, payload, actor_id)
   VALUES (
     p_product_id,
@@ -1349,6 +1348,8 @@ BEGIN
     ),
     v_uid
   );
+
+  DELETE FROM public.product_fit_assignments WHERE product_id = p_product_id;
 
   -- IMPORTANTE: no borra product_size_labels
   RETURN jsonb_build_object('cleared', true, 'labels_preserved', true);

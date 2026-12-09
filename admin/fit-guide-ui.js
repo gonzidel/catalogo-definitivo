@@ -15,7 +15,7 @@ import {
 } from "./fit-module-api.js?v=m260607";
 import { commercialCorrectionAllowed } from "./fit-rollout-flags.js?v=m260607";
 import { listSizeCharts } from "./size-charts-shared.js?v=m260607";
-import { parseCm } from "./size-charts-core.js?v=m260607";
+import { formatCm, parseCm } from "./size-charts-core.js?v=m260607";
 import { can } from "./auth-state.js?v=m260607";
 
 const PENDING_SIZES_KEY = "fyl_fit_guide_pending_sizes";
@@ -33,6 +33,26 @@ function el(tag, props = {}, children = []) {
   }
   for (const child of children) if (child) node.appendChild(child);
   return node;
+}
+
+function warnLabel(code) {
+  const map = {
+    base_compartida_manual: "Base compartida: clasificá a mano; no hay corrección automática.",
+    familia_sin_referencias: "Esta familia aún no tiene referencias suficientes para recomendar.",
+    familia_apparel: "Indumentaria fuera del analizador.",
+    sin_mediciones: "Faltan mediciones.",
+    metodo_incompatible: "Método incompatible con las referencias disponibles: no se compara automáticamente.",
+  };
+  if (map[code]) return map[code];
+  if (code.startsWith("ref_extrapolada:")) return `Referencia extrapolada en talle ${code.split(":")[1]} (provisional).`;
+  if (code.startsWith("sin_referencia:")) return `Sin fila de referencia para ${code.split(":")[1]}.`;
+  if (code.startsWith("inconsistencia_medidas:")) {
+    return `Mediciones inconsistentes (dispersión ${code.split(":")[1]} cm). Revisá.`;
+  }
+  if (code.startsWith("desvio_extremo")) {
+    return `Desvío negativo extremo (≤ −1,75 cm): requiere revisión adicional. ${code}`;
+  }
+  return code;
 }
 
 /** Fila visual fábrica → comercial (comercial en negrita si difiere). */
@@ -124,7 +144,7 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
   const analyzeButton = el("button", {
     type: "button",
     className: "btn-primary",
-    text: "Calcular calce",
+    text: "Actualizar análisis",
   });
   const assignButton = el("button", {
     type: "button",
@@ -306,8 +326,17 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
       return;
     }
 
+    if (!analysis.ok) {
+      recommendCard.hidden = false;
+      recommendCard.replaceChildren(
+        el("h3", { text: "Resultado del análisis" }),
+        el("div", { className: "fit-warn", text: analysis.error || "No se pudo analizar." })
+      );
+      return;
+    }
+
     const auto = analysis.auto_profile_code || "";
-    state.decisionProfile = state.decisionProfile || auto;
+    if (!state.decisionProfile && auto) state.decisionProfile = auto;
     const profile = state.decisionProfile || auto;
     const meta = PROFILE_META[profile];
     const shift = meta?.suggested_shift ?? analysis.auto_suggested_shift ?? 0;
@@ -318,38 +347,92 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
       ...["A", "B", "C", "D"].map((code) =>
         el("option", {
           value: code,
-          text: profileLabel(code),
+          text: `${code} — ${PROFILE_META[code].label} (shift ${PROFILE_META[code].suggested_shift})`,
           selected: code === profile,
         })
       )
     );
     profileSelect.addEventListener("change", () => {
       state.decisionProfile = profileSelect.value;
-      paintSizesSection();
+      paintRecommendation();
     });
+
+    const headline = analysis.auto_profile_code
+      ? `Tabla / perfil a asignar: ${analysis.auto_profile_code} — ${analysis.auto_profile_label}`
+      : "Sin recomendación automática: elegí perfil a mano";
+
+    const table = el("table", { className: "fit-table" }, [
+      el("thead", {}, [
+        el("tr", {}, ["Talle", "Medida", "Ref.", "Δ cm", "Origen", "Estado"].map((t) => el("th", { text: t }))),
+      ]),
+    ]);
+    const body = el("tbody");
+    for (const row of analysis.rows || []) {
+      body.appendChild(
+        el("tr", {}, [
+          el("td", { text: row.size_label + (row.is_double ? " (doble)" : "") }),
+          el("td", { text: formatCm(row.measure_cm) }),
+          el("td", { text: row.ref_cm != null ? formatCm(row.ref_cm) : "—" }),
+          el("td", { text: row.dev_cm != null ? formatCm(row.dev_cm) : "—" }),
+          el("td", { text: row.ref_origin || "—" }),
+          el("td", { text: row.row_status || "—" }),
+        ])
+      );
+    }
+    table.appendChild(body);
+
+    const numberingPreview = el("div", { className: "fit-preview" });
+    if (analysis.numbering_preview?.length) {
+      numberingPreview.appendChild(el("strong", { text: "Equivalencias sugeridas: " }));
+      const list = el("div", { className: "fit-eq-preview" });
+      for (const item of analysis.numbering_preview) {
+        if (item.suggested) appendFactoryCommercialLine(list, item.original, item.suggested);
+        else list.appendChild(el("div", { className: "fit-eq-line", text: `${item.original} (revisar)` }));
+      }
+      numberingPreview.appendChild(list);
+    }
 
     recommendCard.hidden = false;
     recommendCard.replaceChildren(
-      el("h3", { text: "Calce recomendado" }),
+      el("h3", { text: "Análisis de calce" }),
+      el("div", { className: "fit-headline", text: headline }),
+      el("div", {
+        className: "fit-meta",
+        text: [
+          analysis.aggregate_dev_cm != null ? `Desvío: ${formatCm(analysis.aggregate_dev_cm)} cm` : null,
+          analysis.auto_suggested_shift != null
+            ? `Corrección sugerida: ${analysis.auto_suggested_shift} talle(s)`
+            : null,
+          `Referencias: ${analysis.reference_status}`,
+          analysis.requires_review ? "Revisión requerida" : null,
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      }),
       el("div", { className: "fit-guide-reco-badge" }, [
         el("strong", {
-          text: meta ? `${profile} — ${meta.label}` : "Sin recomendación automática",
+          text: meta
+            ? `Asignar: ${profile} — ${meta.label}`
+            : "Elegí qué perfil / tabla de calce asignar",
         }),
         el("span", {
           className: "fit-muted",
           text:
             shift && ["A", "B"].includes(profile)
-              ? ` Sugerencia: correr numeración ${shift} (ej. 40 → ${40 + shift}).`
+              ? ` Corrimiento ${shift}: ej. 40 → ${40 + shift} (comercial en negrita abajo).`
               : " Sin corrimiento de numeración.",
         }),
       ]),
-      analysis.requires_review
-        ? el("div", {
-            className: "fit-banner",
-            text: "Requiere revisión (referencia provisional, desvío extremo o inconsistencia).",
-          })
+      table,
+      analysis.warnings?.length
+        ? el(
+            "ul",
+            { className: "fit-warnings" },
+            analysis.warnings.map((w) => el("li", { text: warnLabel(w) }))
+          )
         : null,
-      el("label", {}, [el("span", { text: "Perfil a asignar" }), profileSelect]),
+      numberingPreview.childNodes.length ? numberingPreview : null,
+      el("label", {}, [el("span", { text: "Perfil / tabla de calce a asignar" }), profileSelect]),
       assignButton
     );
     paintSizesSection();
@@ -416,79 +499,100 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     }
   }
 
-  async function runAnalysis() {
-    if (!state.product) return showMessage("Elegí un producto primero.", "error");
+  function computeAnalysis({ silent = false } = {}) {
+    if (!state.product) {
+      if (!silent) showMessage("Elegí un producto primero.", "error");
+      return null;
+    }
     state.sizeLabel = sizeInput.value.trim();
     state.measureText = measureInput.value.trim();
     state.familyCode = family.value;
     const measureCm = parseCm(state.measureText);
-    if (!state.sizeLabel) return showMessage("Indicá el talle medido.", "error");
-    if (measureCm == null) return showMessage("Indicá la medida en cm.", "error");
+    if (!state.sizeLabel || measureCm == null) {
+      state.analysis = null;
+      state.analysisId = null;
+      recommendCard.hidden = true;
+      recommendCard.replaceChildren();
+      if (!silent) {
+        if (!state.sizeLabel) showMessage("Indicá el talle medido.", "error");
+        else showMessage("Indicá la medida en cm.", "error");
+      }
+      return null;
+    }
 
-    analyzeButton.disabled = true;
-    try {
-      const engineCatalog = buildEngineCatalog(catalog, {
+    const engineCatalog = buildEngineCatalog(catalog, {
+      familyCode: state.familyCode,
+      shoeType: state.shoeType,
+      methodCode: state.methodCode,
+    });
+    const analysis = analyzeFit(
+      {
         familyCode: state.familyCode,
         shoeType: state.shoeType,
+        baseType: "individual",
         methodCode: state.methodCode,
+        measurements: [{ size_label: state.sizeLabel, measure_cm: measureCm }],
+      },
+      engineCatalog
+    );
+    state.analysis = analysis;
+    state.decisionProfile = analysis.auto_profile_code || state.decisionProfile || "";
+    state.analysisId = null;
+    paintRecommendation();
+    return analysis;
+  }
+
+  async function persistAnalysis(analysis) {
+    if (!persistenceEnabled || !allowEdit || !analysis?.ok || !state.product) return null;
+    const profile = state.decisionProfile || analysis.auto_profile_code || "";
+    try {
+      const saved = await saveSizeAnalysis({
+        family_code: state.familyCode,
+        shoe_type: state.shoeType,
+        base_type: "individual",
+        method_code: state.methodCode,
+        product_name: state.product.name || null,
+        reference_status: analysis.reference_status,
+        engine_id: analysis.engine_id,
+        auto_profile_code: analysis.auto_profile_code,
+        auto_suggested_shift: analysis.auto_suggested_shift,
+        auto_aggregate_dev_cm: analysis.aggregate_dev_cm,
+        auto_warnings: analysis.warnings || [],
+        auto_result: analysis,
+        measurements: (analysis.rows || []).map((row) => ({
+          position: row.position,
+          size_label: row.size_label,
+          measure_cm: row.measure_cm,
+          is_double: row.is_double,
+          ref_cm: row.ref_cm,
+          ref_origin: row.ref_origin,
+          dev_cm: row.dev_cm,
+          row_status: row.row_status,
+          profile_code: row.profile_code,
+        })),
+        decision_profile_code: profile || null,
+        decision_shift: profile ? profileShift(profile) : null,
+        decision_source:
+          profile && profile === analysis.auto_profile_code ? "accepted_auto" : "manual",
+        decision_notes: `Guía simple · producto ${state.product.id}`,
       });
-      const analysis = analyzeFit(
-        {
-          familyCode: state.familyCode,
-          shoeType: state.shoeType,
-          baseType: "individual",
-          methodCode: state.methodCode,
-          measurements: [{ size_label: state.sizeLabel, measure_cm: measureCm }],
-        },
-        engineCatalog
-      );
-      state.analysis = analysis;
-      state.decisionProfile = analysis.auto_profile_code || "";
-      state.analysisId = null;
+      state.analysisId = saved?.id || saved?.analysis_id || null;
+      return saved;
+    } catch (error) {
+      console.warn("[fit-guide] no se pudo guardar análisis:", error);
+      return null;
+    }
+  }
 
-      if (persistenceEnabled && allowEdit && analysis.ok) {
-        try {
-          const profile = state.decisionProfile || analysis.auto_profile_code || "";
-          const saved = await saveSizeAnalysis({
-            family_code: state.familyCode,
-            shoe_type: state.shoeType,
-            base_type: "individual",
-            method_code: state.methodCode,
-            product_name: state.product.name || null,
-            reference_status: analysis.reference_status,
-            engine_id: analysis.engine_id,
-            auto_profile_code: analysis.auto_profile_code,
-            auto_suggested_shift: analysis.auto_suggested_shift,
-            auto_aggregate_dev_cm: analysis.aggregate_dev_cm,
-            auto_warnings: analysis.warnings || [],
-            auto_result: analysis,
-            measurements: (analysis.rows || []).map((row) => ({
-              position: row.position,
-              size_label: row.size_label,
-              measure_cm: row.measure_cm,
-              is_double: row.is_double,
-              ref_cm: row.ref_cm,
-              ref_origin: row.ref_origin,
-              dev_cm: row.dev_cm,
-              row_status: row.row_status,
-              profile_code: row.profile_code,
-            })),
-            decision_profile_code: profile || null,
-            decision_shift: profile ? profileShift(profile) : null,
-            decision_source:
-              profile && profile === analysis.auto_profile_code ? "accepted_auto" : "manual",
-            decision_notes: `Guía simple · producto ${state.product.id}`,
-          });
-          state.analysisId = saved?.id || saved?.analysis_id || null;
-        } catch (error) {
-          console.warn("[fit-guide] no se pudo guardar análisis:", error);
-        }
-      }
-
-      paintRecommendation();
+  async function runAnalysis() {
+    analyzeButton.disabled = true;
+    try {
+      const analysis = computeAnalysis({ silent: false });
+      if (!analysis) return;
+      await persistAnalysis(analysis);
       showMessage(
         analysis.auto_profile_code
-          ? `Calce sugerido: ${profileLabel(analysis.auto_profile_code)}`
+          ? `Tabla/perfil sugerido: ${profileLabel(analysis.auto_profile_code)}`
           : "No hubo recomendación automática; elegí perfil a mano.",
         analysis.auto_profile_code ? "success" : "error"
       );
@@ -497,6 +601,12 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     } finally {
       analyzeButton.disabled = false;
     }
+  }
+
+  let liveTimer = null;
+  function scheduleLiveAnalysis() {
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(() => computeAnalysis({ silent: true }), 250);
   }
 
   async function assignRecommended() {
@@ -513,6 +623,9 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
 
     assignButton.disabled = true;
     try {
+      if (state.analysis?.ok && !state.analysisId) {
+        await persistAnalysis(state.analysis);
+      }
       const response = await assignProductFit({
         product_ids: [state.product.id],
         analysis_id: state.analysisId || undefined,
@@ -615,12 +728,15 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
 
   family.addEventListener("change", () => {
     state.familyCode = family.value;
+    scheduleLiveAnalysis();
   });
   sizeInput.addEventListener("input", () => {
     state.sizeLabel = sizeInput.value;
+    scheduleLiveAnalysis();
   });
   measureInput.addEventListener("input", () => {
     state.measureText = measureInput.value;
+    scheduleLiveAnalysis();
   });
   factoryInput.addEventListener("input", paintSizesSection);
   autoSizesCheck.addEventListener("change", () => {
@@ -635,7 +751,7 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     el("h3", { text: "Medición" }),
     el("p", {
       className: "fit-muted",
-      text: "Medí un talle (puede ser solo uno). El sistema sugiere el perfil para toda la curva.",
+      text: "Al cargar talle y medida aparece la misma tabla del analizador (ref, desvío y perfil a asignar).",
     }),
     el("div", { className: "fit-grid" }, [
       el("label", {}, [el("span", { text: "Familia" }), family]),

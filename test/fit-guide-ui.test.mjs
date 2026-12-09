@@ -41,3 +41,12 @@ test("fit-guide-ui enfatiza el talle comercial en negrita", () => {
   assert.match(source, /strong/);
   assert.match(source, /fetchProductThumbUrl/);
 });
+
+test("la Guía muestra la tabla de análisis como el Analizador", () => {
+  const source = read("admin/fit-guide-ui.js");
+  assert.match(source, /className: "fit-table"/);
+  assert.match(source, /Tabla \/ perfil a asignar/);
+  assert.match(source, /Desvío:/);
+  assert.match(source, /scheduleLiveAnalysis/);
+  assert.match(source, /\["Talle", "Medida", "Ref\.", "Δ cm", "Origen", "Estado"\]/);
+});

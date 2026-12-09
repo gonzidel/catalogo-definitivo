@@ -85,6 +85,20 @@ const MARKERS = [
     admin: true,
   },
   {
+    name: "Admin: Guía simplificada de calce (size-charts.html)",
+    path: "/admin/size-charts.html",
+    kind: "html",
+    expect: 'data-fit-tab="guide"',
+    admin: true,
+  },
+  {
+    name: "Admin: script Guía de calce",
+    path: "/admin/fit-guide-ui.js",
+    kind: "html",
+    expect: "appendFactoryCommercialLine",
+    admin: true,
+  },
+  {
     name: "Admin: motor fit analyzer Fases 2–3",
     path: "/admin/fit-analyzer-engine.js",
     kind: "html",

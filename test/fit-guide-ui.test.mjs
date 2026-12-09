@@ -1,0 +1,43 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { buildCommercialCurve } from "../admin/fit-analyzer-engine.js";
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const read = (rel) => fs.readFileSync(path.join(repoRoot, rel), "utf8");
+
+test("Guía es la pestaña inicial del módulo de talles", () => {
+  const html = read("admin/size-charts.html");
+  const app = read("admin/size-charts-app.js");
+  assert.match(html, /data-fit-tab="guide"/);
+  assert.match(html, /id="panel-guide"/);
+  assert.match(app, /mountFitGuidePanel/);
+  assert.match(app, /"#guide"/);
+});
+
+test("preview calce chico marca comercial distinto de fábrica", () => {
+  const curve = buildCommercialCurve({
+    factorySizes: ["40", "41"],
+    profileCode: "B",
+    numberingPolicy: "commercial_corrected",
+    suggestedShift: -1,
+    confirmCorrection: true,
+  });
+  assert.deepEqual(
+    curve.rows.map((row) => [row.factory_size, row.commercial_size]),
+    [
+      ["40", "39"],
+      ["41", "40"],
+    ]
+  );
+});
+
+test("fit-guide-ui enfatiza el talle comercial en negrita", () => {
+  const source = read("admin/fit-guide-ui.js");
+  assert.match(source, /appendFactoryCommercialLine/);
+  assert.match(source, /fit-eq-commercial/);
+  assert.match(source, /strong/);
+  assert.match(source, /fetchProductThumbUrl/);
+});

@@ -189,6 +189,31 @@
     .fit-advanced input, .fit-advanced select, .fit-decision select, .fit-decision textarea,
     .fit-assign input, .fit-assign select, .fit-assign textarea,
     .fit-bulk input, .fit-bulk select, .fit-bulk textarea,
+    .fit-guide { display: flex; flex-direction: column; gap: 14px; }
+    .fit-guide-product-row { display: flex; gap: 12px; align-items: flex-start; }
+    .fit-guide-thumb {
+      width: 88px; height: 110px; object-fit: cover; border-radius: 8px;
+      border: 1px solid #e5e5e5; background: #f7f7f7; flex: 0 0 auto;
+    }
+    .fit-guide-thumb-empty {
+      display: flex; align-items: center; justify-content: center;
+      font-size: 12px; color: #888; text-align: center; padding: 8px;
+    }
+    .fit-guide-product-meta { flex: 1 1 auto; min-width: 0; }
+    .fit-guide-status { margin: 8px 0 0; padding-left: 18px; color: #444; font-size: 13px; }
+    .fit-guide-reco-badge {
+      display: flex; flex-direction: column; gap: 4px;
+      padding: 10px 12px; border-radius: 8px; background: #f3f7ff; border: 1px solid #d6e4ff;
+      margin-bottom: 10px;
+    }
+    .fit-eq-preview { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+    .fit-eq-line { font-size: 15px; line-height: 1.4; }
+    .fit-eq-commercial { font-weight: 700; }
+    .fit-guide .fit-product-option {
+      width: 100%; text-align: left; display: flex; flex-direction: column; gap: 2px;
+      padding: 10px 12px; border: 1px solid #e5e5e5; border-radius: 8px; background: #fff; cursor: pointer;
+    }
+    .fit-guide .fit-product-option:hover { border-color: #3a6df0; }
     .product-fit-control input, .product-fit-control select, .product-fit-control textarea {
       padding: 8px;
       border: 1px solid #ccc;
@@ -308,9 +333,8 @@
     <div class="page-header">
       <h1>Talles y calces</h1>
       <p>
-        Módulo interno FYL: analizá calces, consultá referencias y guardá historial.
-        Las tablas de Mercado Libre siguen en su pestaña, sin cambios de reglas.
-        No modifica stock, SKU, QR, pedidos ni numeración de productos.
+        Empezá por la pestaña Guía: producto, estado de tabla/talles, medición y calce recomendado.
+        Las tablas de Mercado Libre siguen en su pestaña. No modifica stock, SKU, QR ni pedidos solos.
       </p>
       <div class="catalog-source" id="fit-catalog-source">Cargando catálogo…</div>
       <div class="nav-bar">
@@ -324,14 +348,16 @@
 
     <section class="section-card" id="fit-tab-panels">
       <div class="fit-tabs" role="tablist" aria-label="Secciones del módulo">
-        <button type="button" role="tab" data-fit-tab="analyzer" aria-selected="true">Analizador</button>
+        <button type="button" role="tab" data-fit-tab="guide" aria-selected="true">Guía</button>
+        <button type="button" role="tab" data-fit-tab="analyzer" aria-selected="false">Analizador</button>
         <button type="button" role="tab" data-fit-tab="masters" aria-selected="false">Tablas maestras</button>
         <button type="button" role="tab" data-fit-tab="history" aria-selected="false">Historial</button>
         <button type="button" role="tab" data-fit-tab="assign" aria-selected="false">Asignación</button>
         <button type="button" role="tab" data-fit-tab="bulk" aria-selected="false">Masiva</button>
         <button type="button" role="tab" data-fit-tab="ml" aria-selected="false">Tablas ML</button>
       </div>
-      <div id="panel-analyzer" role="tabpanel"></div>
+      <div id="panel-guide" role="tabpanel"></div>
+      <div id="panel-analyzer" role="tabpanel" hidden></div>
       <div id="panel-masters" role="tabpanel" hidden></div>
       <div id="panel-history" role="tabpanel" hidden></div>
       <div id="panel-assign" role="tabpanel" hidden></div>

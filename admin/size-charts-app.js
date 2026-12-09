@@ -2,6 +2,7 @@
 import { requireAuth } from "./admin-auth.js?v=m260607";
 import { preloadAuthState, can } from "./auth-state.js?v=m260607";
 import { loadFitCatalog } from "./fit-module-api.js?v=m260607";
+import { mountFitGuidePanel } from "./fit-guide-ui.js?v=m260607";
 import { mountFitAnalyzer } from "./fit-analyzer-ui.js?v=m260607";
 import { mountFitMasters } from "./fit-masters-ui.js?v=m260607";
 import { mountFitHistory } from "./fit-history-ui.js?v=m260607";
@@ -11,6 +12,7 @@ import { initMlChartsPanel } from "./size-charts.js?v=m260607";
 
 const tabs = Array.from(document.querySelectorAll("[data-fit-tab]"));
 const panels = {
+  guide: document.getElementById("panel-guide"),
   analyzer: document.getElementById("panel-analyzer"),
   masters: document.getElementById("panel-masters"),
   history: document.getElementById("panel-history"),
@@ -20,7 +22,15 @@ const panels = {
 };
 
 let catalog = null;
-const mounted = { analyzer: false, masters: false, history: false, assign: false, bulk: false, ml: false };
+const mounted = {
+  guide: false,
+  analyzer: false,
+  masters: false,
+  history: false,
+  assign: false,
+  bulk: false,
+  ml: false,
+};
 
 function showMessage(text, type = "success") {
   const box = document.getElementById("message-container");
@@ -64,6 +74,10 @@ function openAssignment(analysis = null) {
 async function ensureTab(name) {
   if (!can("products", "view")) return;
   const historyWasMounted = mounted.history;
+  if (name === "guide" && !mounted.guide && panels.guide) {
+    mountFitGuidePanel(panels.guide, { catalog, showMessage });
+    mounted.guide = true;
+  }
   if (name === "analyzer" && !mounted.analyzer) {
     mountFitAnalyzer(panels.analyzer, { catalog, showMessage });
     mounted.analyzer = true;
@@ -128,8 +142,8 @@ async function init() {
     });
   }
 
-  const initial = (location.hash || "#analyzer").replace("#", "");
-  const start = panels[initial] ? initial : "analyzer";
+  const initial = (location.hash || "#guide").replace("#", "");
+  const start = panels[initial] ? initial : "guide";
   activateTab(start);
   await ensureTab(start);
 }

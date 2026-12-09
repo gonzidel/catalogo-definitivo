@@ -226,14 +226,17 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     const hasSizes = sizes.length > 0;
     const profile = state.decisionProfile || item?.fit_profile_code || "";
     const shift = profileShift(profile);
-    const canCorrect = commercialCorrectionAllowed() && ["A", "B"].includes(profile);
-    const policy = canCorrect ? "commercial_corrected" : "keep_original";
+    const suggestsCorrection = ["A", "B"].includes(profile) && shift !== 0;
+    const canApplyCorrection = commercialCorrectionAllowed() && suggestsCorrection;
+    // Preview siempre muestra la sugerencia (40 → 39 en negrita); persistir corrección sigue gated.
+    const previewPolicy = suggestsCorrection ? "commercial_corrected" : "keep_original";
+    const persistPolicy = canApplyCorrection ? "commercial_corrected" : "keep_original";
 
     const factorySizes = splitFactorySizes(factoryInput.value);
     const curve = buildCommercialCurve({
       factorySizes: factorySizes.length ? factorySizes : hasSizes ? sizes : [],
       profileCode: profile || "C",
-      numberingPolicy: policy,
+      numberingPolicy: previewPolicy,
       suggestedShift: shift,
       confirmCorrection: true,
     });
@@ -249,15 +252,20 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     } else {
       const title = el("p", {
         className: "fit-muted",
-        text: canCorrect
-          ? `Calce chico/muy chico: fábrica → comercial (el comercial va en negrita). Shift ${shift}.`
-          : "Sin corrección comercial activa: se muestran los mismos talles (comercial = fábrica).",
+        text: suggestsCorrection
+          ? `Sugerencia calce chico: fábrica → comercial (comercial en negrita). Ej. 40 → ${40 + shift}. ${
+              canApplyCorrection
+                ? "Podés aplicar esta corrección."
+                : "Solo preview: la corrección comercial sigue restringida."
+            }`
+          : "Sin corrimiento: comercial = fábrica.",
       });
       sizesPreview.appendChild(title);
       for (const row of curve.rows) {
         appendFactoryCommercialLine(sizesPreview, row.factory_size, row.commercial_size);
       }
     }
+    sizesCard.dataset.persistPolicy = persistPolicy;
 
     sizesCard.replaceChildren(
       el("h3", { text: hasSizes ? "Equivalencia de talles" : "Este producto no tiene talles cargados" }),
@@ -496,10 +504,12 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     if (!state.product) return showMessage("Elegí un producto.", "error");
     if (!state.decisionProfile) return showMessage("Elegí el perfil recomendado.", "error");
 
-    const canCorrect =
-      commercialCorrectionAllowed() && ["A", "B"].includes(state.decisionProfile);
-    const policy = canCorrect ? "commercial_corrected" : "keep_original";
     const shift = profileShift(state.decisionProfile);
+    const suggestsCorrection = ["A", "B"].includes(state.decisionProfile) && shift !== 0;
+    const policy =
+      commercialCorrectionAllowed() && suggestsCorrection
+        ? "commercial_corrected"
+        : "keep_original";
 
     assignButton.disabled = true;
     try {
@@ -571,13 +581,15 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
   function openProductsWithPendingSizes() {
     if (!state.product) return;
     const profile = state.decisionProfile || state.product.fit_profile_code || "C";
-    const canCorrect = commercialCorrectionAllowed() && ["A", "B"].includes(profile);
-    const policy = canCorrect ? "commercial_corrected" : "keep_original";
+    const shift = profileShift(profile);
+    const suggestsCorrection = ["A", "B"].includes(profile) && shift !== 0;
+    const canApplyCorrection = commercialCorrectionAllowed() && suggestsCorrection;
+    const policy = canApplyCorrection ? "commercial_corrected" : "keep_original";
     const curve = buildCommercialCurve({
       factorySizes: splitFactorySizes(factoryInput.value),
       profileCode: profile,
       numberingPolicy: policy,
-      suggestedShift: profileShift(profile),
+      suggestedShift: shift,
       confirmCorrection: true,
     });
     if (!curve.rows.length) {

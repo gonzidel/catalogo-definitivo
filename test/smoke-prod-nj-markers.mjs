@@ -105,6 +105,13 @@ const MARKERS = [
     expect: "FIT_COMMERCIAL_CORRECTION_ENABLED",
     admin: true,
   },
+  {
+    name: "Admin: ficha de productos con nombre fijo al desplazar",
+    path: "/admin/products.html",
+    kind: "html",
+    expect: "prod-sticky-name",
+    admin: true,
+  },
 ];
 
 async function check(marker) {

@@ -184,7 +184,10 @@ function summarizePurchaseLines(lines) {
       parts.push(truncateText(raw, 95));
       continue;
     }
+    // El size de compra/recepción es el talle comercial FYL (variant_sizes.size).
+    // Si hubo corrección, la fábrica se consulta en Producto / Etiquetas / Stock.
     const bits = [row.article_code, row.color, row.size].filter(Boolean).map((x) => String(x));
+    if (row.size) bits.push("(comercial FYL)");
     const head = bits.join(" ").trim();
     const q = row.qty_ordered != null && row.qty_ordered !== "" ? String(row.qty_ordered) : "";
     const u = row.unit_text ? String(row.unit_text) : "";

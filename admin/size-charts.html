@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="robots" content="noindex" />
-  <title>📏 Tablas de talles | Admin</title>
+  <title>Talles y calces | Admin</title>
   <link rel="stylesheet" href="../styles.css" />
   <style>
     body {
@@ -54,6 +54,27 @@
       border-color: #CD844D;
       color: #CD844D;
     }
+    .fit-tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+    }
+    .fit-tabs button {
+      padding: 10px 14px;
+      min-height: 44px;
+      border: 1px solid #ddd;
+      border-radius: 8px;
+      background: #fff;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .fit-tabs button.is-active,
+    .fit-tabs button[aria-selected="true"] {
+      background: #333;
+      border-color: #333;
+      color: #fff;
+    }
     .list-toolbar {
       display: flex;
       gap: 8px;
@@ -88,11 +109,11 @@
       border-color: #333;
       color: #fff;
     }
-    .charts-table {
+    .charts-table, .fit-table {
       width: 100%;
       border-collapse: collapse;
     }
-    .charts-table th {
+    .charts-table th, .fit-table th {
       text-align: left;
       padding: 10px 8px;
       border-bottom: 2px solid #e9ecef;
@@ -100,7 +121,7 @@
       font-size: 12px;
       text-transform: uppercase;
     }
-    .charts-table td {
+    .charts-table td, .fit-table td {
       padding: 10px 8px;
       border-bottom: 1px solid #f0f0f0;
       font-size: 14px;
@@ -109,16 +130,22 @@
     }
     .chart-name { font-weight: 600; }
     .chart-notes { color: #777; font-size: 12px; margin-top: 2px; }
-    .status-badge {
+    .status-badge, .fit-badge {
       display: inline-block;
       border-radius: 10px;
       padding: 2px 10px;
       font-size: 12px;
       white-space: nowrap;
+      margin-left: 6px;
     }
     .status-complete { background: #dcfce7; color: #166534; }
     .status-draft { background: #fef3c7; color: #92400e; }
     .status-archived { background: #e5e7eb; color: #374151; }
+    .fit-badge-measured { background: #dcfce7; color: #166534; }
+    .fit-badge-extra { background: #e0e7ff; color: #3730a3; }
+    .fit-badge-provisional { background: #fef3c7; color: #92400e; }
+    .fit-badge-calibrated { background: #dcfce7; color: #166534; }
+    .fit-badge-draft, .fit-badge-active { background: #f3f4f6; color: #374151; }
     .row-actions { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
     .message {
       padding: 12px 16px;
@@ -133,13 +160,144 @@
       padding: 32px;
       color: #666;
     }
+    .fit-lead, .fit-muted, .fit-instructions { color: #666; font-size: 14px; line-height: 1.45; }
+    .fit-banner {
+      background: #fff7ed;
+      border: 1px solid #fed7aa;
+      color: #9a3412;
+      padding: 10px 12px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      font-size: 13px;
+    }
+    .fit-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .fit-analyzer label, .fit-advanced label, .fit-decision label,
+    .fit-assign label, .fit-bulk label, .product-fit-control label {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 13px;
+      font-weight: 600;
+      margin-bottom: 8px;
+    }
+    .fit-analyzer input, .fit-analyzer select, .fit-analyzer textarea,
+    .fit-advanced input, .fit-advanced select, .fit-decision select, .fit-decision textarea,
+    .fit-assign input, .fit-assign select, .fit-assign textarea,
+    .fit-bulk input, .fit-bulk select, .fit-bulk textarea,
+    .product-fit-control input, .product-fit-control select, .product-fit-control textarea {
+      padding: 8px;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+      font-size: 14px;
+      font-family: inherit;
+      width: 100%;
+      box-sizing: border-box;
+      font-weight: 400;
+    }
+    .fit-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr auto;
+      gap: 8px;
+      align-items: end;
+      margin-bottom: 8px;
+    }
+    .fit-rows-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 12px 0 8px;
+    }
+    .fit-rows-head h3, .fit-masters h3, .fit-history h3, .fit-decision h3 {
+      margin: 12px 0 8px;
+      font-size: 16px;
+      color: #333;
+    }
+    .fit-advanced {
+      margin: 12px 0;
+      border: 1px solid #eee;
+      border-radius: 8px;
+      padding: 8px 12px;
+      background: #fafafa;
+    }
+    .fit-advanced summary {
+      cursor: pointer;
+      font-weight: 600;
+      min-height: 36px;
+      display: flex;
+      align-items: center;
+    }
+    .fit-result {
+      margin-top: 12px;
+      padding: 12px;
+      border: 1px solid #e9ecef;
+      border-radius: 10px;
+      background: #fcfcfc;
+    }
+    .fit-headline { font-size: 18px; font-weight: 700; color: #222; margin-bottom: 6px; }
+    .fit-meta { font-size: 13px; color: #666; margin-bottom: 10px; }
+    .fit-warnings { margin: 8px 0; padding-left: 18px; color: #92400e; font-size: 13px; }
+    .fit-warn { color: #92400e; font-size: 14px; }
+    .fit-preview { font-size: 13px; margin: 8px 0; }
+    .fit-inline { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; }
+    .fit-radio { display: flex !important; flex-direction: row !important; align-items: center; gap: 8px; font-weight: 500 !important; }
+    .fit-radio input { width: auto; }
+    .fit-product-results {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin: 8px 0 12px;
+    }
+    .fit-product-option {
+      display: flex !important;
+      flex-direction: row !important;
+      align-items: flex-start;
+      gap: 10px !important;
+      padding: 10px;
+      border: 1px solid #eee;
+      border-radius: 8px;
+      font-weight: 400 !important;
+      cursor: pointer;
+    }
+    .fit-product-option input { width: auto; margin-top: 3px; }
+    .fit-product-option span { display: flex; flex-direction: column; gap: 3px; }
+    .fit-product-option small { color: #666; line-height: 1.35; }
+    .fit-card {
+      border: 1px solid #eee;
+      border-radius: 10px;
+      padding: 12px;
+      margin-bottom: 12px;
+      background: #fff;
+    }
+    .fit-card-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 6px; }
+    .fit-history-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+    .fit-history-item {
+      text-align: left;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 10px 12px;
+    }
+    .fit-history-item span { color: #666; font-size: 12px; }
+    .catalog-source { font-size: 12px; color: #888; margin-top: 4px; }
     @media (max-width: 640px) {
       .admin-container { padding: 16px 10px; }
-      .charts-table thead { display: none; }
-      .charts-table, .charts-table tbody, .charts-table tr, .charts-table td { display: block; width: 100%; box-sizing: border-box; }
-      .charts-table tr { border: 1px solid #eee; border-radius: 10px; margin-bottom: 10px; padding: 8px; }
-      .charts-table td { border: none; padding: 4px 4px; }
-      .charts-table td[data-label]::before { content: attr(data-label) ": "; color: #777; font-size: 12px; }
+      .fit-grid { grid-template-columns: 1fr; }
+      .fit-row { grid-template-columns: 1fr; }
+      .charts-table thead, .fit-table thead { display: none; }
+      .charts-table, .charts-table tbody, .charts-table tr, .charts-table td,
+      .fit-table, .fit-table tbody, .fit-table tr, .fit-table td {
+        display: block; width: 100%; box-sizing: border-box;
+      }
+      .charts-table tr, .fit-table tr {
+        border: 1px solid #eee; border-radius: 10px; margin-bottom: 10px; padding: 8px;
+      }
+      .charts-table td, .fit-table td { border: none; padding: 4px; }
       .row-actions { justify-content: stretch; }
       .row-actions button { flex: 1 1 auto; }
     }
@@ -148,8 +306,13 @@
 <body>
   <div class="admin-container">
     <div class="page-header">
-      <h1>Tablas de talles</h1>
-      <p>Guías de medidas reutilizables para asignar a productos (principalmente calzado). Son orientativas: no cambian los talles a la venta, el stock ni los pedidos. Solo se puede asignar una tabla completa y activa.</p>
+      <h1>Talles y calces</h1>
+      <p>
+        Módulo interno FYL: analizá calces, consultá referencias y guardá historial.
+        Las tablas de Mercado Libre siguen en su pestaña, sin cambios de reglas.
+        No modifica stock, SKU, QR, pedidos ni numeración de productos.
+      </p>
+      <div class="catalog-source" id="fit-catalog-source">Cargando catálogo…</div>
       <div class="nav-bar">
         <a href="./index.html">← Volver al panel</a>
         <span style="flex:1 1 auto"></span>
@@ -159,24 +322,27 @@
 
     <div id="message-container"></div>
 
-    <section class="section-card">
-      <div class="list-toolbar">
-        <div class="filter-group" role="group" aria-label="Filtrar tablas">
-          <button type="button" data-filter="active" aria-pressed="true">Activas</button>
-          <button type="button" data-filter="archived" aria-pressed="false">Archivadas</button>
-        </div>
-        <span class="spacer"></span>
-        <button type="button" id="new-chart-btn" class="btn-primary" disabled>+ Nueva tabla</button>
+    <section class="section-card" id="fit-tab-panels">
+      <div class="fit-tabs" role="tablist" aria-label="Secciones del módulo">
+        <button type="button" role="tab" data-fit-tab="analyzer" aria-selected="true">Analizador</button>
+        <button type="button" role="tab" data-fit-tab="masters" aria-selected="false">Tablas maestras</button>
+        <button type="button" role="tab" data-fit-tab="history" aria-selected="false">Historial</button>
+        <button type="button" role="tab" data-fit-tab="assign" aria-selected="false">Asignación</button>
+        <button type="button" role="tab" data-fit-tab="bulk" aria-selected="false">Masiva</button>
+        <button type="button" role="tab" data-fit-tab="ml" aria-selected="false">Tablas ML</button>
       </div>
-      <div id="charts-container">
-        <div class="loading">Cargando tablas de talles…</div>
-      </div>
+      <div id="panel-analyzer" role="tabpanel"></div>
+      <div id="panel-masters" role="tabpanel" hidden></div>
+      <div id="panel-history" role="tabpanel" hidden></div>
+      <div id="panel-assign" role="tabpanel" hidden></div>
+      <div id="panel-bulk" role="tabpanel" hidden></div>
+      <div id="panel-ml" role="tabpanel" hidden></div>
     </section>
   </div>
 
   <script type="module" src="../scripts/config.js"></script>
   <script defer src="../scripts/vendor/supabase-js.bundle.min.js?v=m260607"></script>
   <script type="module" src="../scripts/supabase-client.js?v=m260607"></script>
-  <script type="module" src="./size-charts.js?v=m260607"></script>
+  <script type="module" src="./size-charts-app.js?v=m260607"></script>
 </body>
 </html>

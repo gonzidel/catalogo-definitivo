@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "bundle:supabase": "npx --yes esbuild scripts/supabase-vendor-entry.js --bundle --format=iife --global-name=fylSupabase --platform=browser --minify --outfile=scripts/vendor/supabase-js.bundle.min.js",
-    "build": "node scripts/generate-config.mjs && node scripts/cache-bust-html.mjs --mode prod",
+    "sync:size-engine": "node scripts/sync-size-engine.mjs",
+    "build": "npm run sync:size-engine && node scripts/generate-config.mjs && node scripts/cache-bust-html.mjs --mode prod",
     "dev:prep": "node scripts/cache-bust-html.mjs --mode dev",
     "deploy": "node deploy.js",
     "deploy:firebase": "npm run build && npm run bundle:supabase && firebase deploy --only hosting",
@@ -14,6 +15,7 @@
     "test:critical-rpcs": "node test/check-critical-rpc-whitelist.mjs",
     "test:secrets": "node test/scan-secrets.js",
     "test:staged-secrets": "node test/scan-staged-secrets.cjs",
+    "test:sizes": "node --test test/size-*.test.mjs",
     "smoke:prod-nj": "node --use-system-ca test/smoke-prod-nj-markers.mjs",
     "prepare": "husky install",
     "generate-customers-sql": "node scripts/generate-customers-sql.js",

@@ -55,7 +55,8 @@ export async function getSizeChart(id) {
 }
 
 /** @returns {Promise<{ id: string, version: number, is_complete: boolean, rows_count: number, products_count: number }>} */
-export async function saveSizeChart({ id, expectedVersion, payload }) {
+export async function saveSizeChart({ id, expectedVersion, payload, allowance = null }) {
+  // 420: p_allowance atómico (null = el SQL no cambia la holgura actual en updates).
   const { data, error } = await supabase.rpc("rpc_admin_save_size_chart", {
     p_id: id,
     p_expected_version: expectedVersion,
@@ -63,6 +64,7 @@ export async function saveSizeChart({ id, expectedVersion, payload }) {
     p_measure_type: payload.measureType,
     p_notes: payload.notes,
     p_rows: payload.rows,
+    p_allowance: allowance,
   });
   if (error) throw error;
   return data;
@@ -509,15 +511,19 @@ export async function openSizeChartEditor({ chartId = null, duplicateFromId = nu
     saveBtn.disabled = true;
     saveBtn.textContent = "Guardando…";
     try {
-      let saved = await saveSizeChart({ id: state.id, expectedVersion: state.version, payload: result.payload });
+      let allowanceArg = null;
       if (footRef && typeSelect.value === "largo_plantilla") {
         const wanted = Math.round(currentAllowance() * 10) / 10;
         const baseline = originalAllowance ?? Number(footRef.insole_to_foot_cm);
-        if (wanted !== baseline) {
-          const res = await setSizeChartAllowance(saved.id, saved.version, wanted);
-          saved = { ...saved, version: res?.version ?? saved.version };
-        }
+        // Solo fijar holgura si el usuario la cambió respecto del baseline.
+        if (wanted !== baseline) allowanceArg = wanted;
       }
+      const saved = await saveSizeChart({
+        id: state.id,
+        expectedVersion: state.version,
+        payload: result.payload,
+        allowance: allowanceArg,
+      });
       state.dirty = false;
       close();
       onSaved?.({ ...saved, name: result.payload.name });

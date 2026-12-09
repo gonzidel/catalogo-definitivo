@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Preview local Fases 4–5 (no producción)</title>
+  <link rel="stylesheet" href="./admin.css" />
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 16px; background: #f5f5f5; }
+    .wrap { max-width: 980px; margin: 0 auto; display: grid; gap: 16px; }
+    .banner { background: #fff3cd; border: 1px solid #f0d78c; padding: 10px 12px; border-radius: 8px; }
+    .card { background: #fff; border-radius: 10px; padding: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+    .fit-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+    .fit-banner { background: #eef6ff; border-left: 3px solid #3b82f6; padding: 8px 10px; margin: 8px 0; }
+    .fit-muted { color: #666; font-size: 13px; }
+    .fit-preview { font-size: 14px; }
+    .btn-primary { background: #111; color: #fff; border: 0; padding: 8px 12px; border-radius: 6px; }
+    label { display: grid; gap: 4px; font-size: 13px; }
+    input, select, textarea { padding: 6px 8px; border: 1px solid #ccc; border-radius: 6px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="banner">
+      Preview local de Fases 4–5. No es herramienta operativa. No desplegar a Firebase.
+    </div>
+    <div class="card" id="product-fit"></div>
+    <div class="card" id="assign"></div>
+    <div class="card" id="bulk"></div>
+  </div>
+  <script type="module">
+    import { createProductFitControl } from "./product-fit-control.js?v=preview45";
+    import { mountFitAssignPanel } from "./fit-assign-ui.js?v=preview45";
+    import { mountFitBulkPanel } from "./fit-bulk-ui.js?v=preview45";
+
+    // Stub API calls so the preview renders without 422/session.
+    const api = await import("./fit-module-api.js?v=preview45");
+    api.loadFitCatalog = async () => ({
+      source: "preview",
+      persistence_enabled: false,
+      families: [
+        { code: "femenino", name: "Calzado femenino", analyzer_enabled: true },
+        { code: "masculino", name: "Calzado masculino", analyzer_enabled: true },
+      ],
+    });
+    api.listFitReusableConfigs = async () => ([
+      {
+        id: "cfg-a",
+        code: "fem-perfil-a",
+        name: "Femenino perfil A (muy chico, −2)",
+        family_code: "femenino",
+        profile_code: "A",
+        numbering_policy: "commercial_corrected",
+        suggested_shift: -2,
+        reference_status: "provisional",
+        base_type: "individual",
+      },
+    ]);
+    api.searchProductsForFit = async () => ([
+      {
+        id: "11111111-1111-1111-1111-111111111111",
+        name: "DEMO CALCE CHICO",
+        handle: "demo-calce",
+        commercial_sizes: ["39", "40", "41"],
+        fit_profile_code: null,
+        size_chart_id: null,
+      },
+      {
+        id: "22222222-2222-2222-2222-222222222222",
+        name: "DEMO YA ASIGNADO",
+        handle: "demo-asig",
+        commercial_sizes: ["36", "37", "38"],
+        fit_profile_code: "C",
+        fit_numbering_policy: "keep_original",
+        size_chart_id: "chart-ml",
+      },
+    ]);
+    api.previewBulkFitAssign = async () => ({
+      items: [
+        { product_id: "11111111-1111-1111-1111-111111111111", name: "DEMO CALCE CHICO", status: "would_assign" },
+        { product_id: "22222222-2222-2222-2222-222222222222", name: "DEMO YA ASIGNADO", status: "would_overwrite", existing_profile: "C" },
+      ],
+    });
+    api.assignProductFit = async () => ({ ok: 1, skipped: 0, incompatible: 0, results: [{ status: "ok" }] });
+    api.bulkAssignProductFit = api.assignProductFit;
+
+    const showMessage = (text) => console.log("[preview]", text);
+
+    const fit = createProductFitControl({
+      getProductId: () => null,
+      canEdit: () => true,
+      getCategory: () => "Calzado",
+      hasVariants: () => false,
+      onApplyCommercialSizes: (sizes) => console.log("commercial sizes", sizes),
+    });
+    document.getElementById("product-fit").appendChild(fit.element);
+    await fit.init();
+    // Demo curva A: fábrica 36–41 → comercial 34–39
+    const factory = fit.element.querySelector("textarea");
+    const profile = [...fit.element.querySelectorAll("select")].find((s) =>
+      [...s.options].some((o) => o.value === "A")
+    );
+    const policy = [...fit.element.querySelectorAll("select")].find((s) =>
+      [...s.options].some((o) => o.value === "commercial_corrected")
+    );
+    if (profile) profile.value = "A";
+    if (policy) policy.value = "commercial_corrected";
+    if (factory) {
+      factory.value = "36,37,38,39,40,41";
+      factory.dispatchEvent(new Event("input"));
+    }
+    const confirm = fit.element.querySelector('input[type="checkbox"]');
+    if (confirm) {
+      confirm.checked = true;
+      confirm.dispatchEvent(new Event("change"));
+    }
+
+    mountFitAssignPanel(document.getElementById("assign"), {
+      showMessage,
+      analysisId: null,
+      initialProfile: "A",
+      familyCode: "femenino",
+      suggestedShift: -2,
+      referenceStatus: "provisional",
+      baseType: "individual",
+      allowEdit: true,
+    });
+
+    mountFitBulkPanel(document.getElementById("bulk"), {
+      showMessage,
+      allowEdit: true,
+    });
+  </script>
+</body>
+</html>

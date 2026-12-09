@@ -5,6 +5,11 @@ import { can, preloadAuthState } from "./auth-state.js?v=m260607";
 import { normalizeSize, compareCatalogSizes } from "../scripts/utils/size-normalizer.js?v=m260607";
 import { printProductLabelsZebra } from "./qz-printing.js?v=m260607";
 import { wrapSupabase, createAbortScope, FYL_ERROR_KIND, classifyError } from "../scripts/net/fyl-fetch.js";
+import { getSizeEquivalences } from "./fit-module-api.js?v=m260607";
+import { buildFactoryLookup, formatSizeWithFactory } from "./fit-size-labels-display.js?v=m260607";
+
+/** product_id -> Map(commercial -> factory) */
+let factoryLookupByProduct = new Map();
 
 // Verificar permisos de stock
 // Default permisivo durante boot para que el buscador funcione si la verificación
@@ -1010,6 +1015,25 @@ async function load(productIds = [], { signal } = {}) {
   console.log(`📊 ${allData.length} filas creadas (${validVariants.length} variantes)`);
 
   await loadProductMainImages(validVariants, { signal });
+
+  // Equivalencias fábrica↔comercial (422). Si no está, se muestra solo comercial.
+  try {
+    const productIds = [
+      ...new Set(
+        validVariants
+          .map((v) => v.product_id || v.products?.id || v.product?.id)
+          .filter(Boolean)
+      ),
+    ];
+    if (productIds.length) {
+      factoryLookupByProduct = buildFactoryLookup(await getSizeEquivalences(productIds));
+    } else {
+      factoryLookupByProduct = new Map();
+    }
+  } catch (eqErr) {
+    console.warn("Equivalencias FYL no disponibles en stock:", eqErr?.message || eqErr);
+    factoryLookupByProduct = new Map();
+  }
   
   populateFilters(allData);
   render();
@@ -1490,7 +1514,12 @@ function renderVariants(productData) {
                 return `
                   <tr class="${hasChanges ? 'dirty-row' : ''}" data-row-id="${rowId}">
                     <td title="${size.fallbackFromVariantSizes ? "Stock tomado desde variant_sizes (fallback temporal)." : ""}">
-                      ${size.size || "N/A"}${size.fallbackFromVariantSizes ? ' *' : ''}
+                      ${(() => {
+                        const factory = factoryLookupByProduct
+                          .get(String(productData.product.id || ""))
+                          ?.get(String(size.size || "").trim());
+                        return formatSizeWithFactory(size.size || "N/A", factory);
+                      })()}${size.fallbackFromVariantSizes ? ' *' : ''}
                     </td>
                     <td>${size.sku || ""}</td>
                     <td class="stock-total-cell" style="font-weight: 600; text-align: center;">${size.stock_total}</td>

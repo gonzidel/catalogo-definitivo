@@ -77,6 +77,34 @@ const MARKERS = [
     expect: "Habilitar en Mercado Libre",
     admin: true,
   },
+  {
+    name: "Admin: módulo Talles y calces Fases 2–3 (size-charts.html)",
+    path: "/admin/size-charts.html",
+    kind: "html",
+    expect: "Talles y calces",
+    admin: true,
+  },
+  {
+    name: "Admin: motor fit analyzer Fases 2–3",
+    path: "/admin/fit-analyzer-engine.js",
+    kind: "html",
+    expect: "fitAnalyze",
+    admin: true,
+  },
+  {
+    name: "Admin: asignaciones Fases 4–5 (fit-save-atomic)",
+    path: "/admin/fit-save-atomic.js",
+    kind: "html",
+    expect: "finalizeFitBundleOrDemote",
+    admin: true,
+  },
+  {
+    name: "Admin: flag cutover corrección comercial Fases 4–5",
+    path: "/admin/fit-rollout-flags.js",
+    kind: "html",
+    expect: "FIT_COMMERCIAL_CORRECTION_ENABLED",
+    admin: true,
+  },
 ];
 
 async function check(marker) {

@@ -37,6 +37,8 @@ import {
   initArgentinaLocationAutocomplete,
   resetCustomerCreateForm,
 } from "./customer-create-shared.js?v=m260607";
+import { formatSizeWithFactory } from "./fit-size-labels-display.js?v=m260607";
+import { attachFactorySizesToOrder } from "./fit-order-equivalences.js?v=m260607";
 
 console.log("PAU boot: antes de requireAuth()");
 await requireAuth();
@@ -1419,7 +1421,7 @@ async function refreshOrderUi() {
     return;
   }
 
-  state.order = await fetchOrderById(state.order.id);
+  state.order = await attachFactorySizesToOrder(await fetchOrderById(state.order.id));
   if (!state.order) {
     state.order = null;
     els.orderSummary.innerHTML = '<span class="pau-status-sin-pedido">Sin pedido</span>';
@@ -1488,7 +1490,9 @@ async function refreshOrderUi() {
       ? `${specialLabel}: ${item.product_name || "Ajuste"}`
       : (item.product_name || "Producto");
     const detailColor = isSpecial ? "Ajuste" : (item.color || "-");
-    const detailSize = isSpecial ? "—" : `Talle ${item.size || "-"}`;
+    const detailSize = isSpecial
+      ? "—"
+      : formatSizeWithFactory(item.size, item.factory_size);
     const promoText =
       breakdown.itemPromos?.get(item.id) ||
       (breakdown.itemOffers?.has(item.id) ? "Oferta" : "");
@@ -1663,6 +1667,7 @@ async function tryRestoreSession() {
     order = await findActiveOrderForCustomer(cid);
   }
   if (!order) return false;
+  order = await attachFactorySizesToOrder(order);
 
   state.customer = customer;
   state.order = order;

@@ -362,18 +362,20 @@
           <h2>Medidas y publicación</h2>
         </div>
         <div id="size-chart-field" class="fld" style="display:none;">
-          <label for="size-chart">Tabla de talles</label>
+          <label for="size-chart">Tabla ML (Mercado Libre)</label>
           <div class="prod-inline wrap">
             <select id="size-chart" disabled>
               <option value="">Cargando…</option>
             </select>
-            <button type="button" id="size-chart-new-btn" class="btn" disabled>+ Nueva</button>
+            <button type="button" id="size-chart-new-btn" class="btn" disabled title="Administración completa en Talles y calces → Tablas ML">+ Nueva</button>
             <button type="button" id="size-chart-edit-btn" class="btn" disabled>Editar</button>
             <button type="button" id="size-chart-duplicate-btn" class="btn" disabled>Duplicar</button>
             <button type="button" id="size-chart-retry-btn" class="btn" style="display:none;">Reintentar</button>
+            <a href="./size-charts.html#ml" class="btn" style="text-decoration:none;display:inline-flex;align-items:center;">Módulo ML</a>
           </div>
-          <small id="size-chart-hint" class="hint"></small>
+          <small id="size-chart-hint" class="hint">Guía de medidas para Mercado Libre. No es el calce FYL ni corrige numeración comercial.</small>
         </div>
+        <div id="product-fit-slot"></div>
         <div class="prod-sub">Peso y medidas</div>
         <div class="prod-grid prod-grid-4">
           <div class="fld">

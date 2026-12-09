@@ -17,7 +17,7 @@
 | `/catalogo?sku=X` → `/producto/X` | Vigente |
 | `nj-gonzidel.vercel.app` | Fijado el 2026-11-26 en `dpl_8zNa4bzbiynjKKhNLykCJgMzLVP8` (mismo deploy que `www`). Cada deploy nuevo debe volver a fijarlo con `vercel alias set` (con autorización). |
 | Dónde vive el código | En `nj-main` después del merge de `feat/promociones-banner` (`2041b8c`, afiches negros y promo primero) más la fila 12 del admin. |
-| Admin legacy (Firebase `catalogo-fyl-test`, sirve `app.fylmoda.com.ar`) | Publicado el **2026-12-09** desde `feat/talles-fases-4-5` @ `c128d01` (`firebase deploy --only hosting --project catalogo-fyl-test`). Guía simple de calce en `size-charts.html` (producto + miniatura + medición + preview `40→39`). SQL `422`+`422b` en fyl-core. En `/admin/products` solo selector de tabla ML. Corrección comercial **restringida**. Rollback admin: Firebase Hosting historial. Detalle: `docs/FASE4_5_CUTOVER_2026-12-07.md`. |
+| Admin legacy (Firebase `catalogo-fyl-test`, sirve `app.fylmoda.com.ar`) | Publicado el **2026-12-09** desde `feat/talles-fases-4-5` @ `9446e3b` (`firebase deploy --only hosting --project catalogo-fyl-test`). Guía de calce + ficha de producto simplificada (Calce FYL: solo familia/perfil; sin curva/política/config en `/products`). SQL `422`+`422b` en fyl-core. En `/admin/products` solo selector de tabla ML. Corrección comercial **restringida**. Rollback admin: Firebase Hosting historial. Detalle: `docs/FASE4_5_CUTOVER_2026-12-07.md`. |
 
 ## Funcionalidades que cualquier deploy debe conservar
 

@@ -15,9 +15,14 @@ import {
   searchProductsForFit,
 } from "./fit-module-api.js?v=m260607";
 import { commercialCorrectionAllowed } from "./fit-rollout-flags.js?v=m260607";
-import { listSizeCharts, saveSizeChart } from "./size-charts-shared.js?v=m260607";
+import { getSizeChart, listSizeCharts, saveSizeChart } from "./size-charts-shared.js?v=m260607";
 import { formatCm, parseCm, sizeChartErrorMessage } from "./size-charts-core.js?v=m260607";
-import { buildMlChartDraft } from "./fit-guide-ml-chart.js?v=m260607";
+import {
+  buildMlChartDraft,
+  chartMatchesSizes,
+  prefilterCompatibleCharts,
+  sizeKeySet,
+} from "./fit-guide-ml-chart.js?v=m260607";
 import { can } from "./auth-state.js?v=m260607";
 
 const PENDING_SIZES_KEY = "fyl_fit_guide_pending_sizes";
@@ -110,8 +115,9 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     decisionProfile: "",
     factoryCurve: "",
     wantAutoSizes: false,
-    mlChart: null, // { id, name, version, isComplete, assigned }
+    mlChart: null, // { id, name, version, isComplete, assigned, existing }
     mlBusy: false,
+    mlMatches: { key: "", loading: false, items: [], error: null }, // tablas ML que ya calzan con los talles
   };
 
   const wrap = el("div", { className: "fit-guide" });
@@ -398,6 +404,55 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     }
   }
 
+  /** Busca tablas ML completas cuyos talles coinciden exactamente con la curva (solo lectura). */
+  async function refreshMlMatches(sizes) {
+    const item = state.product;
+    const key = `${item?.id || ""}|${state.methodCode}|${sizeKeySet(sizes).join(",")}`;
+    if (!item || !sizes.length) {
+      state.mlMatches = { key, loading: false, items: [], error: null };
+      return;
+    }
+    if (state.mlMatches.key === key) return;
+    state.mlMatches = { key, loading: true, items: [], error: null };
+    try {
+      const overview = await listSizeCharts();
+      const candidates = prefilterCompatibleCharts(overview, {
+        sizeCount: sizeKeySet(sizes).length,
+        methodCode: state.methodCode,
+      });
+      const details = await Promise.all(
+        candidates.map((chart) => getSizeChart(chart.id).then((detail) => ({ chart, detail })))
+      );
+      if (state.mlMatches.key !== key) return;
+      const items = details
+        .filter(({ detail }) => chartMatchesSizes(detail, sizes))
+        .map(({ chart, detail }) => ({
+          id: chart.id,
+          name: detail?.name || chart.name,
+          version: detail?.version ?? chart.version,
+          productsCount: Number(chart.products_count) || 0,
+        }));
+      state.mlMatches = { key, loading: false, items, error: null };
+    } catch (error) {
+      if (state.mlMatches.key !== key) return;
+      state.mlMatches = { key, loading: false, items: [], error: sizeChartErrorMessage(error) };
+    }
+    paintMlCard();
+  }
+
+  /** Elige una tabla existente (ya completa y compatible) y la asigna al producto. */
+  async function assignExistingChart(match) {
+    state.mlChart = {
+      id: match.id,
+      name: match.name,
+      version: match.version,
+      isComplete: true,
+      assigned: false,
+      existing: true,
+    };
+    await assignMlChart();
+  }
+
   async function createMlChart() {
     const item = state.product;
     if (!allowEdit) return showMessage("No tenés permiso para crear tablas.", "error");
@@ -470,6 +525,50 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     const chart = state.mlChart;
     const curveRows = getMlCurveRows();
     const hasChart = !!item.size_chart_id;
+    refreshMlMatches(curveRows.map((row) => row.commercial_size));
+
+    const matchesBlock = (() => {
+      if (!curveRows.length) return null;
+      const { loading, items, error } = state.mlMatches;
+      if (loading) return el("p", { className: "fit-muted", text: "Buscando tablas ML con estos talles…" });
+      if (error) return el("p", { className: "fit-muted", text: `No se pudieron buscar tablas: ${error}` });
+      if (!items.length) {
+        return el("p", {
+          className: "fit-muted",
+          text: "Ninguna tabla ML completa tiene exactamente estos talles. Podés crear una abajo.",
+        });
+      }
+      return el("div", { className: "fit-guide-ml-matches" }, [
+        el("p", { className: "fit-muted" }, [
+          document.createTextNode("Tablas ML que ya coinciden con los talles "),
+          el("strong", { text: curveRows.map((row) => row.commercial_size).join(", ") }),
+          document.createTextNode(":"),
+        ]),
+        ...items.map((match) => {
+          const isCurrent = item.size_chart_id === match.id;
+          return el("div", { className: "fit-assign-row" }, [
+            el("span", { className: "fit-muted" }, [
+              el("strong", { text: match.name }),
+              document.createTextNode(` · ${match.productsCount} producto(s)`),
+            ]),
+            el("button", {
+              type: "button",
+              className: isCurrent ? "btn" : "btn-primary",
+              text: isCurrent ? "Ya asignada" : "Asignar esta tabla",
+              disabled: !allowEdit || state.mlBusy || isCurrent,
+              onClick: () => assignExistingChart(match),
+            }),
+            el("span", {
+              className: "fit-assign-ok",
+              text: "✓",
+              title: "Tabla ML asignada",
+              role: "status",
+              hidden: !(isCurrent || (state.mlChart?.id === match.id && state.mlChart.assigned)),
+            }),
+          ]);
+        }),
+      ]);
+    })();
 
     const createButton = el("button", {
       type: "button",
@@ -512,8 +611,9 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
             el("strong", { text: curveRows.map((row) => row.commercial_size).join(", ") }),
           ])
         : el("p", { className: "fit-muted", text: "Ingresá la curva de talles para poder crear la tabla." }),
+      matchesBlock,
       createButton,
-      chart?.id
+      chart?.id && !chart.existing
         ? el("div", { className: "fit-guide-ml-status" }, [
             el("p", { className: "fit-muted" }, [
               document.createTextNode("Tabla creada: "),
@@ -666,6 +766,7 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     state.chartName = null;
     state.mlChart = null;
     state.mlBusy = false;
+    state.mlMatches = { key: "", loading: false, items: [], error: null };
     clearAssignCheck();
     recommendCard.hidden = true;
     paintProductCard();

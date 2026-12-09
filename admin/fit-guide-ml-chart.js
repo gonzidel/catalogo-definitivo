@@ -17,6 +17,39 @@ export function measureTypeForMethod(methodCode) {
   return METHOD_TO_MEASURE_TYPE[methodCode] || "largo_plantilla";
 }
 
+/** Claves normalizadas (orden estable) de un conjunto de talles. */
+export function sizeKeySet(labels) {
+  return [...new Set((labels || []).map((label) => sizeKey(label)).filter(Boolean))].sort();
+}
+
+/**
+ * Prefiltro con el listado (sin leer filas): solo tablas asignables del mismo tipo de medida
+ * y con la misma cantidad de talles que el producto. Evita leer todas las tablas.
+ * @param {Array<object>} overview resultado de rpc_admin_size_charts_overview
+ */
+export function prefilterCompatibleCharts(overview, { sizeCount, methodCode }) {
+  const measureType = measureTypeForMethod(methodCode);
+  return (overview || []).filter(
+    (chart) =>
+      chart &&
+      chart.id &&
+      !chart.archived_at &&
+      chart.is_complete === true &&
+      chart.measure_type === measureType &&
+      Number(chart.rows_count) === sizeCount
+  );
+}
+
+/** true si los talles de la tabla (rows[].size_label) son exactamente los del producto. */
+export function chartMatchesSizes(chartDetail, productSizes) {
+  const wanted = sizeKeySet(productSizes);
+  if (!wanted.length || !chartDetail || chartDetail.archived_at) return false;
+  const rows = Array.isArray(chartDetail.rows) ? chartDetail.rows : [];
+  if (!rows.length || rows.some((row) => row.measure_cm == null)) return false;
+  const have = sizeKeySet(rows.map((row) => row.size_label));
+  return have.length === wanted.length && have.every((key, index) => key === wanted[index]);
+}
+
 /** Nombre sugerido (máx. 80); `attempt` > 1 agrega sufijo para evitar NAME_TAKEN. */
 export function suggestChartName(productName, attempt = 1) {
   const base = String(productName || "Producto").replace(/\s+/g, " ").trim() || "Producto";

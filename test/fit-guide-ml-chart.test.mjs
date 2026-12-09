@@ -3,7 +3,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildMlChartDraft, measureTypeForMethod, suggestChartName } from "../admin/fit-guide-ml-chart.js";
+import {
+  buildMlChartDraft,
+  chartMatchesSizes,
+  measureTypeForMethod,
+  prefilterCompatibleCharts,
+  sizeKeySet,
+  suggestChartName,
+} from "../admin/fit-guide-ml-chart.js";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (rel) => fs.readFileSync(path.join(repoRoot, rel), "utf8");
@@ -74,4 +81,54 @@ test("la Guía crea la tabla ML como borrador y asigna solo si está completa", 
   assert.match(ui, /La tabla sigue incompleta/);
   assert.match(api, /assignProductSizeChart/);
   assert.match(api, /update\(\{ size_chart_id: chartId \}\)/);
+});
+
+test("prefiltro: solo tablas completas, activas, mismo tipo y misma cantidad de talles", () => {
+  const overview = [
+    { id: "a", is_complete: true, archived_at: null, measure_type: "largo_plantilla", rows_count: 6 },
+    { id: "b", is_complete: false, archived_at: null, measure_type: "largo_plantilla", rows_count: 6 },
+    { id: "c", is_complete: true, archived_at: "2026-01-01", measure_type: "largo_plantilla", rows_count: 6 },
+    { id: "d", is_complete: true, archived_at: null, measure_type: "largo_pie", rows_count: 6 },
+    { id: "e", is_complete: true, archived_at: null, measure_type: "largo_plantilla", rows_count: 5 },
+  ];
+  const got = prefilterCompatibleCharts(overview, { sizeCount: 6, methodCode: "plantilla_interna" });
+  assert.deepEqual(got.map((chart) => chart.id), ["a"]);
+});
+
+test("coincidencia exacta de talles (ignora orden, espacios y coma/punto)", () => {
+  const detail = {
+    archived_at: null,
+    rows: [
+      { size_label: "36", measure_cm: 23 },
+      { size_label: "37", measure_cm: 23.7 },
+      { size_label: "37,5", measure_cm: 24 },
+    ],
+  };
+  assert.equal(chartMatchesSizes(detail, ["37.5", " 36 ", "37"]), true);
+  assert.equal(chartMatchesSizes(detail, ["36", "37"]), false, "faltan talles");
+  assert.equal(chartMatchesSizes(detail, ["36", "37", "37.5", "38"]), false, "sobran talles");
+  assert.equal(chartMatchesSizes(detail, []), false);
+  assert.deepEqual(sizeKeySet(["37 / 38", "37/38"]), ["37/38"]);
+});
+
+test("no coincide si la tabla está archivada o tiene medidas vacías", () => {
+  const rows = [
+    { size_label: "36", measure_cm: 23 },
+    { size_label: "37", measure_cm: null },
+  ];
+  assert.equal(chartMatchesSizes({ archived_at: null, rows }, ["36", "37"]), false);
+  assert.equal(
+    chartMatchesSizes({ archived_at: "2026-01-01", rows: rows.map((row) => ({ ...row, measure_cm: 20 })) }, ["36", "37"]),
+    false
+  );
+});
+
+test("la Guía sugiere tablas ML por talles y asigna con un botón (sin asignar sola)", () => {
+  const ui = read("admin/fit-guide-ui.js");
+  assert.match(ui, /Tablas ML que ya coinciden con los talles/);
+  assert.match(ui, /Asignar esta tabla/);
+  assert.match(ui, /prefilterCompatibleCharts/);
+  assert.match(ui, /async function assignExistingChart/);
+  // La asignación sigue pasando por assignMlChart (confirmación si ya hay otra tabla).
+  assert.match(ui, /await assignMlChart\(\);\s*\n\s*\}/);
 });

@@ -51,6 +51,15 @@ test("la Guía muestra la tabla de análisis como el Analizador", () => {
   assert.match(source, /\["Talle", "Medida", "Ref\.", "Δ cm", "Origen", "Estado"\]/);
 });
 
+test("la Guía muestra check verde junto a Asignar si la asignación fue exitosa", () => {
+  const source = read("admin/fit-guide-ui.js");
+  const html = read("admin/size-charts.html");
+  assert.match(source, /fit-assign-ok/);
+  assert.match(source, /assignCheck\.hidden = !\(Number\(response\?\.ok\) > 0/);
+  assert.match(source, /clearAssignCheck\(\)/);
+  assert.match(html, /\.fit-assign-ok\s*\{[^}]*#16a34a/s);
+});
+
 test("la Guía usa parseCm().value y no pasa el objeto crudo al motor", () => {
   const source = read("admin/fit-guide-ui.js");
   assert.match(source, /const parsedMeasure = parseCm\(/);

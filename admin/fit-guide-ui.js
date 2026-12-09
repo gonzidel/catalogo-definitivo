@@ -156,6 +156,19 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     text: allowEdit ? "Asignar calce recomendado" : "Sin permiso para asignar",
     disabled: !allowEdit,
   });
+  const assignCheck = el("span", {
+    className: "fit-assign-ok",
+    text: "✓",
+    title: "Calce asignado",
+    role: "status",
+    hidden: true,
+  });
+  const assignRow = el("div", { className: "fit-assign-row" }, [assignButton, assignCheck]);
+
+  function clearAssignCheck() {
+    assignCheck.hidden = true;
+  }
+
   const factoryInput = el("textarea", {
     rows: 2,
     placeholder: "Ej.: 36, 37, 38, 39, 40, 41",
@@ -359,6 +372,7 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     );
     profileSelect.addEventListener("change", () => {
       state.decisionProfile = profileSelect.value;
+      clearAssignCheck();
       paintRecommendation();
     });
 
@@ -439,7 +453,7 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
         : null,
       numberingPreview.childNodes.length ? numberingPreview : null,
       el("label", {}, [el("span", { text: "Perfil / tabla de calce a asignar" }), profileSelect]),
-      assignButton
+      assignRow
     );
     paintSizesSection();
   }
@@ -451,6 +465,7 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     state.decisionProfile = item.fit_profile_code || "";
     state.thumbUrl = null;
     state.chartName = null;
+    clearAssignCheck();
     recommendCard.hidden = true;
     paintProductCard();
     results.replaceChildren();
@@ -546,6 +561,7 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     state.analysis = analysis;
     state.decisionProfile = analysis.auto_profile_code || state.decisionProfile || "";
     state.analysisId = null;
+    clearAssignCheck();
     paintRecommendation();
     return analysis;
   }
@@ -630,6 +646,7 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
         : "keep_original";
 
     assignButton.disabled = true;
+    clearAssignCheck();
     try {
       if (state.analysis?.ok && !state.analysisId) {
         await persistAnalysis(state.analysis);
@@ -683,6 +700,7 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
       };
       paintProductCard();
       paintRecommendation();
+      assignCheck.hidden = !(Number(response?.ok) > 0 && !Number(response?.incompatible));
 
       showMessage(
         `Calce asignado (${response?.ok || 0}). ${

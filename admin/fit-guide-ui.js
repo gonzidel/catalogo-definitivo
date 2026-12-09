@@ -6,6 +6,7 @@ import {
 } from "./fit-analyzer-engine.js?v=m260607";
 import {
   assignProductFit,
+  assignProductSizeChart,
   buildEngineCatalog,
   fetchProductThumbUrl,
   fitErrorMessage,
@@ -14,8 +15,9 @@ import {
   searchProductsForFit,
 } from "./fit-module-api.js?v=m260607";
 import { commercialCorrectionAllowed } from "./fit-rollout-flags.js?v=m260607";
-import { listSizeCharts } from "./size-charts-shared.js?v=m260607";
-import { formatCm, parseCm } from "./size-charts-core.js?v=m260607";
+import { listSizeCharts, saveSizeChart } from "./size-charts-shared.js?v=m260607";
+import { formatCm, parseCm, sizeChartErrorMessage } from "./size-charts-core.js?v=m260607";
+import { buildMlChartDraft } from "./fit-guide-ml-chart.js?v=m260607";
 import { can } from "./auth-state.js?v=m260607";
 
 const PENDING_SIZES_KEY = "fyl_fit_guide_pending_sizes";
@@ -108,9 +110,12 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     decisionProfile: "",
     factoryCurve: "",
     wantAutoSizes: false,
+    mlChart: null, // { id, name, version, isComplete, assigned }
+    mlBusy: false,
   };
 
   const wrap = el("div", { className: "fit-guide" });
+  const mlCard = el("div", { className: "fit-guide-ml", hidden: true });
   const productCard = el("div", { className: "fit-guide-product", hidden: true });
   const measureCard = el("div", { className: "fit-guide-measure", hidden: true });
   const recommendCard = el("div", { className: "fit-guide-recommend", hidden: true });
@@ -200,6 +205,7 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
       measureCard.hidden = true;
       recommendCard.hidden = true;
       sizesCard.hidden = true;
+      mlCard.hidden = true;
       return;
     }
 
@@ -328,6 +334,205 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
 
     openProductsButton.hidden = hasSizes || !autoSizesCheck.checked;
     factoryInput.disabled = hasSizes ? false : !autoSizesCheck.checked;
+    paintMlCard();
+  }
+
+  /** Curva para la tabla ML: preview de la Guía o, si no hay, los talles ya cargados del producto. */
+  function getMlCurveRows() {
+    const item = state.product;
+    const sizes = Array.isArray(item?.commercial_sizes) ? item.commercial_sizes : [];
+    const factorySizes = splitFactorySizes(factoryInput.value);
+    const profile = state.decisionProfile || item?.fit_profile_code || "";
+    const shift = profileShift(profile);
+    const suggestsCorrection = ["A", "B"].includes(profile) && shift !== 0;
+    if (factorySizes.length) {
+      return buildCommercialCurve({
+        factorySizes,
+        profileCode: profile || "C",
+        numberingPolicy: suggestsCorrection ? "commercial_corrected" : "keep_original",
+        suggestedShift: shift,
+        confirmCorrection: true,
+      }).rows;
+    }
+    return sizes.map((size) => ({ factory_size: String(size), commercial_size: String(size) }));
+  }
+
+  async function refreshChartCompleteness() {
+    if (!state.mlChart?.id) return;
+    const charts = await listSizeCharts();
+    const found = (charts || []).find((chart) => chart.id === state.mlChart.id);
+    if (found) {
+      state.mlChart.name = found.name || state.mlChart.name;
+      state.mlChart.isComplete = !!found.is_complete && !found.archived_at;
+    }
+  }
+
+  async function assignMlChart() {
+    const item = state.product;
+    if (!allowEdit || !item || !state.mlChart?.id || state.mlBusy) return;
+    state.mlBusy = true;
+    paintMlCard();
+    try {
+      await refreshChartCompleteness();
+      if (!state.mlChart.isComplete) {
+        showMessage("La tabla sigue incompleta: completá las medidas en Tablas ML y volvé a intentar.", "error");
+        return;
+      }
+      if (item.size_chart_id && item.size_chart_id !== state.mlChart.id) {
+        const ok = window.confirm(
+          "Este producto ya tiene otra tabla ML. ¿Reemplazarla por la nueva? Si ya está publicado en Mercado Libre, la guía puede cambiar."
+        );
+        if (!ok) return;
+      }
+      await assignProductSizeChart(item.id, state.mlChart.id);
+      state.product = { ...item, size_chart_id: state.mlChart.id };
+      state.chartName = state.mlChart.name;
+      state.mlChart.assigned = true;
+      showMessage("Tabla ML asignada al producto.");
+      paintProductCard();
+    } catch (error) {
+      showMessage(sizeChartErrorMessage(error), "error");
+    } finally {
+      state.mlBusy = false;
+      paintMlCard();
+    }
+  }
+
+  async function createMlChart() {
+    const item = state.product;
+    if (!allowEdit) return showMessage("No tenés permiso para crear tablas.", "error");
+    if (!item || state.mlBusy) return;
+    const parsed = parseCm(measureInput.value.trim());
+    const measureCm = parsed.ok ? parsed.value : null;
+    state.mlBusy = true;
+    paintMlCard();
+    try {
+      let created = null;
+      let lastError = null;
+      for (let attempt = 1; attempt <= 3 && !created; attempt += 1) {
+        const draft = buildMlChartDraft({
+          productName: item.name,
+          methodCode: state.methodCode,
+          curveRows: getMlCurveRows(),
+          measuredFactorySize: sizeInput.value.trim(),
+          measureCm,
+          attempt,
+        });
+        if (!draft.ok) {
+          showMessage(draft.errors[0], "error");
+          return;
+        }
+        try {
+          const saved = await saveSizeChart({
+            id: null,
+            expectedVersion: null,
+            payload: draft.payload,
+            allowance: null,
+          });
+          created = { saved, draft };
+        } catch (error) {
+          lastError = error;
+          if (!/SIZE_CHART_NAME_TAKEN/.test(String(error?.message || ""))) throw error;
+        }
+      }
+      if (!created) throw lastError || new Error("No se pudo crear la tabla ML.");
+
+      state.mlChart = {
+        id: created.saved.id,
+        name: created.draft.payload.name,
+        version: created.saved.version,
+        isComplete: !!created.saved.is_complete,
+        assigned: false,
+      };
+      showMessage(
+        state.mlChart.isComplete
+          ? "Tabla ML creada y completa."
+          : "Tabla ML creada como borrador: completá las medidas faltantes en Tablas ML."
+      );
+      state.mlBusy = false;
+      if (state.mlChart.isComplete) await assignMlChart();
+    } catch (error) {
+      showMessage(sizeChartErrorMessage(error), "error");
+    } finally {
+      state.mlBusy = false;
+      paintMlCard();
+    }
+  }
+
+  function paintMlCard() {
+    const item = state.product;
+    if (!item) {
+      mlCard.hidden = true;
+      replaceAll(mlCard);
+      return;
+    }
+    mlCard.hidden = false;
+    const chart = state.mlChart;
+    const curveRows = getMlCurveRows();
+    const hasChart = !!item.size_chart_id;
+
+    const createButton = el("button", {
+      type: "button",
+      className: "btn",
+      text: "Crear tabla ML a partir de esta curva",
+      disabled: !allowEdit || state.mlBusy || !curveRows.length,
+      onClick: createMlChart,
+    });
+    const assignMlButton = el("button", {
+      type: "button",
+      className: "btn-primary",
+      text: "Asignar tabla ML al producto",
+      disabled: !allowEdit || state.mlBusy || !chart?.id || !!chart?.assigned,
+      onClick: assignMlChart,
+    });
+    const assignMlCheck = el("span", {
+      className: "fit-assign-ok",
+      text: "✓",
+      title: "Tabla ML asignada",
+      role: "status",
+      hidden: !chart?.assigned,
+    });
+
+    replaceAll(
+      mlCard,
+      el("h3", { text: "Tabla ML (Mercado Libre)" }),
+      el("p", { className: "fit-muted" }, [
+        document.createTextNode("Tabla actual: "),
+        el("strong", {
+          text: hasChart ? state.chartName || "asignada" : "no tiene asignada",
+        }),
+      ]),
+      el("p", {
+        className: "fit-muted",
+        text: "Se crea con los talles comerciales de la curva. Solo el talle medido lleva medida; el resto queda vacío hasta completarlo. Una tabla incompleta no se puede asignar.",
+      }),
+      curveRows.length
+        ? el("p", { className: "fit-muted" }, [
+            document.createTextNode("Talles de la tabla: "),
+            el("strong", { text: curveRows.map((row) => row.commercial_size).join(", ") }),
+          ])
+        : el("p", { className: "fit-muted", text: "Ingresá la curva de talles para poder crear la tabla." }),
+      createButton,
+      chart?.id
+        ? el("div", { className: "fit-guide-ml-status" }, [
+            el("p", { className: "fit-muted" }, [
+              document.createTextNode("Tabla creada: "),
+              el("strong", { text: chart.name }),
+              document.createTextNode(" · "),
+              el("strong", { text: chart.isComplete ? "completa" : "borrador (faltan medidas)" }),
+            ]),
+            !chart.isComplete
+              ? el("a", {
+                  href: "./size-charts.html#ml",
+                  target: "_blank",
+                  rel: "noopener",
+                  text: "Completar medidas en Tablas ML",
+                })
+              : null,
+            el("div", { className: "fit-assign-row" }, [assignMlButton, assignMlCheck]),
+          ])
+        : null
+    );
   }
 
   function paintRecommendation() {
@@ -459,6 +664,8 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     state.decisionProfile = item.fit_profile_code || "";
     state.thumbUrl = null;
     state.chartName = null;
+    state.mlChart = null;
+    state.mlBusy = false;
     clearAssignCheck();
     recommendCard.hidden = true;
     paintProductCard();
@@ -793,7 +1000,8 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     productCard,
     measureCard,
     recommendCard,
-    sizesCard
+    sizesCard,
+    mlCard
   );
 
   root.replaceChildren(wrap);

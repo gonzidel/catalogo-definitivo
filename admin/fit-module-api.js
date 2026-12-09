@@ -226,6 +226,17 @@ export function searchProductsForFit(query, limit = 20) {
   });
 }
 
+/** Asigna products.size_chart_id (la guía ML). El trigger 378 exige tabla completa y no archivada. */
+export async function assignProductSizeChart(productId, chartId) {
+  if (!productId || !chartId) throw new Error("Producto y tabla son obligatorios.");
+  const { error } = await supabase
+    .from("products")
+    .update({ size_chart_id: chartId })
+    .eq("id", productId);
+  if (error) throw error;
+  return { product_id: productId, size_chart_id: chartId };
+}
+
 /** Miniatura principal del producto vía variant_images (sin tocar RPC 422). */
 export async function fetchProductThumbUrl(productId) {
   if (!productId) return null;

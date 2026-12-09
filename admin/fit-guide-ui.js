@@ -217,22 +217,16 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
         })
       : el("div", { className: "fit-guide-thumb fit-guide-thumb-empty", text: "Sin foto" });
 
+    const statusLine = (label, value) =>
+      el("li", {}, [document.createTextNode(`${label}: `), el("strong", { text: value })]);
+
     const status = el("ul", { className: "fit-guide-status" }, [
-      el("li", {
-        text: hasChart
-          ? `Tabla ML: sí${state.chartName ? ` (${state.chartName})` : ""}`
-          : "Tabla ML: no tiene asignada",
-      }),
-      el("li", {
-        text: hasSizes
-          ? `Talles cargados: ${sizes.join(", ")}`
-          : "Talles cargados: no tiene",
-      }),
-      el("li", {
-        text: hasFit
-          ? `Calce FYL: ${profileLabel(item.fit_profile_code)} · ${item.fit_numbering_policy || "—"}`
-          : "Calce FYL: sin asignar",
-      }),
+      statusLine(
+        "Tabla ML",
+        hasChart ? `sí${state.chartName ? ` (${state.chartName})` : ""}` : "no tiene asignada"
+      ),
+      statusLine("Talles cargados", hasSizes ? sizes.join(", ") : "no tiene"),
+      statusLine("Calce FYL", hasFit ? profileLabel(item.fit_profile_code) : "sin asignar"),
     ]);
 
     productCard.hidden = false;

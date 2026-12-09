@@ -51,6 +51,13 @@ test("la Guía muestra la tabla de análisis como el Analizador", () => {
   assert.match(source, /\["Talle", "Medida", "Ref\.", "Δ cm", "Origen", "Estado"\]/);
 });
 
+test("el estado del producto resalta resultados en negrita y sin política técnica", () => {
+  const source = read("admin/fit-guide-ui.js");
+  assert.match(source, /const statusLine = \(label, value\)/);
+  assert.match(source, /el\("strong", \{ text: value \}\)/);
+  assert.doesNotMatch(source, /fit_numbering_policy \|\| "—"/);
+});
+
 test("la Guía muestra check verde junto a Asignar si la asignación fue exitosa", () => {
   const source = read("admin/fit-guide-ui.js");
   const html = read("admin/size-charts.html");

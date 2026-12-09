@@ -24,8 +24,10 @@ test("product-fit-control: ficha mínima sin política ni config visibles", () =
   assert.match(source, /text: "Abrir Guía de calce"/);
 });
 
-test("product-fit-control: curva comercial solo con corrección habilitada", () => {
-  assert.match(source, /function canShowCommercialCurve/);
-  assert.match(source, /commercialCorrectionAllowed\(\) && !getProductId\(\) && !hasVariants\(\)/);
-  assert.match(source, /newProductBox\.hidden = !canShowCommercialCurve\(\)/);
+test("product-fit-control: sin curva comercial en Productos", () => {
+  assert.doesNotMatch(source, /Curva comercial para producto nuevo/);
+  assert.doesNotMatch(source, /Talles de fábrica/);
+  assert.doesNotMatch(source, /Aplicar talles comerciales/);
+  assert.doesNotMatch(source, /buildCommercialCurve/);
+  assert.match(source, /function getCurveLabelMap[\s\S]*return null/);
 });

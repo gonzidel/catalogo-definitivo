@@ -50,3 +50,12 @@ test("la Guía muestra la tabla de análisis como el Analizador", () => {
   assert.match(source, /scheduleLiveAnalysis/);
   assert.match(source, /\["Talle", "Medida", "Ref\.", "Δ cm", "Origen", "Estado"\]/);
 });
+
+test("la Guía usa parseCm().value y no pasa el objeto crudo al motor", () => {
+  const source = read("admin/fit-guide-ui.js");
+  assert.match(source, /const parsedMeasure = parseCm\(/);
+  assert.match(source, /parsedMeasure\.value/);
+  assert.match(source, /measure_cm: measureCm/);
+  assert.doesNotMatch(source, /measure_cm: parseCm\(/);
+  assert.match(source, /replaceAll\(/);
+});

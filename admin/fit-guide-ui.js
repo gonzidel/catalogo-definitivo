@@ -31,8 +31,12 @@ function el(tag, props = {}, children = []) {
     } else if (key in node) node[key] = value;
     else node.setAttribute(key, value);
   }
-  for (const child of children) if (child) node.appendChild(child);
+  for (const child of children) if (child != null && child !== false) node.appendChild(child);
   return node;
+}
+
+function replaceAll(node, ...kids) {
+  node.replaceChildren(...kids.filter((child) => child != null && child !== false));
 }
 
 function warnLabel(code) {
@@ -287,7 +291,8 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     }
     sizesCard.dataset.persistPolicy = persistPolicy;
 
-    sizesCard.replaceChildren(
+    replaceAll(
+      sizesCard,
       el("h3", { text: hasSizes ? "Equivalencia de talles" : "Este producto no tiene talles cargados" }),
       hasSizes
         ? el("p", {
@@ -393,7 +398,8 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     }
 
     recommendCard.hidden = false;
-    recommendCard.replaceChildren(
+    replaceAll(
+      recommendCard,
       el("h3", { text: "Análisis de calce" }),
       el("div", { className: "fit-headline", text: headline }),
       el("div", {
@@ -507,18 +513,20 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     state.sizeLabel = sizeInput.value.trim();
     state.measureText = measureInput.value.trim();
     state.familyCode = family.value;
-    const measureCm = parseCm(state.measureText);
-    if (!state.sizeLabel || measureCm == null) {
+    const parsedMeasure = parseCm(state.measureText);
+    if (!state.sizeLabel || !parsedMeasure.ok || parsedMeasure.value == null) {
       state.analysis = null;
       state.analysisId = null;
       recommendCard.hidden = true;
-      recommendCard.replaceChildren();
+      replaceAll(recommendCard);
       if (!silent) {
         if (!state.sizeLabel) showMessage("Indicá el talle medido.", "error");
-        else showMessage("Indicá la medida en cm.", "error");
+        else if (!parsedMeasure.ok) showMessage(parsedMeasure.error || "Medida inválida.", "error");
+        else showMessage("Indicá la medida en cm (ej. 24,0).", "error");
       }
       return null;
     }
+    const measureCm = parsedMeasure.value;
 
     const engineCatalog = buildEngineCatalog(catalog, {
       familyCode: state.familyCode,

@@ -8,10 +8,20 @@
   <link rel="stylesheet" href="../styles.css" />
   <style>
     /* Mejora de UX para creación/edición de productos - Optimizado para 1366x768 */
-    body{margin:0;padding:8px;font-size:13px}
+    body{margin:0;padding:12px;font-size:13px;background:#e8eaee;color:#1f2937;transition:background .2s ease}
+    body[data-category="Calzado"]{background:#f6f1e8}
+    body[data-category="Ropa"]{background:#eef3f8}
+    body[data-category="Otros"]{background:#eef5f0}
+    body[data-category="Calzado"] #category{background:#f4e6cf;border-color:#c6a56a}
+    body[data-category="Ropa"] #category{background:#e3edf7;border-color:#7ea0c4}
+    body[data-category="Otros"] #category{background:#e4f0e6;border-color:#7da888}
+    .cat-dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px;background:#c6a56a;vertical-align:middle}
+    body[data-category="Ropa"] .cat-dot{background:#7ea0c4}
+    body[data-category="Otros"] .cat-dot{background:#7da888}
     .toolbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
     .toolbar .spacer{flex:1 1 auto}
     .card{border:1px solid #e5e5e5;border-radius:8px;padding:10px;background:#fff;margin-bottom:8px}
+    fieldset.card{min-width:0;max-width:100%}
     .card legend{padding:0 4px;font-size:13px;font-weight:600}
     .grid{display:grid;gap:8px}
     @media (min-width: 880px){
@@ -41,13 +51,17 @@
     .actions{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
     h1{font-size:20px;margin:8px 0}
     /* Ajustes para campos específicos */
-    #p-search{min-width:200px;font-size:12px;padding:6px}
-    #p-results{min-width:200px;font-size:12px;padding:6px}
+    #p-search{min-width:0;font-size:12px;padding:6px}
+    #p-results{min-width:0;font-size:12px;padding:6px}
     /* Tags jerárquicos más compactos */
     #tag1-select,#tag2-select,#tag3-select{font-size:11px;padding:5px}
     /* Imágenes más compactas */
     .v-images-list input{font-size:11px;padding:4px}
-    .v-images-list img{width:40px;height:40px}
+    .v-images-list img,.variant-image-item img{width:40px;height:40px;cursor:zoom-in}
+    .variant-preview[hidden]{display:none}
+    .variant-preview{position:fixed;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(17,24,39,.78)}
+    .variant-preview img{width:auto;height:auto;max-width:min(960px,92vw);max-height:88vh;object-fit:contain;border-radius:8px;background:#fff;box-shadow:0 16px 40px rgba(0,0,0,.35);cursor:default}
+    .variant-preview-close{position:absolute;top:16px;right:16px;width:36px;height:36px;border:none;border-radius:8px;background:#fff;color:#111;font-size:22px;line-height:1;cursor:pointer}
     /* Modal para URLs */
     .modal-overlay{display:none;position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.5);z-index:1000;align-items:center;justify-content:center;backdrop-filter:blur(4px)}
     .modal-overlay.active{display:flex}
@@ -85,45 +99,106 @@
     html.js-cost-visibility-pending [data-cost-sensitive],
     html.js-cost-visibility-pending th[data-cost-sensitive="cost-col-header"],
     html.js-cost-visibility-pending [data-cost-sensitive="cost-col-cell"]{visibility:hidden;pointer-events:none}
+
+    /* Ficha superior: bloques parejos. La tabla de variantes no cambia. */
+    .prod-page{max-width:1320px;margin:0 auto;padding:0 8px}
+    .prod-head{display:flex;align-items:center;gap:12px;margin:0 0 8px;flex-wrap:wrap}
+    .prod-head h1{margin:0;font-size:18px;line-height:1.2}
+    .prod-back{color:#3a6df0;text-decoration:none;font-size:12px;font-weight:700}
+    .prod-nav{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+    .prod-nav-current{background:#1f2937;border-color:#1f2937;color:#fff}
+    .prod-finder-sticky{position:sticky;top:0;z-index:50;margin:0 0 10px;padding:0 0 8px;background:#e8eaee}
+    body[data-category="Calzado"] .prod-finder-sticky{background:#f6f1e8}
+    body[data-category="Ropa"] .prod-finder-sticky{background:#eef3f8}
+    body[data-category="Otros"] .prod-finder-sticky{background:#eef5f0}
+    .prod-sticky-name{display:block;margin:0 0 8px;padding:8px 12px;background:#fff;border:1px solid #d9dde3;border-radius:8px;font-size:18px;font-weight:700;line-height:1.3;color:#111827}
+    .prod-sticky-name[hidden]{display:none}
+    .prod-finder{display:grid;grid-template-columns:minmax(0,1.6fr) auto minmax(0,1.2fr) auto auto;gap:8px;align-items:end;margin-bottom:0;box-shadow:0 6px 16px rgba(17,24,39,.08)}
+    #p-results{font-weight:600}
+    .prod-block{padding:14px 16px 16px}
+    .prod-block-title{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 12px;padding-bottom:8px;border-bottom:1px solid #eceff3}
+    .prod-block-title h2{margin:0;font-size:14px;font-weight:700}
+    .prod-grid{display:grid;gap:10px;align-items:start}
+    .prod-grid-3{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .prod-grid-4{grid-template-columns:repeat(4,minmax(0,1fr))}
+    .prod-grid-2{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .prod-grid-main{grid-template-columns:minmax(0,1.7fr) minmax(180px,.6fr)}
+    label.prod-handle{flex-direction:row;align-items:center;gap:8px;margin-top:4px;font-weight:500;font-size:11px;color:#6b7280}
+    #handle[readonly]{flex:1;min-width:0;border:none;background:transparent;color:#6b7280;padding:0 0 0 2px;box-shadow:none;font-size:11px}
+    #handle[readonly]:focus{border:none;box-shadow:none}
+    .prod-after-tags{margin-top:14px;padding-top:12px;border-top:1px solid #eceff3}
+    .fld{display:flex;flex-direction:column;gap:4px;min-width:0;font-weight:600;font-size:12px}
+    .fld > input,.fld > select,.fld > textarea{width:100%;box-sizing:border-box}
+    #auto-tags-status{font-weight:400;font-size:11px;color:#666}
+    .fld > label,.prod-sub{font-weight:700;font-size:12px;color:#374151}
+    .fld > label.prod-handle{flex-direction:row;align-items:center;gap:8px;margin-top:4px;font-weight:500;font-size:11px;color:#6b7280}
+    .prod-sub{margin:14px 0 8px}
+    .prod-inline{display:flex;gap:6px;align-items:center;min-width:0}
+    .prod-inline.wrap{flex-wrap:wrap}
+    .prod-inline > select,.prod-inline > input{flex:1;min-width:0}
+    .prod-desc{margin-top:10px}
+    #description{min-height:64px}
+    .desc-spell-toolbar .hint{font-weight:400}
+    #tag3-select{height:74px}
+    .prod-copy{display:grid;grid-template-columns:220px minmax(0,1fr) auto;gap:6px 10px;align-items:center;margin-top:14px;padding-top:12px;border-top:1px dashed #e5e7eb}
+    .prod-copy-label{font-size:12px;font-weight:700}
+    .prod-copy .hint{grid-column:1 / -1;margin:0}
+    .prod-check{display:flex;flex-direction:row;align-items:center;gap:8px;margin-top:10px;cursor:pointer}
+    .prod-check input{width:auto;padding:0}
+    .prod-details{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(240px,.8fr);gap:14px;align-items:start}
+    .prod-savebar{background:#fff;border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px}
+    #new-supplier-form,#edit-supplier-form{margin-top:8px}
+    #new-supplier-form > div,#edit-supplier-form > div{grid-template-columns:1fr !important}
+    @media (max-width: 980px){
+      .prod-finder,.prod-grid-3,.prod-grid-4,.prod-details,.prod-copy{grid-template-columns:1fr 1fr}
+      .prod-nav{margin-left:0}
+    }
+    @media (max-width: 680px){
+      .prod-finder,.prod-grid-3,.prod-grid-4,.prod-grid-2,.prod-grid-main,.prod-details,.prod-copy{grid-template-columns:1fr}
+    }
   </style>
 </head>
 <body>
-  <div class="container" style="max-width:1320px;margin:8px auto;padding:0 8px;">
-    <h1>Productos y Variantes</h1>
-    <div class="toolbar">
-      <a href="./index.html">← Volver al panel</a>
-      <span class="spacer"></span>
-      <a href="./products.html" class="btn">Productos</a>
-      <a href="./stock.html" class="btn">Stock</a>
-      <a href="./orders.html" class="btn">Pedidos</a>
-      <a href="./import-export.html" class="btn">Importar/Exportar</a>
-    </div>
-
-    <section class="card" style="margin-bottom:8px;">
-      <div class="actions" style="gap:8px;flex-wrap:wrap">
-        <input id="p-search" placeholder="Buscar por nombre o handle..." style="flex:1;" list="products-datalist" autocomplete="off"/>
+  <div class="container prod-page">
+    <div class="prod-finder-sticky">
+      <header class="prod-head">
+        <a class="prod-back" href="./index.html">← Panel</a>
+        <h1>Productos y variantes</h1>
+        <nav class="prod-nav">
+          <a href="./products.html" class="btn prod-nav-current">Productos</a>
+          <a href="./stock.html" class="btn">Stock</a>
+          <a href="./orders.html" class="btn">Pedidos</a>
+          <a href="./import-export.html" class="btn">Importar/Exportar</a>
+        </nav>
+      </header>
+      <strong id="prod-sticky-name" class="prod-sticky-name" hidden></strong>
+      <section class="card prod-finder">
+        <label>Buscar
+          <input id="p-search" placeholder="Nombre o handle..." list="products-datalist" autocomplete="off"/>
+        </label>
         <button id="p-search-btn" type="button" class="btn">Buscar</button>
-        <select id="p-results" style="min-width:260px;"></select>
+        <label>Producto
+          <select id="p-results"></select>
+        </label>
         <button id="p-load" type="button" class="btn">Cargar</button>
         <button id="p-new" type="button" class="btn primary">Nuevo</button>
-      </div>
-    </section>
+      </section>
+    </div>
 
     <form id="product-form">
-      <fieldset class="card">
-        <legend>Producto</legend>
-        <div class="grid cols-3">
-          <label>Categoría
-            <select id="category">
-              <option>Calzado</option>
-              <option>Ropa</option>
-              <option>Otros</option>
-            </select>
-          </label>
-          <label>Handle (único)
-            <input id="handle" placeholder="zapatilla-343" autocomplete="off" />
-          </label>
-          <label>Estado
+      <section class="card prod-block">
+        <div class="prod-block-title">
+          <h2>Datos del producto</h2>
+        </div>
+        <div class="prod-grid prod-grid-main">
+          <div class="fld">
+            <label for="name">Nombre</label>
+            <input id="name" placeholder="Zapatilla 343" autocomplete="off" />
+            <label class="prod-handle" for="handle">Handle
+              <input id="handle" readonly tabindex="-1" aria-readonly="true" autocomplete="off" />
+            </label>
+          </div>
+          <label class="fld">Estado
             <select id="status">
               <option value="active">active</option>
               <option value="draft">draft</option>
@@ -132,26 +207,38 @@
               <option value="archived">archivado</option>
             </select>
           </label>
-          <label>Nombre
-            <input id="name" placeholder="Zapatilla 343" autocomplete="off" />
+        </div>
+        <div class="prod-grid prod-grid-3" style="margin-top:10px;">
+          <label class="fld">
+            <span><i class="cat-dot" aria-hidden="true"></i>Categoría</span>
+            <select id="category">
+              <option>Calzado</option>
+              <option>Ropa</option>
+              <option>Otros</option>
+            </select>
           </label>
-          <label>Descripción
-            <textarea id="description" rows="3" lang="es" spellcheck="true" autocomplete="off" placeholder="Descripción del producto en español"></textarea>
-            <div class="desc-spell-toolbar">
-              <button type="button" id="desc-spell-btn" class="btn">Revisar ortografía</button>
-              <small class="hint">Español. El navegador también puede subrayar errores si tenés el diccionario instalado. Corrector: <a href="https://languagetool.org" target="_blank" rel="noopener">LanguageTool</a></small>
+          <div class="fld">
+            <label for="season">Temporada</label>
+            <div class="prod-inline">
+              <select id="season">
+                <option value="">Ninguno</option>
+                <option value="verano">Verano</option>
+                <option value="invierno">Invierno</option>
+              </select>
+              <button type="button" id="season-restore-btn" class="btn">Restaurar auto</button>
             </div>
-            <div id="desc-spell-results" class="desc-spell-results" hidden></div>
-          </label>
-          <label>Proveedor
-            <div style="display:flex;gap:6px;align-items:flex-start;">
-              <select id="supplier" style="flex:1;">
+            <small id="season-source-hint" class="hint">Asignación automática según Tag 1</small>
+          </div>
+          <div class="fld">
+            <label for="supplier">Proveedor</label>
+            <div class="prod-inline">
+              <select id="supplier">
                 <option value="">Sin proveedor</option>
               </select>
-              <button type="button" id="edit-supplier-btn" class="btn" style="white-space:nowrap;display:none;">Editar</button>
-              <button type="button" id="new-supplier-btn" class="btn" style="white-space:nowrap;">+ Nuevo</button>
+              <button type="button" id="edit-supplier-btn" class="btn" style="display:none;">Editar</button>
+              <button type="button" id="new-supplier-btn" class="btn">+ Nuevo</button>
             </div>
-            <div id="new-supplier-form" style="display:none;margin-top:6px;padding:8px;border:1px solid #ddd;border-radius:4px;background:#f9f9f9;">
+            <div id="new-supplier-form" style="display:none;padding:8px;border:1px solid #ddd;border-radius:4px;background:#f9f9f9;">
               <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:end;">
                 <div>
                   <label style="font-size:11px;color:#666;display:block;margin-bottom:2px;">Nombre</label>
@@ -167,7 +254,7 @@
                 </div>
               </div>
             </div>
-            <div id="edit-supplier-form" style="display:none;margin-top:6px;padding:8px;border:1px solid #ddd;border-radius:4px;background:#f9f9f9;">
+            <div id="edit-supplier-form" style="display:none;padding:8px;border:1px solid #ddd;border-radius:4px;background:#f9f9f9;">
               <div style="display:grid;grid-template-columns:1fr auto;gap:6px;align-items:end;">
                 <div>
                   <label style="font-size:11px;color:#666;display:block;margin-bottom:2px;">Código del proveedor</label>
@@ -179,246 +266,222 @@
                 </div>
               </div>
             </div>
-          </label>
-          <label id="size-chart-field" style="display:none;">Tabla ML (Mercado Libre)
-            <div style="display:flex;gap:6px;align-items:flex-start;flex-wrap:wrap;">
-              <select id="size-chart" style="flex:1;min-width:160px;" disabled>
-                <option value="">Cargando…</option>
-              </select>
-              <button type="button" id="size-chart-new-btn" class="btn" disabled title="Administración completa en Talles y calces → Tablas ML">+ Nueva</button>
-              <button type="button" id="size-chart-edit-btn" class="btn" disabled>Editar</button>
-              <button type="button" id="size-chart-duplicate-btn" class="btn" disabled>Duplicar</button>
-              <button type="button" id="size-chart-retry-btn" class="btn" style="display:none;">Reintentar</button>
-              <a href="./size-charts.html#ml" class="btn" style="text-decoration:none;display:inline-flex;align-items:center;">Módulo ML</a>
-            </div>
-            <small id="size-chart-hint" class="hint">Guía de medidas para Mercado Libre. No es el calce FYL ni corrige numeración comercial.</small>
-          </label>
-          <div id="product-fit-slot" style="grid-column:1/-1;"></div>
-          <label>Temporada
-            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
-              <select id="season" style="flex:1;min-width:120px;">
-                <option value="">Ninguno</option>
-                <option value="verano">Verano</option>
-                <option value="invierno">Invierno</option>
-              </select>
-              <button type="button" id="season-restore-btn" class="btn" style="white-space:nowrap;">Restaurar auto</button>
-            </div>
-            <small id="season-source-hint" class="hint">Asignación automática según Tag 1</small>
-          </label>
-          <div id="copy-specs-field" style="grid-column: 1 / -1;padding:8px;border:1px dashed #bbb;border-radius:6px;">
-            <label style="font-size:12px;display:block;margin-bottom:4px;">Copiar características de otro producto</label>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-              <input type="text" id="copy-specs-source" list="copy-specs-options" placeholder="Código o nombre del producto (ej. 363)" autocomplete="off" style="flex:1;min-width:200px;padding:5px;font-size:12px;" />
-              <datalist id="copy-specs-options"></datalist>
-              <button type="button" id="copy-specs-btn" class="btn" style="white-space:nowrap;">Copiar</button>
-            </div>
-            <small id="copy-specs-status" class="hint">Copia medidas, peso, materiales, altura de la base, género, marca y tabla de talles. No toca nombre, tags, colores ni precios.</small>
           </div>
-          <label style="grid-column: 1 / -1;">Peso y medidas
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-top:6px;">
-              <div>
-                <label style="font-size:11px;color:#666;margin-bottom:2px;display:block;">Alto (cm)</label>
-                <input id="dim-height" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="ej. 12" autocomplete="off" style="width:100%;" />
-              </div>
-              <div>
-                <label style="font-size:11px;color:#666;margin-bottom:2px;display:block;">Ancho (cm)</label>
-                <input id="dim-width" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="ej. 20" autocomplete="off" style="width:100%;" />
-              </div>
-              <div>
-                <label style="font-size:11px;color:#666;margin-bottom:2px;display:block;">Largo (cm)</label>
-                <input id="dim-length" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="ej. 30" autocomplete="off" style="width:100%;" />
-              </div>
-              <div>
-                <label style="font-size:11px;color:#666;margin-bottom:2px;display:block;">Peso (kg)</label>
-                <input id="dim-weight" type="number" step="0.001" min="0.001" inputmode="decimal" placeholder="ej. 0.450" autocomplete="off" style="width:100%;" />
-                <div style="display:flex;gap:4px;margin-top:4px;">
-                  <button type="button" class="btn weight-preset" data-weight="1" style="padding:2px 8px;font-size:11px;">1 kg</button>
-                  <button type="button" class="btn weight-preset" data-weight="1.2" style="padding:2px 8px;font-size:11px;">1,2 kg</button>
-                </div>
-              </div>
-            </div>
-            <small class="hint">Opcional. Medidas del producto/empaque. Vacío = sin dato.</small>
-          </label>
-          <div id="product-features-field" style="grid-column: 1 / -1; display:none;">
-            <label style="display:block;margin-bottom:4px;">Características (Calzado)</label>
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;">
-              <div>
-                <label style="font-size:11px;color:#666;margin-bottom:2px;display:block;">Material de la capellada</label>
-                <select id="feat-capellada" style="width:100%;padding:5px;font-size:11px">
-                  <option value="">-- Material de la capellada --</option>
-                </select>
-                <div style="display:flex;gap:4px;margin-top:4px;">
-                  <input type="text" id="feat-capellada-new" placeholder="Nuevo material…" style="flex:1;padding:4px;font-size:11px" autocomplete="off" />
-                  <button type="button" id="feat-capellada-create" class="btn" style="padding:4px 8px;font-size:11px;white-space:nowrap;">+ Crear</button>
-                </div>
-                <small class="hint">Por defecto: Cuero Sintético</small>
-              </div>
-              <div>
-                <label style="font-size:11px;color:#666;margin-bottom:2px;display:block;">Material de la base</label>
-                <div style="display:flex;gap:4px;align-items:center;">
-                  <select id="feat-base-material" style="flex:1;padding:5px;font-size:11px">
-                    <option value="">-- Material de la base --</option>
-                  </select>
-                  <button type="button" id="feat-base-material-default" class="btn" style="padding:4px 8px;font-size:11px;white-space:nowrap;" title="Marcar como predeterminado">☆ Default</button>
-                </div>
-                <div style="display:flex;gap:4px;margin-top:4px;">
-                  <input type="text" id="feat-base-material-new" placeholder="Nuevo material…" style="flex:1;padding:4px;font-size:11px" autocomplete="off" />
-                  <button type="button" id="feat-base-material-create" class="btn" style="padding:4px 8px;font-size:11px;white-space:nowrap;">+ Crear</button>
-                </div>
-                <small class="hint">La estrella marca el material de base predeterminado para productos nuevos</small>
-              </div>
-              <div>
-                <label style="font-size:11px;color:#666;margin-bottom:2px;display:block;">Altura de la base</label>
-                <select id="feat-base-altura" style="width:100%;padding:5px;font-size:11px">
-                  <option value="">-- Altura de la base --</option>
-                </select>
-                <div style="display:flex;gap:4px;margin-top:4px;">
-                  <input type="text" id="feat-base-altura-new" placeholder="Nueva altura… ej. 3 cm" style="flex:1;padding:4px;font-size:11px" autocomplete="off" />
-                  <button type="button" id="feat-base-altura-create" class="btn" style="padding:4px 8px;font-size:11px;white-space:nowrap;">+ Crear</button>
-                </div>
-                <small class="hint">Opciones guardadas para reutilizar</small>
-              </div>
-            </div>
+        </div>
+        <div class="fld prod-desc">
+          <label for="description">Descripción</label>
+          <textarea id="description" rows="2" lang="es" spellcheck="true" autocomplete="off" placeholder="Descripción del producto en español"></textarea>
+          <div class="desc-spell-toolbar">
+            <button type="button" id="desc-spell-btn" class="btn">Revisar ortografía</button>
+            <small class="hint">Español. También podés corregir con <a href="https://languagetool.org" target="_blank" rel="noopener">LanguageTool</a>.</small>
           </div>
-          <div id="meli-enable-field" style="grid-column: 1 / -1;">
-            <div id="meli-fields" style="display:none;margin-bottom:8px;">
-              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;">
-                <div>
-                  <label style="font-size:11px;color:#666;margin-bottom:2px;display:block;">Género (Mercado Libre)</label>
-                  <select id="meli-gender" style="width:100%;padding:5px;font-size:11px">
-                    <option value="">-- Género --</option>
-                    <option value="mujer">Mujer</option>
-                    <option value="hombre">Hombre</option>
-                    <option value="ninas">Niñas</option>
-                    <option value="ninos">Niños</option>
-                  </select>
-                </div>
-                <div>
-                  <label style="font-size:11px;color:#666;margin-bottom:2px;display:block;">Marca (Mercado Libre)</label>
-                  <div style="display:flex;gap:4px;">
-                    <input type="text" id="meli-brand" maxlength="255" placeholder="Vacío = FYL" style="flex:1;padding:5px;font-size:11px" autocomplete="off" />
-                    <button type="button" id="meli-brand-supplier" class="btn" style="padding:4px 8px;font-size:11px;white-space:nowrap;" title="Usar el nombre del proveedor como marca">Usar proveedor</button>
-                  </div>
-                  <small class="hint">Vacío = se publica como «FYL». Cargala solo si el zapato lleva otra marca.</small>
-                </div>
-              </div>
-            </div>
-            <label style="display:flex;flex-direction:row;gap:8px;align-items:center;justify-content:flex-start;cursor:pointer;">
-              <input type="checkbox" id="meli-enabled" style="padding:0;" />
-              <span>Habilitar en Mercado Libre</span>
+          <div id="desc-spell-results" class="desc-spell-results" hidden></div>
+        </div>
+        <div class="prod-price" data-cost-sensitive="global-pricing">
+          <div class="prod-sub">Costo y precio</div>
+          <div class="prod-grid prod-grid-2">
+            <label id="price-percentage-label" class="fld" data-cost-sensitive="global-pricing">Porcentaje de ganancia (%)
+              <input id="price-percentage" type="number" step="0.1" min="0" max="100" value="30" placeholder="30" />
+              <small id="price-percentage-hint" class="hint" data-cost-sensitive="global-pricing">Se aplica al costo para calcular el precio recomendado</small>
             </label>
-            <small id="meli-enabled-hint" class="hint"></small>
-          </div>
-          <label id="price-percentage-label" data-cost-sensitive="global-pricing">Porcentaje de ganancia (%)
-            <input id="price-percentage" type="number" step="0.1" min="0" max="100" value="30" placeholder="30" />
-            <small id="price-percentage-hint" class="hint" data-cost-sensitive="global-pricing">Porcentaje que se aplica al costo para calcular el precio recomendado</small>
-          </label>
-          <label id="logistic-amount-label" data-cost-sensitive="global-pricing">Monto logístico ($)
-            <input id="logistic-amount" type="text" inputmode="numeric" value="500" placeholder="500" autocomplete="off" />
-            <small id="logistic-amount-hint" class="hint" data-cost-sensitive="global-pricing">Monto fijo que se suma al costo y porcentaje</small>
-          </label>
-          <label style="grid-column: 1 / -1;">Tags Jerárquicos
-            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:6px;">
-              <div>
-                <label style="font-size:11px;color:#666;margin-bottom:2px;">Tags1 (Nivel 1)</label>
-                <select id="tag1-select" style="width:100%;padding:5px;font-size:11px">
-                  <option value="">-- Seleccionar Tags1 --</option>
-                </select>
-                <input type="text" id="tag1-new" placeholder="O crear nuevo..." style="width:100%;margin-top:3px;display:none;padding:4px;font-size:11px" />
-                <button type="button" id="tag1-create" class="btn" style="margin-top:3px;display:none;width:100%;padding:4px 8px;font-size:11px">Crear Tags1</button>
-              </div>
-              <div>
-                <label style="font-size:11px;color:#666;margin-bottom:2px;">Tags2 (Nivel 2)</label>
-                <select id="tag2-select" style="width:100%;padding:5px;font-size:11px" disabled>
-                  <option value="">-- Primero selecciona Tags1 --</option>
-                </select>
-                <input type="text" id="tag2-new" placeholder="O crear nuevo..." style="width:100%;margin-top:3px;display:none;padding:4px;font-size:11px" />
-                <button type="button" id="tag2-create" class="btn" style="margin-top:3px;display:none;width:100%;padding:4px 8px;font-size:11px">Crear Tags2</button>
-              </div>
-              <div>
-                <label style="font-size:11px;color:#666;margin-bottom:2px;">Tags3 (Nivel 3) - Máx 2</label>
-                <select id="tag3-select" style="width:100%;padding:5px;font-size:11px" disabled multiple>
-                  <option value="">-- Primero selecciona Tags1 --</option>
-                </select>
-                <input type="text" id="tag3-new" placeholder="O crear nuevo..." style="width:100%;margin-top:3px;display:none;padding:4px;font-size:11px" />
-                <button type="button" id="tag3-create" class="btn" style="margin-top:3px;display:none;width:100%;padding:4px 8px;font-size:11px">Crear Tags3</button>
-                <div id="tag3-chips" style="display:flex;gap:4px;flex-wrap:wrap;margin-top:4px;"></div>
-              </div>
-            </div>
-            <small class="hint">Tags1 y Tags2 definen la jerarquía. Hasta 2 Tags3 arriba (catálogo/Filtro3). Para crear «Frio» u otro tag nuevo sin elegir Tags2, usá «Crear detalle» en la sección de abajo.</small>
-          </label>
-          <div style="margin-top:8px;padding:8px;background:#f0f7ff;border:1px solid #3a6df0;border-radius:4px;">
-            <button type="button" id="auto-tags-btn" class="btn primary" style="width:100%;padding:8px;font-size:12px;">
-              🤖 Auto-tags con IA
-            </button>
-            <span id="auto-tags-status" style="display:block;margin-top:6px;font-size:11px;color:#666;"></span>
+            <label id="logistic-amount-label" class="fld" data-cost-sensitive="global-pricing">Monto logístico ($)
+              <input id="logistic-amount" type="text" inputmode="numeric" value="500" placeholder="500" autocomplete="off" />
+              <small id="logistic-amount-hint" class="hint" data-cost-sensitive="global-pricing">Monto fijo que se suma al costo y al porcentaje</small>
+            </label>
           </div>
         </div>
-      </fieldset>
+      </section>
 
-      <fieldset class="card" style="margin-top:8px;">
-        <legend>Detalles y Destacados (Tags3)</legend>
-        
-        <!-- Sección Details -->
-        <div style="margin-bottom:16px;">
-          <label style="font-weight:600;font-size:12px;display:block;margin-bottom:6px;">
-            Detalles (para similitud) - Ilimitados
-          </label>
-          <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
-            <input 
-              type="text" 
-              id="details-search" 
-              placeholder="Buscar detalles..." 
-              style="flex:1;min-width:140px;padding:6px;font-size:12px;border:1px solid #ddd;border-radius:4px;"
-            />
-            <input
-              type="text"
-              id="details-new"
-              placeholder="Crear detalle (ej. Frio)"
-              style="flex:1;min-width:140px;padding:6px;font-size:12px;border:1px solid #ddd;border-radius:4px;"
-            />
-            <button type="button" id="details-create" class="btn" style="padding:6px 12px;font-size:12px;white-space:nowrap;">
-              Crear detalle
-            </button>
+      <section class="card prod-block">
+        <div class="prod-block-title">
+          <h2>Clasificación</h2>
+          <div class="actions">
+            <button type="button" id="auto-tags-btn" class="btn primary">Auto-tags</button>
+            <span id="auto-tags-status"></span>
           </div>
-          <div 
-            id="details-list" 
-            style="max-height:200px;overflow-y:auto;border:1px solid #ddd;border-radius:4px;padding:8px;background:#fafafa;"
-          >
-            <div style="color:#666;font-size:11px;text-align:center;padding:8px;">
-              Cargando detalles disponibles...
+        </div>
+        <div class="prod-grid prod-grid-3">
+          <div class="fld">
+            <label for="tag1-select">Tags 1 · Rubro</label>
+            <select id="tag1-select">
+              <option value="">-- Seleccionar Tags1 --</option>
+            </select>
+            <input type="text" id="tag1-new" placeholder="O crear nuevo..." style="display:none;padding:4px;font-size:11px" />
+            <button type="button" id="tag1-create" class="btn" style="display:none;padding:4px 8px;font-size:11px">Crear Tags1</button>
+          </div>
+          <div class="fld">
+            <label for="tag2-select">Tags 2 · Tipo</label>
+            <select id="tag2-select" disabled>
+              <option value="">-- Primero selecciona Tags1 --</option>
+            </select>
+            <input type="text" id="tag2-new" placeholder="O crear nuevo..." style="display:none;padding:4px;font-size:11px" />
+            <button type="button" id="tag2-create" class="btn" style="display:none;padding:4px 8px;font-size:11px">Crear Tags2</button>
+          </div>
+          <div class="fld">
+            <label for="tag3-select">Tags 3 · Detalle (máx 2)</label>
+            <select id="tag3-select" disabled multiple>
+              <option value="">-- Primero selecciona Tags1 --</option>
+            </select>
+            <input type="text" id="tag3-new" placeholder="O crear nuevo..." style="display:none;padding:4px;font-size:11px" />
+            <button type="button" id="tag3-create" class="btn" style="display:none;padding:4px 8px;font-size:11px">Crear Tags3</button>
+            <div id="tag3-chips" style="display:flex;gap:4px;flex-wrap:wrap;"></div>
+          </div>
+        </div>
+        <small class="hint" style="display:block;margin-top:8px;">Tags 1 y 2 arman la jerarquía. Hasta 2 Tags 3 se ven en el catálogo. Para un tag nuevo sin Tags 2, usá «Crear detalle» abajo.</small>
+        <div class="prod-after-tags">
+          <div class="prod-details">
+            <div>
+              <label for="details-search" style="font-weight:700;font-size:12px;display:block;margin-bottom:6px;">Detalles (similitud, sin límite)</label>
+              <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+                <input type="text" id="details-search" placeholder="Buscar detalles..." style="flex:1;min-width:140px;" />
+                <input type="text" id="details-new" placeholder="Crear detalle (ej. Frio)" style="flex:1;min-width:140px;" />
+                <button type="button" id="details-create" class="btn">Crear detalle</button>
+              </div>
+              <div id="details-list" style="max-height:200px;overflow-y:auto;border:1px solid #ddd;border-radius:4px;padding:8px;background:#fafafa;">
+                <div style="color:#666;font-size:11px;text-align:center;padding:8px;">Cargando detalles disponibles...</div>
+              </div>
+              <small class="hint" style="display:block;margin-top:4px;">Marcá los que apliquen. El banner usa Detalles y/o Tags 3.</small>
+            </div>
+            <div>
+              <div style="font-weight:700;font-size:12px;margin-bottom:6px;">Destacados en el catálogo (máx 2)</div>
+              <div id="highlights-container" style="display:flex;gap:6px;flex-wrap:wrap;min-height:72px;padding:8px;border:1px solid #ddd;border-radius:4px;background:#f9f9f9;">
+                <div style="color:#666;font-size:11px;text-align:center;width:100%;padding:4px;">Elegí hasta 2 de los detalles marcados</div>
+              </div>
+              <small class="hint" style="display:block;margin-top:4px;">Solo se destacan detalles que ya estén marcados. Máximo 2.</small>
             </div>
           </div>
-          <small class="hint" style="display:block;margin-top:4px;">
-            Marcá los que apliquen o creá uno nuevo (ej. Frio). Ilimitados; el banner usa Detalles y/o Tags3 del producto.
-          </small>
+          <div style="margin-top:12px;">
+            <button type="button" id="save-details-highlights-btn" class="btn primary">Guardar detalles y destacados</button>
+            <span id="details-highlights-status" style="margin-left:8px;font-size:11px;"></span>
+          </div>
         </div>
+      </section>
 
-        <!-- Sección Highlights -->
-        <div>
-          <label style="font-weight:600;font-size:12px;display:block;margin-bottom:6px;">
-            Destacados (máx 2) - Se muestran en el catálogo
-          </label>
-          <div 
-            id="highlights-container" 
-            style="display:flex;gap:6px;flex-wrap:wrap;min-height:40px;padding:8px;border:1px solid #ddd;border-radius:4px;background:#f9f9f9;"
-          >
-            <div style="color:#666;font-size:11px;text-align:center;width:100%;padding:4px;">
-              Selecciona hasta 2 detalles de los seleccionados arriba
+      <section class="card prod-block">
+        <div class="prod-block-title">
+          <h2>Medidas y publicación</h2>
+        </div>
+        <div id="size-chart-field" class="fld" style="display:none;">
+          <label for="size-chart">Tabla ML (Mercado Libre)</label>
+          <div class="prod-inline wrap">
+            <select id="size-chart" disabled>
+              <option value="">Cargando…</option>
+            </select>
+            <button type="button" id="size-chart-new-btn" class="btn" disabled title="Administración completa en Talles y calces → Tablas ML">+ Nueva</button>
+            <button type="button" id="size-chart-edit-btn" class="btn" disabled>Editar</button>
+            <button type="button" id="size-chart-duplicate-btn" class="btn" disabled>Duplicar</button>
+            <button type="button" id="size-chart-retry-btn" class="btn" style="display:none;">Reintentar</button>
+            <a href="./size-charts.html#ml" class="btn" style="text-decoration:none;display:inline-flex;align-items:center;">Módulo ML</a>
+          </div>
+          <small id="size-chart-hint" class="hint">Guía de medidas para Mercado Libre. No es el calce FYL ni corrige numeración comercial.</small>
+        </div>
+        <div id="product-fit-slot"></div>
+        <div class="prod-sub">Peso y medidas</div>
+        <div class="prod-grid prod-grid-4">
+          <div class="fld">
+            <label for="dim-height">Alto (cm)</label>
+            <input id="dim-height" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="ej. 12" autocomplete="off" />
+          </div>
+          <div class="fld">
+            <label for="dim-width">Ancho (cm)</label>
+            <input id="dim-width" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="ej. 20" autocomplete="off" />
+          </div>
+          <div class="fld">
+            <label for="dim-length">Largo (cm)</label>
+            <input id="dim-length" type="number" step="0.01" min="0.01" inputmode="decimal" placeholder="ej. 30" autocomplete="off" />
+          </div>
+          <div class="fld">
+            <label for="dim-weight">Peso (kg)</label>
+            <input id="dim-weight" type="number" step="0.001" min="0.001" inputmode="decimal" placeholder="ej. 0.450" autocomplete="off" />
+            <div class="prod-inline">
+              <button type="button" class="btn weight-preset" data-weight="1">1 kg</button>
+              <button type="button" class="btn weight-preset" data-weight="1.2">1,2 kg</button>
             </div>
           </div>
-          <small class="hint" style="display:block;margin-top:4px;">
-            Solo puedes destacar detalles que ya estén seleccionados en "Detalles". Máximo 2.
-          </small>
+        </div>
+        <small class="hint" style="display:block;margin-top:6px;">Opcional. Medidas del producto o del empaque. Vacío = sin dato.</small>
+
+        <div id="product-features-field" style="display:none;margin-top:12px;">
+          <div class="prod-sub">Características (Calzado)</div>
+          <div class="prod-grid prod-grid-3">
+            <div>
+              <label style="font-size:11px;color:#666;margin-bottom:2px;display:block;">Material de la capellada</label>
+              <select id="feat-capellada" style="width:100%;padding:5px;font-size:11px">
+                <option value="">-- Material de la capellada --</option>
+              </select>
+              <div style="display:flex;gap:4px;margin-top:4px;">
+                <input type="text" id="feat-capellada-new" placeholder="Nuevo material…" style="flex:1;padding:4px;font-size:11px" autocomplete="off" />
+                <button type="button" id="feat-capellada-create" class="btn" style="padding:4px 8px;font-size:11px;white-space:nowrap;">+ Crear</button>
+              </div>
+              <small class="hint">Por defecto: Cuero Sintético</small>
+            </div>
+            <div>
+              <label style="font-size:11px;color:#666;margin-bottom:2px;display:block;">Material de la base</label>
+              <div style="display:flex;gap:4px;align-items:center;">
+                <select id="feat-base-material" style="flex:1;padding:5px;font-size:11px">
+                  <option value="">-- Material de la base --</option>
+                </select>
+                <button type="button" id="feat-base-material-default" class="btn" style="padding:4px 8px;font-size:11px;white-space:nowrap;" title="Marcar como predeterminado">☆ Default</button>
+              </div>
+              <div style="display:flex;gap:4px;margin-top:4px;">
+                <input type="text" id="feat-base-material-new" placeholder="Nuevo material…" style="flex:1;padding:4px;font-size:11px" autocomplete="off" />
+                <button type="button" id="feat-base-material-create" class="btn" style="padding:4px 8px;font-size:11px;white-space:nowrap;">+ Crear</button>
+              </div>
+              <small class="hint">La estrella marca el material de base predeterminado para productos nuevos</small>
+            </div>
+            <div>
+              <label style="font-size:11px;color:#666;margin-bottom:2px;display:block;">Altura de la base</label>
+              <select id="feat-base-altura" style="width:100%;padding:5px;font-size:11px">
+                <option value="">-- Altura de la base --</option>
+              </select>
+              <div style="display:flex;gap:4px;margin-top:4px;">
+                <input type="text" id="feat-base-altura-new" placeholder="Nueva altura… ej. 3 cm" style="flex:1;padding:4px;font-size:11px" autocomplete="off" />
+                <button type="button" id="feat-base-altura-create" class="btn" style="padding:4px 8px;font-size:11px;white-space:nowrap;">+ Crear</button>
+              </div>
+              <small class="hint">Opciones guardadas para reutilizar</small>
+            </div>
+          </div>
         </div>
 
-        <div style="margin-top:12px;">
-          <button type="button" id="save-details-highlights-btn" class="btn primary">
-            Guardar Detalles y Destacados
-          </button>
-          <span id="details-highlights-status" style="margin-left:8px;font-size:11px;"></span>
+        <div id="meli-enable-field" style="margin-top:12px;">
+          <div id="meli-fields" style="display:none;margin-bottom:8px;">
+            <div class="prod-sub">Mercado Libre</div>
+            <div class="prod-grid prod-grid-2">
+              <div class="fld">
+                <label for="meli-gender">Género</label>
+                <select id="meli-gender">
+                  <option value="">-- Género --</option>
+                  <option value="mujer">Mujer</option>
+                  <option value="hombre">Hombre</option>
+                  <option value="ninas">Niñas</option>
+                  <option value="ninos">Niños</option>
+                </select>
+              </div>
+              <div class="fld">
+                <label for="meli-brand">Marca</label>
+                <div class="prod-inline">
+                  <input type="text" id="meli-brand" maxlength="255" placeholder="Vacío = FYL" autocomplete="off" />
+                  <button type="button" id="meli-brand-supplier" class="btn" title="Usar el nombre del proveedor como marca">Usar proveedor</button>
+                </div>
+                <small class="hint">Vacío = se publica como «FYL». Cargala solo si el zapato lleva otra marca.</small>
+              </div>
+            </div>
+          </div>
+          <label class="prod-check">
+            <input type="checkbox" id="meli-enabled" />
+            <span>Habilitar en Mercado Libre</span>
+          </label>
+          <small id="meli-enabled-hint" class="hint"></small>
         </div>
-      </fieldset>
+
+        <div id="copy-specs-field" class="prod-copy">
+          <span class="prod-copy-label">Copiar ficha de otro</span>
+          <input type="text" id="copy-specs-source" list="copy-specs-options" placeholder="Código o nombre (ej. 363)" autocomplete="off" />
+          <button type="button" id="copy-specs-btn" class="btn">Copiar</button>
+          <small id="copy-specs-status" class="hint">Copia medidas, peso, materiales, altura de la base, género, marca y tabla de talles. No toca nombre, tags, colores ni precios.</small>
+        </div>
+        <datalist id="copy-specs-options"></datalist>
+      </section>
 
       <fieldset class="card" style="margin-top:8px;">
         <legend>Variantes</legend>
@@ -451,7 +514,7 @@
         </div>
       </fieldset>
 
-      <div class="actions" style="margin-top:8px">
+      <div class="actions prod-savebar">
         <button type="button" id="pre-save-btn" class="btn" style="background:#f59e0b;color:#fff;border-color:#d97706">
           💾 Pre-guardar
         </button>
@@ -465,6 +528,11 @@
         <span id="save-status"></span>
       </div>
     </form>
+  </div>
+
+  <div id="variant-image-preview" class="variant-preview" hidden>
+    <button type="button" class="variant-preview-close" id="variant-image-preview-close" aria-label="Cerrar">&times;</button>
+    <img id="variant-image-preview-img" alt="Imagen de la variante" />
   </div>
 
   <!-- Modal para cargar URLs -->
@@ -504,8 +572,63 @@
   <script type="module" src="../scripts/config.js"></script>
   <script defer src="../scripts/vendor/supabase-js.bundle.min.js?v=m260607"></script>
   <script type="module" src="../scripts/supabase-client.js?v=m260607"></script>
-  <script type="module" src="./products.js?v=m260607"></script>
+  <script type="module" src="./products.js?v=m260609-preview"></script>
   <datalist id="colors-datalist"></datalist>
   <datalist id="products-datalist"></datalist>
+  <script>
+    (function () {
+      const select = document.getElementById("category");
+      if (!select) return;
+      const paint = () => {
+        document.body.dataset.category = select.value || "Calzado";
+      };
+      const proto = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value");
+      if (proto && proto.get && proto.set) {
+        Object.defineProperty(select, "value", {
+          configurable: true,
+          get() { return proto.get.call(select); },
+          set(next) {
+            proto.set.call(select, next);
+            paint();
+          }
+        });
+      }
+      select.addEventListener("change", paint);
+      paint();
+
+      const nameSlot = document.getElementById("prod-sticky-name");
+      const nameInput = document.getElementById("name");
+      const results = document.getElementById("p-results");
+      const paintProductName = () => {
+        if (!nameSlot) return;
+        const typed = nameInput?.value?.trim() || "";
+        const chosen = results?.selectedOptions?.[0]?.textContent?.trim() || "";
+        const text = typed || (results?.value ? chosen : "");
+        nameSlot.textContent = text;
+        nameSlot.hidden = !text;
+      };
+      const hookValue = (el) => {
+        if (!el) return;
+        const proto = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value");
+        if (!proto || !proto.get || !proto.set) return;
+        Object.defineProperty(el, "value", {
+          configurable: true,
+          get() { return proto.get.call(el); },
+          set(next) {
+            proto.set.call(el, next);
+            paintProductName();
+          }
+        });
+      };
+      hookValue(nameInput);
+      hookValue(results);
+      nameInput?.addEventListener("input", paintProductName);
+      results?.addEventListener("change", paintProductName);
+      if (results) {
+        new MutationObserver(paintProductName).observe(results, { childList: true, subtree: true });
+      }
+      paintProductName();
+    })();
+  </script>
 </body>
 </html>

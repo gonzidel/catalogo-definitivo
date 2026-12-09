@@ -17,11 +17,11 @@
 | `/catalogo?sku=X` → `/producto/X` | Vigente |
 | `nj-gonzidel.vercel.app` | Fijado el 2026-11-26 en `dpl_8zNa4bzbiynjKKhNLykCJgMzLVP8` (mismo deploy que `www`). Cada deploy nuevo debe volver a fijarlo con `vercel alias set` (con autorización). |
 | Dónde vive el código | En `nj-main` después del merge de `feat/promociones-banner` (`2041b8c`, afiches negros y promo primero) más la fila 12 del admin. |
-| Admin legacy (Firebase `catalogo-fyl-test`, sirve `app.fylmoda.com.ar`) | Publicado el **2026-12-07** Fases 4–5 desde `feat/talles-fases-4-5` @ `5aa7dce` (`firebase deploy --only hosting --project catalogo-fyl-test`). SQL `422`+`422b` en fyl-core. Corrección comercial **restringida** (`FIT_COMMERCIAL_CORRECTION_ENABLED=false`) hasta Zebra física. Etiquetas Zebra sin cambios (solo talle comercial). Rollback admin: Firebase Hosting historial (versión Fases 2–3 del mismo día). Rollback SQL: `422_ROLLBACK_…`. Detalle: `docs/FASE4_5_CUTOVER_2026-12-07.md`. |
+| Admin legacy (Firebase `catalogo-fyl-test`, sirve `app.fylmoda.com.ar`) | Publicado el **2026-12-09** desde `feat/admin-productos-layout` @ `642f757` (`firebase deploy --only hosting --project catalogo-fyl-test`). El deploy contiene `origin/nj-main` (`04fd19b`), así que siguen las Fases 4–5 (despliegue previo `5aa7dce`). La ficha de productos quedó reorganizada: nombre fijo al desplazar, miniatura ampliable, handle solo lectura y fondo según categoría. Los costos siguen ocultos salvo super admin. SQL `422`+`422b` sin cambios. Corrección comercial **restringida** (`FIT_COMMERCIAL_CORRECTION_ENABLED=false`) hasta Zebra física. Rollback admin: Firebase Hosting → historial → la versión anterior a este release (Fases 4–5 del 2026-12-07). Esta ficha queda en `nj-main` con el merge de `feat/admin-productos-layout`. |
 
 ## Funcionalidades que cualquier deploy debe conservar
 
-`origin/nj-main` contiene las filas 1–12 y, con este merge, también el ajuste de afiches de `2041b8c`. Publicar una rama que no contenga `2041b8c` borra los afiches negros, el orden promo-primero y la medición del clic. El admin se publica solo desde un worktree limpio que contenga `origin/nj-main`.
+`origin/nj-main` contiene las filas 1–15 y el ajuste de afiches de `2041b8c`. Publicar una rama que no contenga `2041b8c` borra los afiches negros, el orden promo-primero y la medición del clic. El admin se publica solo desde un worktree limpio que contenga `origin/nj-main`. La fila 15 (ficha nueva de productos) entra a `nj-main` con este merge. Un admin publicado desde una base anterior a ese merge la borra.
 
 | # | Funcionalidad | Commits clave | Rama de origen | Marcador en el smoke |
 |---|---|---|---|---|
@@ -39,12 +39,13 @@
 | 12 | Admin legacy `/admin/products.html`: peso y medidas (alto/ancho/largo/peso), características de calzado (`product-features.js`), datos Mercado Libre (`product-meli.js`), tablas de talles ampliadas | recuperado de carpetas de staging Firebase que no eran repos git (Oct 27–28); commit `1a03086` | `fix/admin-restaurar-products-staging` | Sí (3 marcadores de admin) |
 | 13 | Admin módulo Talles y calces Fases 2–3 (analizador, maestras, historial; refs/bandas provisionales; SQL `421`) — sin tocar productos/stock/SKU/QR/pedidos/publicaciones ML | `c8da908` + `0b2c40b`; merge `ee64a6c` (PR #9) | `feat/talles-fases-2-3` → `nj-main` | Sí (2 marcadores admin: `size-charts.html`, `fit-analyzer-engine.js`) |
 | 14 | Fases 4–5: asignaciones FYL + equivalencias + bundle atómico (SQL `422`/`422b`); corrección comercial restringida hasta Zebra; admin en `app.fylmoda.com.ar` | `5aa7dce` (+ commits de la rama) | `feat/talles-fases-4-5` | Sí (`fit-save-atomic.js`, `fit-rollout-flags.js`) |
+| 15 | Admin `/admin/products.html`: ficha reorganizada (nombre fijo, miniatura ampliable, handle solo lectura, fondo por categoría). No cambia variantes, costos ni talles. | `ba862b2`, `642f757` | `feat/admin-productos-layout` → `nj-main` | Sí (`prod-sticky-name`) |
 
 Cada vez que una funcionalidad llega a producción: agregar fila acá **y** su marcador en `test/smoke-prod-nj-markers.mjs`.
 
 ## Rama que reúne todo
 
-`origin/nj-main`, con el merge de `feat/promociones-banner`, reúne las filas 1–12 y el ajuste de afiches de `2041b8c`. Esa es la base segura para el próximo deploy. `www` sigue en `dpl_8zNa4bzbiynjKKhNLykCJgMzLVP8`.
+`origin/nj-main`, con el merge de `feat/admin-productos-layout`, reúne las filas 1–15 y el ajuste de afiches de `2041b8c`. `www` sigue en `dpl_8zNa4bzbiynjKKhNLykCJgMzLVP8`.
 
 ## Antes de publicar (resumen; el detalle está en la regla)
 

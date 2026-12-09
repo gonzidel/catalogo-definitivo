@@ -1070,13 +1070,14 @@ function getImgThumb(img) {
  * @param {Object} img - Objeto con public_id y/o url/secure_url
  * @returns {string} URL optimizada
  */
-function getImgFull(img) {
+function getImgFull(img, width = 800) {
   if (!img) return "";
+  const size = Number(width) > 0 ? Number(width) : 800;
   
   // Si tiene public_id válido, usarlo para generar URL optimizada
   if (img.public_id && img.public_id.trim()) {
     try {
-      return cloudinaryOptimizedFromPublicId(img.public_id, 800, img.secure_url);
+      return cloudinaryOptimizedFromPublicId(img.public_id, size, img.secure_url);
     } catch (e) {
       console.warn("Error generando URL optimizada desde public_id:", e);
       // Continuar con fallback
@@ -1090,22 +1091,58 @@ function getImgFull(img) {
   // Si es URL de Cloudinary, aplicar transformación de forma segura
   if (url.includes("res.cloudinary.com") && url.includes("/image/upload/")) {
     // Verificar si ya tiene transformaciones para evitar duplicarlas
+    const sized = `w_${size}`;
     if (url.includes("/upload/f_") || url.includes("/upload/v")) {
       // Ya tiene transformaciones, solo ajustar el ancho si es necesario
-      if (!url.includes("w_800") && !url.includes("w_")) {
-        return url.replace("/upload/", `/upload/f_auto,q_auto,c_scale,w_800/`);
+      if (!url.includes(sized) && !url.includes("w_")) {
+        return url.replace("/upload/", `/upload/f_auto,q_auto,c_scale,${sized}/`);
       }
-      // Si ya tiene w_ pero no es 800, reemplazarlo
-      return url.replace(/w_\d+/, "w_800");
+      return url.replace(/w_\d+/, sized);
     } else {
       // No tiene transformaciones, agregarlas
-      return url.replace("/upload/", `/upload/f_auto,q_auto,c_scale,w_800/`);
+      return url.replace("/upload/", `/upload/f_auto,q_auto,c_scale,${sized}/`);
     }
   }
   
   // Si no es Cloudinary, devolver URL tal cual
   return url;
 }
+
+function openVariantImagePreview(url) {
+  const overlay = document.getElementById("variant-image-preview");
+  const image = document.getElementById("variant-image-preview-img");
+  if (!overlay || !image || !url) return;
+  image.alt = "Imagen de la variante";
+  image.src = url;
+  overlay.hidden = false;
+}
+
+function closeVariantImagePreview() {
+  const overlay = document.getElementById("variant-image-preview");
+  const image = document.getElementById("variant-image-preview-img");
+  if (overlay) overlay.hidden = true;
+  if (image) image.removeAttribute("src");
+}
+
+variantsTable?.addEventListener("click", (event) => {
+  const thumb = event.target.closest("img");
+  if (!thumb || !thumb.closest(".variant-image-item") || !variantsTable.contains(thumb)) return;
+  const url = thumb.dataset.fullUrl || thumb.currentSrc || thumb.src;
+  if (!url) return;
+  event.preventDefault();
+  event.stopPropagation();
+  openVariantImagePreview(url);
+});
+
+document.getElementById("variant-image-preview")?.addEventListener("click", (event) => {
+  if (event.target.closest("#variant-image-preview-img")) return;
+  closeVariantImagePreview();
+});
+
+document.addEventListener("keydown", (event) => {
+  const overlay = document.getElementById("variant-image-preview");
+  if (event.key === "Escape" && overlay && !overlay.hidden) closeVariantImagePreview();
+});
 
 // ========== FUNCIONES PARA GESTIÓN DE IMÁGENES (ORDEN + PRINCIPAL) ==========
 
@@ -1268,7 +1305,10 @@ function renderVariantImages(row, images) {
       object-fit: cover;
       border-radius: 3px;
       flex-shrink: 0;
+      cursor: zoom-in;
     `;
+    thumb.title = "Ver imagen";
+    thumb.dataset.fullUrl = getImgFull(img, 1400);
     thumb.onerror = () => {
       console.error(`❌ Error cargando imagen ${img.id}:`, thumbUrl);
       thumb.src = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Crect fill='%23ddd' width='40' height='40'/%3E%3Ctext x='50%25' y='50%25' text-anchor='middle' dy='.3em' fill='%23999' font-size='10'%3EError%3C/text%3E%3C/svg%3E";
@@ -5542,7 +5582,7 @@ async function renderHighlights() {
   if (selectedHighlightsIds.length === 0) {
     container.innerHTML = `
       <div style="color:#666;font-size:11px;text-align:center;width:100%;padding:4px;">
-        Selecciona hasta 2 detalles de los seleccionados arriba
+        Elegí hasta 2 de los detalles marcados
       </div>
     `;
     return;

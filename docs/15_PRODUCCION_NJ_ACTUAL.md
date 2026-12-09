@@ -1,4 +1,4 @@
-# 15 — Producción NJ: qué está publicado y qué no se puede pisar
+﻿# 15 — Producción NJ: qué está publicado y qué no se puede pisar
 
 **Para qué sirve:** es el registro vivo de lo que corre en `www.fylmoda.com.ar`. Todo agente lo lee **antes** de publicar y lo actualiza **en el mismo turno** en que publica. La regla que lo exige es `.cursor/rules/FYL-NJ-Deploy-No-Pisar.mdc`.
 **Por qué existe:** el 2026-11-24 y el 2026-11-26 se publicaron deploys construidos sobre `nj-main` pelado y borraron funcionalidades ya publicadas. Auditoría: `FYL-Obsidian/77-AUDITORIA-DEPLOYS-QUE-SE-PISAN-2026-11-26.md`.
@@ -17,7 +17,7 @@
 | `/catalogo?sku=X` → `/producto/X` | Vigente |
 | `nj-gonzidel.vercel.app` | Fijado el 2026-11-26 en `dpl_8zNa4bzbiynjKKhNLykCJgMzLVP8` (mismo deploy que `www`). Cada deploy nuevo debe volver a fijarlo con `vercel alias set` (con autorización). |
 | Dónde vive el código | En `nj-main` después del merge de `feat/promociones-banner` (`2041b8c`, afiches negros y promo primero) más la fila 12 del admin. |
-| Admin legacy (Firebase `catalogo-fyl-test`, sirve `app.fylmoda.com.ar`) | Publicado el **2026-12-09** desde `feat/talles-fases-4-5` @ `5bd6ee0` (`firebase deploy --only hosting --project catalogo-fyl-test`). Guía de calce + ficha de producto simplificada (Calce FYL: solo familia/perfil; **sin** curva comercial/política/config en `/products`; talles por variante). SQL `422`+`422b` en fyl-core. En `/admin/products` solo selector de tabla ML. Corrección comercial **restringida**. Rollback admin: Firebase Hosting historial. Detalle: `docs/FASE4_5_CUTOVER_2026-12-07.md`. |
+| Admin legacy (Firebase `catalogo-fyl-test`, sirve `app.fylmoda.com.ar`) | Publicado el **2026-12-09** desde `feat/talles-fases-4-5` @ `094cac0` (`firebase deploy --only hosting --project catalogo-fyl-test`). Guía de calce + ficha de producto simplificada (Calce FYL: solo familia/perfil; **sin** curva comercial/política/config en `/products`; talles por variante; la Guía sugiere tablas ML con los mismos talles del producto, asignación con botón). SQL `422`+`422b` en fyl-core. En `/admin/products` solo selector de tabla ML. Corrección comercial **restringida**. Rollback admin: Firebase Hosting historial. Detalle: `docs/FASE4_5_CUTOVER_2026-12-07.md`. |
 
 ## Funcionalidades que cualquier deploy debe conservar
 
@@ -63,3 +63,4 @@ npm run smoke:prod-nj                                        # contra www
 - **SQL con número repetido:** `383_home_feature_flags.sql` y `383_tv_local_settings.sql` comparten número. Revisar orden/aplicación antes de tocar `supabase/canonical`.
 - **Estado en producción de las migraciones 383 (ambas) y 411/411b:** *no verificado*. Ver `docs/12_PENDIENTES.md` ARQ-02.
 - **Flags temporales:** el banner dice `PROMO` (sin fecha de fin). Cuando termine la promo hay que poner `TEMP_MIN_ONE_ENABLED`, `TEMP_CYBER_BANNER` y los demás en `false` y actualizar los marcadores del smoke.
+

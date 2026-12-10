@@ -1255,9 +1255,9 @@ async function getOffersAndPromotionsForOrder(order, referenceDate) {
   };
 }
 
-// Cache de descuentos de ofertas/promos por pedido. La tarjeta lo calcula al dibujarse
-// (siempre en vivo); ticket y rótulo lo reutilizan para no hacer otra consulta a Supabase
-// justo antes de imprimir. Se invalida si cambian los ítems activos o pasan 10 minutos.
+// Cache de descuentos de ofertas/promos por pedido. La tarjeta lo calcula al dibujarse;
+// ticket, rótulo y nuevos dibujados (búsqueda) lo reutilizan para no consultar Supabase de
+// nuevo. Se invalida si cambian los ítems activos, pasan 10 minutos o se recarga la lista.
 const OFFERS_CACHE_TTL_MS = 10 * 60 * 1000;
 const orderOffersCache = new Map();
 
@@ -1292,6 +1292,9 @@ async function loadClosedOrders() {
     console.error("❌ Supabase no disponible");
     return;
   }
+
+  // Recarga real desde la base: descartar descuentos de ofertas calculados antes
+  orderOffersCache.clear();
 
   // Primero intentar con todas las columnas nuevas
   let selectFields = `
@@ -1516,7 +1519,9 @@ async function renderOrderCard(order) {
   }
 
   const customerEmail = customer.email || "Sin email";
-  const offersData = await getOffersForOrderCached(order, { forceFresh: true });
+  // Reusa el cálculo si ya está (buscar/filtrar vuelve a dibujar las tarjetas: antes era una
+  // consulta a Supabase por tarjeta en cada pulsación). loadClosedOrders() vacía el cache.
+  const offersData = await getOffersForOrderCached(order);
 
   const activeItems = getActiveOrderItems(order);
   const totalProducts = sumOrderItemQuantities(activeItems);
@@ -2137,14 +2142,37 @@ async function updateLabelsCount(orderId, count) {
   return queueLabelsCountSave(orderId, parseLabelsCount(count));
 }
 
-// Función para marcar rótulos como impresos
+// Refleja "rótulos impresos" al instante en memoria y en la tarjeta, sin recargar la lista:
+// el botón Finalizar se habilita acá. Antes esperaba una recarga completa (pedidos, clientes,
+// precios y una consulta de promos por tarjeta), que tardaba según la conexión.
+function applyLabelsPrintedLocally(orderId) {
+  const order = orders.find((o) => o.id === orderId);
+  if (order) order.labels_printed = true;
+
+  const card = document.querySelector(`.order-card[data-order-id="${orderId}"]`);
+  if (!card) return;
+
+  const labelsBadge = card.querySelectorAll('.labels-printed-badge')[0];
+  if (labelsBadge) {
+    labelsBadge.className = 'labels-printed-badge printed';
+    labelsBadge.textContent = '✅ Rótulos impresos';
+  }
+
+  // Misma condición que al dibujar la tarjeta: rótulos impresos + pedido finalizable
+  const finalizeBtn = card.querySelector('[data-finalize-order]');
+  if (finalizeBtn && order && canFinalizeClosedOrder(order)) {
+    finalizeBtn.disabled = false;
+  }
+}
+
+// Función para marcar rótulos como impresos. Devuelve true si quedó registrado.
 async function markLabelsPrinted(orderId) {
   if (!supabase) {
     supabase = await getSupabase();
   }
   if (!supabase) {
     alert("Error: No se pudo conectar con la base de datos.");
-    return;
+    return false;
   }
 
   const { error } = await supabase.rpc("rpc_mark_labels_printed", {
@@ -2163,21 +2191,22 @@ async function markLabelsPrinted(orderId) {
       if (updateError) {
         if (updateError.code === '42703') {
           alert("⚠️ La columna 'labels_printed' no existe aún. Por favor ejecuta el script SQL primero:\nsupabase/canonical/16_closed_orders_transport.sql");
-          return;
+          return false;
         }
         console.error("❌ Error marcando rótulos como impresos:", updateError);
         alert("No se pudo marcar los rótulos como impresos.");
-        return;
+        return false;
       }
     } else {
       console.error("❌ Error marcando rótulos como impresos:", error);
       alert("No se pudo marcar los rótulos como impresos: " + (error.message || 'Error desconocido'));
-      return;
+      return false;
     }
   }
 
   console.log("✅ Rótulos marcados como impresos");
-  await loadClosedOrders();
+  applyLabelsPrintedLocally(orderId);
+  return true;
 }
 
 // Función para revertir pedido a estado "picked"
@@ -3282,18 +3311,14 @@ function attachEventHandlers() {
         }
 
         // 3) Registro: con todo ya impreso, marcar rótulos y rotar nombre.
-        // markLabelsPrinted recarga la lista (varias consultas a Supabase): antes corría
-        // entre el rótulo y el ticket y hacía que el ticket tardara según la conexión.
+        // markLabelsPrinted ya no recarga la lista: habilita "Finalizar" al instante.
         if (labelsSuccess) {
           try {
             await markLabelsPrinted(orderId);
-            order.labels_printed = true;
             await afterLabelPrintSuccess(order);
           } catch (error) {
             console.error("❌ Error registrando rótulos impresos:", error);
           }
-          // La lista se recargó: volver a mostrar el ticket como impreso
-          if (ticketSuccess) markTicketPrintedUI(orderId);
         }
 
         // Mostrar resultado

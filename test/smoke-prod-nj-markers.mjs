@@ -154,6 +154,13 @@ const MARKERS = [
     expect: "resolveLabelsCountForPrint",
     admin: true,
   },
+  {
+    name: "Admin: Cerrados de envío habilita Finalizar sin recargar la lista (closed-orders)",
+    path: "/admin/closed-orders.js",
+    kind: "html",
+    expect: "applyLabelsPrintedLocally",
+    admin: true,
+  },
 ];
 
 async function check(marker) {

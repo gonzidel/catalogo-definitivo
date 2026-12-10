@@ -85,6 +85,20 @@ const MARKERS = [
     admin: true,
   },
   {
+    name: "Admin: Guía simplificada de calce (size-charts.html)",
+    path: "/admin/size-charts.html",
+    kind: "html",
+    expect: 'data-fit-tab="guide"',
+    admin: true,
+  },
+  {
+    name: "Admin: script Guía de calce",
+    path: "/admin/fit-guide-ui.js",
+    kind: "html",
+    expect: "appendFactoryCommercialLine",
+    admin: true,
+  },
+  {
     name: "Admin: motor fit analyzer Fases 2–3",
     path: "/admin/fit-analyzer-engine.js",
     kind: "html",
@@ -110,6 +124,20 @@ const MARKERS = [
     path: "/admin/products.html",
     kind: "html",
     expect: "prod-sticky-name",
+    admin: true,
+  },
+  {
+    name: "Admin: Guía sugiere tablas ML por talles del producto",
+    path: "/admin/fit-guide-ui.js",
+    kind: "html",
+    expect: "Tablas ML que ya coinciden con los talles",
+    admin: true,
+  },
+  {
+    name: "Admin: Calce FYL compacto en productos (estado rojo/verde)",
+    path: "/admin/product-fit-control.js",
+    kind: "html",
+    expect: "fit-pill",
     admin: true,
   },
 ];

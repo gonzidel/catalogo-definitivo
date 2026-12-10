@@ -226,6 +226,54 @@ export function searchProductsForFit(query, limit = 20) {
   });
 }
 
+/** Asigna products.size_chart_id (la guía ML). El trigger 378 exige tabla completa y no archivada. */
+export async function assignProductSizeChart(productId, chartId) {
+  if (!productId || !chartId) throw new Error("Producto y tabla son obligatorios.");
+  const { error } = await supabase
+    .from("products")
+    .update({ size_chart_id: chartId })
+    .eq("id", productId);
+  if (error) throw error;
+  return { product_id: productId, size_chart_id: chartId };
+}
+
+/** Miniatura principal del producto vía variant_images (sin tocar RPC 422). */
+export async function fetchProductThumbUrl(productId) {
+  if (!productId) return null;
+  const { data: variants, error: variantError } = await supabase
+    .from("product_variants")
+    .select("id")
+    .eq("product_id", productId)
+    .limit(12);
+  if (variantError) throw variantError;
+  const ids = (variants || []).map((row) => row.id).filter(Boolean);
+  if (!ids.length) return null;
+
+  const { data: images, error: imageError } = await supabase
+    .from("variant_images")
+    .select("url, public_id, is_main, position, variant_id")
+    .in("variant_id", ids)
+    .order("position", { ascending: true })
+    .limit(40);
+  if (imageError) throw imageError;
+  if (!images?.length) return null;
+
+  const preferred =
+    images.find((img) => img.is_main) ||
+    images.find((img) => img.url || img.public_id) ||
+    images[0];
+  if (!preferred) return null;
+
+  if (preferred.public_id) {
+    return `https://res.cloudinary.com/dnuedzuzm/image/upload/f_auto,q_auto,c_scale,w_200/${preferred.public_id}`;
+  }
+  const url = preferred.url || "";
+  if (url.includes("res.cloudinary.com") && url.includes("/image/upload/")) {
+    return url.replace("/upload/", "/upload/f_auto,q_auto,c_scale,w_200/");
+  }
+  return url || null;
+}
+
 export function getProductFit(productId) {
   return callFitRpc("rpc_admin_get_product_fit", { p_product_id: productId });
 }

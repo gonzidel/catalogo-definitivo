@@ -44,15 +44,16 @@ Art. 8000 (producto `437dd86d-…`): lista Suela/Negro = 28500; oferta activa so
 
 **335 (2026-09-04):** `rpc_checkout_cart()` cobra `get_effective_price(variant_id)`. `cart_items.price_snapshot` ya no es autoridad monetaria. Wrapper `rpc_checkout_cart(uuid, jsonb)` intacto (replay). Ver [[60-CHECKOUT-EFFECTIVE-PRICE-335-2026-09-04]].
 
-## Tablas de talles (EN EVALUACIÓN, 2026-10-10)
+## Tablas de talles / tabla ML (TÉCNICA VERIFICADA, revisada 2026-12-09)
 
-Guía de medidas orientativa por producto (`products.size_chart_id`). No es stock ni talle comercial. Requiere la migración 378 (ensayada, no aplicada).
+Guía de medidas por producto (`products.size_chart_id`). No es stock ni talle comercial; es la base con la que Mercado Libre calcula los talles y arma su guía. Migración 378 aplicada (más 402 y 420 para ML).
 
-- Gestión: `admin/size-charts.html` (tarjeta en el panel, permiso `products`).
-- En `admin/products.html`: selector "Tabla de talles", visible en Calzado o si el producto ya tiene una. Solo se pueden elegir tablas completas y activas. Si las RPC fallan, no se envía `size_chart_id` y el producto se guarda igual.
+- Gestión (CRUD completo): `admin/size-charts.html` → módulo **Talles y calces**, pestaña **Tablas ML** (tarjeta en el panel, permiso `products`).
+- En `admin/products.html`: selector **"Tabla ML (Mercado Libre)"**, visible en Calzado o si el producto ya tiene una. **Solo lista y asigna**: no se crea ni edita ahí (enlace "Administrar tablas"). Solo se pueden elegir tablas completas y activas. Si las RPC fallan, no se envía `size_chart_id` y el producto se guarda igual.
+- No hay asignación automática de `size_chart_id`: se elige a mano o desde la pestaña Guía.
 - Todo el acceso pasa por RPC `rpc_admin_*size_chart*`; no hay lectura directa de las tablas.
 
-Detalle, verificación, publicación y acople con ARQ-05 Fase 1: [[74-TABLAS-DE-TALLES-ADMIN-LEGACY-2026-10-10]].
+Detalle, integración con Mercado Libre, verificación, publicación y acople con ARQ-05 Fase 1: [[74-TABLAS-DE-TALLES-ADMIN-LEGACY-2026-10-10]].
 
 ## Costos y campos sensibles
 

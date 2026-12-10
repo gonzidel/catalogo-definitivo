@@ -1,6 +1,7 @@
 // admin/product-fit-control.js — Control de calce FYL para el formulario de producto.
 // Es independiente de product-size-chart.js: guía ML y calce FYL no se mezclan.
-import { buildCommercialCurve } from "./fit-analyzer-engine.js?v=m260607";
+// En Productos la ficha es mínima (familia + perfil). Los talles comerciales se
+// cargan por variante más abajo; la curva/corrección vive en la Guía de calce.
 import {
   fitErrorMessage,
   getProductFit,
@@ -25,15 +26,6 @@ function el(tag, props = {}, children = []) {
   }
   for (const child of children) if (child) node.appendChild(child);
   return node;
-}
-
-function splitSizes(value) {
-  return [...new Set(
-    String(value || "")
-      .split(/[\n,;]+/)
-      .map((item) => item.trim())
-      .filter(Boolean)
-  )];
 }
 
 function labelsFromMap(commercialToFactoryMap, policy) {
@@ -65,28 +57,52 @@ export function createProductFitControl({
   hasVariants = () => false,
   onApplyCommercialSizes = () => {},
 }) {
+  // hasVariants / onApplyCommercialSizes se conservan en la firma por compatibilidad
+  // con products.js; la curva comercial ya no se ofrece en esta ficha.
+  void hasVariants;
+  void onApplyCommercialSizes;
+
   const state = {
     loaded: false,
     loadError: null,
     families: [],
     configs: [],
     assignment: null,
-    curve: null,
   };
 
-  const section = el("section", { className: "section-card product-fit-control" });
+  const section = el("section", { className: "product-fit-control", "data-state": "none" });
   const family = el("select");
   const profile = el("select");
-  const config = el("select");
   const policy = el("select");
-  const status = el("div", { className: "fit-muted" });
-  const factorySizes = el("textarea", {
-    rows: 3,
-    placeholder: "Ej.: 35, 36, 37, 38 o 37/38",
-  });
-  const confirmCorrection = el("input", { type: "checkbox" });
-  const curveBox = el("div");
-  const newProductBox = el("div", { className: "fit-card" });
+  // Configuración reutilizable: no se muestra en la ficha; se conserva si el producto ya la traía.
+  const config = el("select");
+  const pill = el("span", { className: "fit-pill", text: "Sin asignar" });
+  const status = el("span", { className: "fit-foot-note" });
+
+  /** none = rojo (sin asignar) · pending = ámbar (elegido sin guardar) · assigned = verde (guardado). */
+  function refreshState() {
+    const saved = state.assignment;
+    const chosen = !!(family.value && profile.value);
+    const sameAsSaved =
+      !!saved &&
+      saved.family_code === family.value &&
+      saved.profile_code === profile.value &&
+      (saved.numbering_policy || "keep_original") === policy.value;
+    let stateName = "none";
+    let text = "Sin asignar";
+    if (chosen && sameAsSaved) {
+      stateName = "assigned";
+      text = `Asignado · Perfil ${profile.value}`;
+    } else if (chosen) {
+      stateName = "pending";
+      text = `Perfil ${profile.value} · sin guardar`;
+    } else if (saved) {
+      stateName = "pending";
+      text = "Se quitará al guardar";
+    }
+    section.dataset.state = stateName;
+    pill.textContent = text;
+  }
 
   function selectedConfig() {
     return state.configs.find((item) => item.id === config.value) || null;
@@ -119,73 +135,16 @@ export function createProductFitControl({
 
   function setEditable() {
     const editable = !!canEdit();
-    for (const control of [family, profile, config, policy, factorySizes, confirmCorrection, applyButton]) {
-      control.disabled = !editable;
-    }
+    family.disabled = !editable;
+    profile.disabled = !editable;
+    config.disabled = !editable;
+    policy.disabled = !editable;
   }
 
   function refreshVisibility() {
     const visible = getCategory() === "Calzado" || !!state.assignment;
     section.hidden = !visible;
-    newProductBox.hidden = !!getProductId() || !!hasVariants();
   }
-
-  function applyConfig() {
-    const reusable = selectedConfig();
-    if (!reusable) return;
-    family.value = reusable.family_code || "";
-    profile.value = reusable.profile_code || "";
-    policy.value = reusable.numbering_policy || "keep_original";
-    confirmCorrection.checked = policy.value !== "commercial_corrected";
-    previewCurve();
-  }
-
-  function previewCurve() {
-    const sizes = splitSizes(factorySizes.value);
-    state.curve = buildCommercialCurve({
-      factorySizes: sizes,
-      profileCode: profile.value || "C",
-      numberingPolicy: policy.value,
-      suggestedShift: defaultShift(),
-      confirmCorrection: confirmCorrection.checked,
-    });
-    curveBox.replaceChildren();
-    if (!sizes.length) {
-      curveBox.appendChild(el("p", { className: "fit-muted", text: "Ingresá talles de fábrica para previsualizar." }));
-      applyButton.disabled = true;
-      return;
-    }
-    curveBox.appendChild(
-      el("p", {
-        className: "fit-preview",
-        text: state.curve.rows
-          .map((row) => `${row.factory_size} fábrica → ${row.commercial_size} comercial`)
-          .join(" · "),
-      })
-    );
-    if (!state.curve.ready_to_persist) {
-      curveBox.appendChild(
-        el("div", {
-          className: "fit-banner",
-          text: "La corrección se muestra solo como sugerencia. Confirmala antes de aplicarla a los talles comerciales.",
-        })
-      );
-    }
-    applyButton.disabled = !canEdit() || !state.curve.ready_to_persist;
-  }
-
-  function applyCurve() {
-    if (!state.curve?.ready_to_persist) return;
-    onApplyCommercialSizes(state.curve.rows.map((row) => row.commercial_size));
-    status.textContent = "Talles comerciales aplicados a la UI. Guardá el producto para persistirlos.";
-  }
-
-  const applyButton = el("button", {
-    type: "button",
-    className: "btn-primary",
-    text: "Aplicar talles comerciales",
-    onClick: applyCurve,
-  });
 
   family.addEventListener("change", () => {
     if (!family.value) {
@@ -193,7 +152,7 @@ export function createProductFitControl({
       config.value = "";
       policy.value = "keep_original";
     }
-    previewCurve();
+    refreshState();
   });
   profile.addEventListener("change", () => {
     if (profile.value === "D") policy.value = "keep_original";
@@ -206,16 +165,9 @@ export function createProductFitControl({
     } else if (!commercialCorrectionAllowed() && policy.value === "commercial_corrected") {
       policy.value = "keep_original";
     }
-    confirmCorrection.checked = policy.value !== "commercial_corrected";
-    previewCurve();
+    refreshState();
   });
-  config.addEventListener("change", applyConfig);
-  policy.addEventListener("change", () => {
-    confirmCorrection.checked = policy.value !== "commercial_corrected";
-    previewCurve();
-  });
-  factorySizes.addEventListener("input", previewCurve);
-  confirmCorrection.addEventListener("change", previewCurve);
+  policy.addEventListener("change", refreshState);
 
   profile.append(
     el("option", { value: "", text: "Sin perfil" }),
@@ -226,50 +178,12 @@ export function createProductFitControl({
     el("option", {
       value: "commercial_corrected",
       text: commercialCorrectionAllowed()
-        ? commercialCorrectionSource() === "test"
-          ? "Numeración comercial corregida (modo prueba)"
-          : "Numeración comercial corregida"
+        ? "Numeración comercial corregida"
         : "Numeración comercial corregida (restringida)",
       disabled: !commercialCorrectionAllowed(),
     }),
     el("option", { value: "shared_base", text: "Base compartida" })
   );
-
-  newProductBox.append(
-    el("h3", { text: "Curva comercial para producto nuevo" }),
-    el("p", {
-      className: "fit-muted",
-      text: commercialCorrectionAllowed()
-        ? "1) Elegí familia/perfil. 2) Ingresá la curva de fábrica. 3) Confirmá la comercial sugerida. 4) Aplicá y usá Generar en cada color. No hace falta crear talles originales. Podés excluir talles por color con ✕ antes de guardar."
-        : "Corrección comercial restringida para uso general. Asigná perfil/familia con numeración original. Para prueba local: abrí products.html?fit_commercial_test=1",
-    }),
-    el("label", {}, [el("span", { text: "Talles de fábrica" }), factorySizes]),
-    el("label", { className: "fit-radio" }, [
-      confirmCorrection,
-      el("span", { text: "Confirmo aplicar la corrección sugerida a la numeración comercial" }),
-    ]),
-    curveBox,
-    applyButton,
-    el("p", {
-      className: "fit-muted",
-      text: "Si ya guardaste variantes, no se renombra su numeración. Los colores nuevos reutilizan la curva comercial confirmada (sin segunda corrección).",
-    })
-  );
-
-  if (!commercialCorrectionAllowed()) {
-    factorySizes.disabled = true;
-    confirmCorrection.disabled = true;
-    applyButton.disabled = true;
-    newProductBox.hidden = true;
-  }
-
-  const testBanner =
-    commercialCorrectionSource() === "test"
-      ? el("div", {
-          className: "fit-banner",
-          text: "MODO PRUEBA (solo este navegador): corrección comercial habilitada temporalmente. El flag global sigue en false. Desactivar: ?fit_commercial_test=0 o localStorage.removeItem('fyl_fit_commercial_test').",
-        })
-      : null;
 
   if (typeof window !== "undefined") {
     window.fylFitCommercialTest = {
@@ -279,29 +193,30 @@ export function createProductFitControl({
     };
   }
 
-  const sectionChildren = [
-    el("h3", { text: "Calce FYL" }),
-    testBanner,
-    el("div", {
-      className: "fit-banner",
-      text: "Calce FYL describe cómo calza el producto. Guía ML (size_chart_id) orienta medidas: son controles separados.",
-    }),
-    el("div", { className: "fit-grid" }, [
+  function baseStatus() {
+    return commercialCorrectionSource() === "test" ? "Modo prueba (solo este navegador)." : "";
+  }
+  status.textContent = baseStatus();
+
+  section.append(
+    el("div", { className: "fit-head" }, [
+      el("h3", { text: "Calce FYL" }),
+      pill,
+      el("a", {
+        className: "fit-guide-link",
+        href: "./size-charts.html#guide",
+        text: "Abrir Guía de calce",
+        target: "_blank",
+        rel: "noopener",
+      }),
+    ]),
+    el("div", { className: "fit-row" }, [
       el("label", {}, [el("span", { text: "Familia" }), family]),
       el("label", {}, [el("span", { text: "Perfil A–D" }), profile]),
-      el("label", {}, [el("span", { text: "Configuración reutilizable (opcional)" }), config]),
       el("label", {}, [el("span", { text: "Política de numeración" }), policy]),
     ]),
-    el("a", {
-      href: "./size-charts.html#analyzer",
-      text: "Abrir analizador de calce FYL",
-      target: "_blank",
-      rel: "noopener",
-    }),
-    status,
-    newProductBox,
-  ].filter(Boolean);
-  section.append(...sectionChildren);
+    status
+  );
 
   async function init() {
     state.loaded = false;
@@ -344,12 +259,11 @@ export function createProductFitControl({
       profile.value = state.assignment?.profile_code || "";
       config.value = state.assignment?.reusable_config_id || "";
       policy.value = state.assignment?.numbering_policy || "keep_original";
-      status.textContent = state.assignment
-        ? `Asignación actual: perfil ${state.assignment.profile_code} · ${state.assignment.numbering_policy}.`
-        : "Sin asignación FYL. La guía ML, si existe, no se modifica.";
+      status.textContent = baseStatus();
     } catch (error) {
       status.textContent = fitErrorMessage(error);
     }
+    refreshState();
     refreshVisibility();
   }
 
@@ -359,10 +273,8 @@ export function createProductFitControl({
     profile.value = "";
     config.value = "";
     policy.value = "keep_original";
-    factorySizes.value = "";
-    confirmCorrection.checked = policy.value !== "commercial_corrected";
-    status.textContent = "Sin asignación FYL.";
-    previewCurve();
+    status.textContent = baseStatus();
+    refreshState();
     refreshVisibility();
   }
 
@@ -371,15 +283,23 @@ export function createProductFitControl({
     const reusable = selectedConfig();
     const profileCode = profile.value || reusable?.profile_code;
     if (!profileCode) return null;
+    let numberingPolicy = policy.value || "keep_original";
+    if (
+      !commercialCorrectionAllowed() &&
+      numberingPolicy === "commercial_corrected" &&
+      state.assignment?.numbering_policy !== "commercial_corrected"
+    ) {
+      numberingPolicy = "keep_original";
+    }
     return {
       product_id: productIdOverride || getProductId() || undefined,
       family_code: family.value,
       profile_code: profileCode,
       reusable_config_id: config.value || undefined,
-      numbering_policy: policy.value,
+      numbering_policy: numberingPolicy,
       suggested_shift: defaultShift(),
       reference_status: reusable?.reference_status || "provisional",
-      base_type: reusable?.base_type || (policy.value === "shared_base" ? "compartida" : "individual"),
+      base_type: reusable?.base_type || (numberingPolicy === "shared_base" ? "compartida" : "individual"),
       source: config.value ? "reusable_config" : "direct_profile",
       reason: state.assignment ? "Actualización desde ficha de producto" : "Alta desde ficha de producto",
       allow_overwrite: !!state.assignment,
@@ -387,17 +307,13 @@ export function createProductFitControl({
   }
 
   function getCurveLabelMap() {
-    if (!state.curve?.rows?.length) return null;
-    return state.curve.rows.map((row) => ({
-      commercial_size: row.commercial_size,
-      factory_size: row.factory_size,
-      numbering_policy: policy.value,
-    }));
+    // La curva ya no se arma en Productos (talles por variante / Guía).
+    return null;
   }
 
   function getLabelsPayload(commercialToFactoryMap, productIdOverride) {
-    const source = commercialToFactoryMap || getCurveLabelMap();
-    const labels = labelsFromMap(source, policy.value);
+    if (!commercialToFactoryMap) return null;
+    const labels = labelsFromMap(commercialToFactoryMap, policy.value);
     const productId = productIdOverride || getProductId();
     if (!productId || !labels.length) return null;
     return {

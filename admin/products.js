@@ -8670,3 +8670,56 @@ function initDescriptionSpellChecker() {
 }
 
 initDescriptionSpellChecker();
+
+/** Vuelve desde Guía de calce con talles comerciales pendientes de cargar. */
+async function applyFitGuidePendingSizes() {
+  const params = new URLSearchParams(location.search || "");
+  const productFromQuery = params.get("fit_guide_product");
+  let pending = null;
+  try {
+    pending = JSON.parse(sessionStorage.getItem("fyl_fit_guide_pending_sizes") || "null");
+  } catch {
+    pending = null;
+  }
+  if (!pending?.productId || !Array.isArray(pending.commercialSizes) || !pending.commercialSizes.length) {
+    return;
+  }
+  if (productFromQuery && productFromQuery !== pending.productId) return;
+
+  try {
+    await loadProductById(pending.productId);
+  } catch (error) {
+    console.warn("[fit-guide] no se pudo abrir el producto pendiente:", error);
+    return;
+  }
+
+  const alreadyHasSizes = Array.from(variantsTable?.querySelectorAll("tr") || []).some((row) =>
+    row.querySelector(".v-sizes")?.value?.trim()
+  );
+  if (!alreadyHasSizes) {
+    applyCommercialSizesToVariantRows(pending.commercialSizes, { force: true });
+  }
+
+  const eq = (pending.rows || [])
+    .map((row) =>
+      row.factory_size === row.commercial_size
+        ? String(row.commercial_size)
+        : `${row.factory_size} → ${row.commercial_size}`
+    )
+    .join(", ");
+  if (statusEl) {
+    statusEl.textContent = alreadyHasSizes
+      ? `Producto abierto desde Guía. Ya tenía talles; revisá equivalencias: ${eq}`
+      : `Talles comerciales preparados desde Guía (${eq}). Revisá colores y guardá.`;
+    statusEl.style.color = "#166534";
+  }
+  try {
+    sessionStorage.removeItem("fyl_fit_guide_pending_sizes");
+  } catch {
+    /* ignore */
+  }
+}
+
+applyFitGuidePendingSizes().catch((error) => {
+  console.warn("[fit-guide] pending sizes:", error);
+});

@@ -147,6 +147,13 @@ const MARKERS = [
     expect: "fit-pill",
     admin: true,
   },
+  {
+    name: "Admin: Cerrados de envío imprime con la cantidad de rótulos de pantalla (closed-orders)",
+    path: "/admin/closed-orders.js",
+    kind: "html",
+    expect: "resolveLabelsCountForPrint",
+    admin: true,
+  },
 ];
 
 async function check(marker) {

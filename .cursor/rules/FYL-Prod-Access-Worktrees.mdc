@@ -1,0 +1,32 @@
+---
+alwaysApply: true
+---
+
+# FYL: acceso a producción desde un worktree / rama
+
+Un worktree o rama nueva **no trae** `.env`, ni sesión del admin, ni login del navegador. No pedirle credenciales al usuario ni decir "no tengo acceso a la base": las credenciales viven en la carpeta base y el dueño autorizó usarlas (2026-12-10).
+
+## Dónde están (no copiarlas al repo ni imprimirlas)
+
+- `E:\PROYECTOS\CATALOGO DEFINITIVO\backend\.env` → `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` (formato `sb_secret_...`, proyecto `fyl-core` `dtfznewwvsadkorxwzft`).
+- `E:\PROYECTOS\CATALOGO DEFINITIVO\.env.local` → `SUPABASE_ANON_KEY`.
+- Hay otros `.env*` en `E:\PROYECTOS` (copias, `nj\.env.local`): primero la carpeta base. Leer solo los **nombres** de variables para ubicarlas; nunca volcar valores a la salida, al chat, a docs, a commits ni a logs.
+
+## Cómo usarlas
+
+Helper reutilizable: `supabase/tools/prod-access.mjs` (`restGet` para leer, `adminRpc` para RPC como super_admin).
+
+1. **Lectura de datos** (`SELECT` vía REST con la clave de servicio): permitida sin aprobación (ver `FYL-Supabase-Production-Safety.mdc`).
+   - Usar **Node** (`fetch`), no `Invoke-RestMethod` de PowerShell: su User-Agent de navegador hace que Supabase rechace la clave secreta (`Forbidden use of secret API key in browser`).
+   - PostgREST corta en 1000 filas: paginar con `Range` (el helper ya lo hace).
+   - Las tablas de talles tienen `REVOKE` para roles comunes: probar primero una lectura; si una tabla no responde, no forzar grants.
+2. **RPC de admin** (`rpc_admin_*`, p. ej. `rpc_admin_save_size_chart`): exigen `auth.uid()` de un admin, la clave de servicio sola **no** sirve. El helper genera una sesión del super_admin (`public.admins.role = 'super_admin'`) con `auth/v1/admin/generate_link` + `auth/v1/verify` y llama al RPC con ese token. Es el mismo camino que el editor del admin, así que respeta validaciones, hashes (migración 420) y auditoría. No se envía ningún mail.
+3. El editor web del admin (`app.fylmoda.com.ar/admin`) pide login (Google o email); el agente no lo tiene. Para escribir datos usar el punto 2, no intentar loguearse.
+
+## Límites (siguen valiendo)
+
+- **Escribir** (`adminRpc` que modifique datos, `INSERT/UPDATE/DELETE`, DDL, grants, storage, secrets): solo con aprobación explícita del usuario sobre el comando/payload **exacto**, con riesgo, rollback y verificación posterior (`FYL-Supabase-Production-Safety.mdc`). Que el usuario diga "sacá las credenciales de la carpeta base" autoriza el acceso, no un cambio concreto que no vio.
+- Nada de checkout, stock, pedidos, carritos, clientes, RLS o auth sin esa aprobación.
+- Si hay duda entre dos caminos, elegir el más acotado: un RPC existente antes que SQL directo; no saltarse hashes/triggers con `INSERT` directo.
+- Mencionar siempre en la respuesta qué credencial se usó y para qué (sin mostrar su valor), y registrar el cambio hecho en la nota de `docs/FYL-Obsidian/` correspondiente.
+- Si se sospecha que una clave se expuso (impresa, commiteada), avisar al usuario para rotarla.

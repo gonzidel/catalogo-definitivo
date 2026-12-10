@@ -15,13 +15,21 @@ import {
   searchProductsForFit,
 } from "./fit-module-api.js?v=m260607";
 import { commercialCorrectionAllowed } from "./fit-rollout-flags.js?v=m260607";
-import { getSizeChart, listSizeCharts, saveSizeChart } from "./size-charts-shared.js?v=m260607";
+import {
+  getFootReference,
+  getSizeChart,
+  listSizeCharts,
+  saveSizeChart,
+} from "./size-charts-shared.js?v=m260607";
 import { formatCm, parseCm, sizeChartErrorMessage } from "./size-charts-core.js?v=m260607";
 import {
   buildMlChartDraft,
   chartMatchesSizes,
+  compareProfileWithPreview,
   prefilterCompatibleCharts,
+  previewChartForMl,
   sizeKeySet,
+  sortMatchesByProfile,
 } from "./fit-guide-ml-chart.js?v=m260607";
 import { can } from "./auth-state.js?v=m260607";
 
@@ -118,6 +126,7 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     mlChart: null, // { id, name, version, isComplete, assigned, existing }
     mlBusy: false,
     mlMatches: { key: "", loading: false, items: [], error: null }, // tablas ML que ya calzan con los talles
+    currentLink: null, // { chartId, preview, loading }: cómo publica ML la tabla ya asignada
   };
 
   const wrap = el("div", { className: "fit-guide" });
@@ -404,6 +413,55 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     }
   }
 
+  /** Perfil FYL con el que se compara el corrimiento de ML (decisión de la Guía o el ya asignado). */
+  function activeProfile() {
+    return state.decisionProfile || state.product?.fit_profile_code || "";
+  }
+
+  /** Cómo publicaría ML una tabla (solo lectura). null si no se puede leer la referencia de pie. */
+  async function previewForChart(detail, chartId) {
+    try {
+      const ref = await getFootReference(chartId || null);
+      const allowance = ref?.chart_allowance_cm != null ? Number(ref.chart_allowance_cm) : Number(ref?.insole_to_foot_cm) || 0;
+      return previewChartForMl(detail, allowance, ref?.standard || []);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Carga cómo publica ML la tabla ya asignada al producto (una vez por tabla). */
+  function refreshCurrentLink() {
+    const chartId = state.product?.size_chart_id || null;
+    if (!chartId) {
+      state.currentLink = null;
+      return;
+    }
+    if (state.currentLink?.chartId === chartId) return;
+    state.currentLink = { chartId, preview: null, loading: true };
+    getSizeChart(chartId)
+      .then((detail) => previewForChart(detail, chartId))
+      .then((preview) => {
+        if (state.currentLink?.chartId !== chartId) return;
+        state.currentLink = { chartId, preview, loading: false };
+        paintMlCard();
+      })
+      .catch(() => {
+        if (state.currentLink?.chartId !== chartId) return;
+        state.currentLink = { chartId, preview: null, loading: false };
+        paintMlCard();
+      });
+  }
+
+  /** Línea de texto con el vínculo perfil FYL ↔ corrimiento ML. */
+  function linkLine(preview, profile) {
+    if (!preview) return null;
+    const result = compareProfileWithPreview(preview, profile);
+    return el("p", {
+      className: result.status === "match" || result.status === "no_profile" ? "fit-muted" : "fit-warn",
+      text: `${result.status === "match" ? "✓ " : result.status === "mismatch" || result.status === "error" ? "⚠ " : ""}${result.text}`,
+    });
+  }
+
   /** Busca tablas ML completas cuyos talles coinciden exactamente con la curva (solo lectura). */
   async function refreshMlMatches(sizes) {
     const item = state.product;
@@ -424,14 +482,16 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
         candidates.map((chart) => getSizeChart(chart.id).then((detail) => ({ chart, detail })))
       );
       if (state.mlMatches.key !== key) return;
-      const items = details
-        .filter(({ detail }) => chartMatchesSizes(detail, sizes))
-        .map(({ chart, detail }) => ({
+      const matching = details.filter(({ detail }) => chartMatchesSizes(detail, sizes));
+      const items = await Promise.all(
+        matching.map(async ({ chart, detail }) => ({
           id: chart.id,
           name: detail?.name || chart.name,
           version: detail?.version ?? chart.version,
           productsCount: Number(chart.products_count) || 0,
-        }));
+          preview: await previewForChart(detail, chart.id),
+        }))
+      );
       state.mlMatches = { key, loading: false, items, error: null };
     } catch (error) {
       if (state.mlMatches.key !== key) return;
@@ -442,6 +502,11 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
 
   /** Elige una tabla existente (ya completa y compatible) y la asigna al producto. */
   async function assignExistingChart(match) {
+    const link = match.preview ? compareProfileWithPreview(match.preview, activeProfile()) : null;
+    if (link?.status === "mismatch") {
+      const proceed = window.confirm(`${link.text}\n\n¿Asignar esta tabla igual?`);
+      if (!proceed) return;
+    }
     state.mlChart = {
       id: match.id,
       name: match.name,
@@ -526,6 +591,7 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     const curveRows = getMlCurveRows();
     const hasChart = !!item.size_chart_id;
     refreshMlMatches(curveRows.map((row) => row.commercial_size));
+    refreshCurrentLink();
 
     const matchesBlock = (() => {
       if (!curveRows.length) return null;
@@ -544,9 +610,10 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
           el("strong", { text: curveRows.map((row) => row.commercial_size).join(", ") }),
           document.createTextNode(":"),
         ]),
-        ...items.map((match) => {
+        ...sortMatchesByProfile(items, activeProfile()).map((match) => {
           const isCurrent = item.size_chart_id === match.id;
-          return el("div", { className: "fit-assign-row" }, [
+          return el("div", { className: "fit-ml-match" }, [
+            el("div", { className: "fit-assign-row" }, [
             el("span", { className: "fit-muted" }, [
               el("strong", { text: match.name }),
               document.createTextNode(` · ${match.productsCount} producto(s)`),
@@ -565,6 +632,8 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
               role: "status",
               hidden: !(isCurrent || (state.mlChart?.id === match.id && state.mlChart.assigned)),
             }),
+            ]),
+            linkLine(match.preview, activeProfile()),
           ]);
         }),
       ]);
@@ -601,6 +670,7 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
           text: hasChart ? state.chartName || "asignada" : "no tiene asignada",
         }),
       ]),
+      hasChart ? linkLine(state.currentLink?.preview, activeProfile()) : null,
       el("p", {
         className: "fit-muted",
         text: "Se crea con los talles comerciales de la curva. Solo el talle medido lleva medida; el resto queda vacío hasta completarlo. Una tabla incompleta no se puede asignar.",
@@ -673,6 +743,7 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
       state.decisionProfile = profileSelect.value;
       clearAssignCheck();
       paintRecommendation();
+      paintMlCard();
     });
 
     const headline = analysis.auto_profile_code
@@ -767,6 +838,7 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     state.mlChart = null;
     state.mlBusy = false;
     state.mlMatches = { key: "", loading: false, items: [], error: null };
+    state.currentLink = null;
     clearAssignCheck();
     recommendCard.hidden = true;
     paintProductCard();

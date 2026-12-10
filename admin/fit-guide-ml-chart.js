@@ -3,10 +3,88 @@
 import {
   MAX_NAME_LENGTH,
   formatCm,
+  mlSizeNotice,
   normalizeSizeLabel,
+  previewMlSizes,
   sizeKey,
   validateChartForm,
 } from "./size-charts-core.js?v=m260607";
+
+/**
+ * Corrimiento con el que Mercado Libre publica cada perfil de calce FYL (NEGOCIO CONFIRMADO 2026-10-28/29:
+ * un único corrimiento por tabla, solo hacia abajo). El perfil D (calza grande) conserva los números marcados.
+ * El perfil no se envía a ML: el corrimiento sale de las medidas de la tabla (mapFootToSizes).
+ */
+export const PROFILE_ML_SHIFT = Object.freeze({ A: -2, B: -1, C: 0, D: 0 });
+
+/** Cómo publicaría ML una tabla (mismo cálculo que meli-chart / mapFootToSizes@v1). */
+export function previewChartForMl(chartDetail, allowanceCm, standard) {
+  const rows = (chartDetail?.rows || []).map((row) => ({ label: row.size_label, cm: row.measure_cm }));
+  return previewMlSizes(rows, chartDetail?.measure_type, allowanceCm, standard);
+}
+
+/**
+ * Compara el corrimiento que publicaría ML con el que corresponde al perfil FYL del producto.
+ * @returns {{ status: "match"|"mismatch"|"no_profile"|"error", shift: number|null, expectedShift: number|null,
+ *   examples: string, text: string }}
+ */
+export function compareProfileWithPreview(preview, profileCode) {
+  const expected = PROFILE_ML_SHIFT[profileCode] ?? null;
+  if (!preview) return { status: "unknown", shift: null, expectedShift: expected, examples: "", text: "" };
+  if (!preview.ok) {
+    const notice = mlSizeNotice(preview);
+    return {
+      status: "error",
+      shift: null,
+      expectedShift: expected,
+      examples: "",
+      text: notice?.text || "No se puede calcular cómo publica Mercado Libre esta tabla.",
+    };
+  }
+  const examples = preview.rows
+    .slice(0, 3)
+    .map((row) => `${row.label} → ${row.mlSize}`)
+    .join(", ");
+  const published =
+    preview.shift === 0
+      ? "Publica en Mercado Libre con el mismo número"
+      : `Publica en Mercado Libre corrido ${preview.shift} (${examples}${preview.rows.length > 3 ? "…" : ""})`;
+  if (expected == null) {
+    return { status: "no_profile", shift: preview.shift, expectedShift: null, examples, text: `${published}.` };
+  }
+  if (preview.shift === expected) {
+    return {
+      status: "match",
+      shift: preview.shift,
+      expectedShift: expected,
+      examples,
+      text: `${published}: coincide con el perfil ${profileCodeLabel(profileCode)}.`,
+    };
+  }
+  return {
+    status: "mismatch",
+    shift: preview.shift,
+    expectedShift: expected,
+    examples,
+    text: `${published}, pero el perfil ${profileCodeLabel(profileCode)} corresponde a corrimiento ${expected}. Revisá las medidas o el perfil.`,
+  };
+}
+
+/** Las tablas que coinciden con el perfil van primero; el resto conserva su orden. */
+export function sortMatchesByProfile(matches, profileCode) {
+  const rank = (match) => {
+    const status = compareProfileWithPreview(match?.preview, profileCode).status;
+    return status === "match" ? 0 : status === "mismatch" ? 2 : 1;
+  };
+  return [...(matches || [])]
+    .map((match, index) => ({ match, index, rank: rank(match) }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map(({ match }) => match);
+}
+
+function profileCodeLabel(code) {
+  return String(code || "").toUpperCase();
+}
 
 const METHOD_TO_MEASURE_TYPE = Object.freeze({
   plantilla_interna: "largo_plantilla",

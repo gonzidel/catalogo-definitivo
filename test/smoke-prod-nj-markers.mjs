@@ -126,6 +126,20 @@ const MARKERS = [
     expect: "prod-sticky-name",
     admin: true,
   },
+  {
+    name: "Admin: Guía sugiere tablas ML por talles del producto",
+    path: "/admin/fit-guide-ui.js",
+    kind: "html",
+    expect: "Tablas ML que ya coinciden con los talles",
+    admin: true,
+  },
+  {
+    name: "Admin: Calce FYL compacto en productos (estado rojo/verde)",
+    path: "/admin/product-fit-control.js",
+    kind: "html",
+    expect: "fit-pill",
+    admin: true,
+  },
 ];
 
 async function check(marker) {

@@ -50,12 +50,6 @@ function labelsFromMap(commercialToFactoryMap, policy) {
   }));
 }
 
-function policyLabel(policy) {
-  if (policy === "commercial_corrected") return "numeración comercial corregida";
-  if (policy === "shared_base") return "base compartida";
-  return "numeración original";
-}
-
 export function createProductFitControl({
   getProductId,
   canEdit,
@@ -76,13 +70,39 @@ export function createProductFitControl({
     assignment: null,
   };
 
-  const section = el("section", { className: "section-card product-fit-control" });
+  const section = el("section", { className: "product-fit-control", "data-state": "none" });
   const family = el("select");
   const profile = el("select");
-  // Controles avanzados: se conservan en estado/payload, no se muestran en la ficha.
-  const config = el("select");
   const policy = el("select");
-  const status = el("div", { className: "fit-muted" });
+  // Configuración reutilizable: no se muestra en la ficha; se conserva si el producto ya la traía.
+  const config = el("select");
+  const pill = el("span", { className: "fit-pill", text: "Sin asignar" });
+  const status = el("span", { className: "fit-foot-note" });
+
+  /** none = rojo (sin asignar) · pending = ámbar (elegido sin guardar) · assigned = verde (guardado). */
+  function refreshState() {
+    const saved = state.assignment;
+    const chosen = !!(family.value && profile.value);
+    const sameAsSaved =
+      !!saved &&
+      saved.family_code === family.value &&
+      saved.profile_code === profile.value &&
+      (saved.numbering_policy || "keep_original") === policy.value;
+    let stateName = "none";
+    let text = "Sin asignar";
+    if (chosen && sameAsSaved) {
+      stateName = "assigned";
+      text = `Asignado · Perfil ${profile.value}`;
+    } else if (chosen) {
+      stateName = "pending";
+      text = `Perfil ${profile.value} · sin guardar`;
+    } else if (saved) {
+      stateName = "pending";
+      text = "Se quitará al guardar";
+    }
+    section.dataset.state = stateName;
+    pill.textContent = text;
+  }
 
   function selectedConfig() {
     return state.configs.find((item) => item.id === config.value) || null;
@@ -132,6 +152,7 @@ export function createProductFitControl({
       config.value = "";
       policy.value = "keep_original";
     }
+    refreshState();
   });
   profile.addEventListener("change", () => {
     if (profile.value === "D") policy.value = "keep_original";
@@ -144,7 +165,9 @@ export function createProductFitControl({
     } else if (!commercialCorrectionAllowed() && policy.value === "commercial_corrected") {
       policy.value = "keep_original";
     }
+    refreshState();
   });
+  policy.addEventListener("change", refreshState);
 
   profile.append(
     el("option", { value: "", text: "Sin perfil" }),
@@ -154,7 +177,9 @@ export function createProductFitControl({
     el("option", { value: "keep_original", text: "Mantener numeración original" }),
     el("option", {
       value: "commercial_corrected",
-      text: "Numeración comercial corregida",
+      text: commercialCorrectionAllowed()
+        ? "Numeración comercial corregida"
+        : "Numeración comercial corregida (restringida)",
       disabled: !commercialCorrectionAllowed(),
     }),
     el("option", { value: "shared_base", text: "Base compartida" })
@@ -168,34 +193,29 @@ export function createProductFitControl({
     };
   }
 
-  const testBanner =
-    commercialCorrectionSource() === "test"
-      ? el("div", {
-          className: "fit-banner",
-          text: "MODO PRUEBA (solo este navegador): corrección comercial habilitada en Guía/Analizador. En Productos no se muestra curva: los talles se cargan por variante. Desactivar: ?fit_commercial_test=0",
-        })
-      : null;
+  function baseStatus() {
+    return commercialCorrectionSource() === "test" ? "Modo prueba (solo este navegador)." : "";
+  }
+  status.textContent = baseStatus();
 
   section.append(
-    ...[
+    el("div", { className: "fit-head" }, [
       el("h3", { text: "Calce FYL" }),
-      testBanner,
-      el("div", {
-        className: "fit-banner",
-        text: "Calce FYL describe cómo calza. Los talles se cargan por color más abajo; tabla ML y medición en la Guía de calce.",
-      }),
-      el("div", { className: "fit-grid" }, [
-        el("label", {}, [el("span", { text: "Familia" }), family]),
-        el("label", {}, [el("span", { text: "Perfil A–D" }), profile]),
-      ]),
+      pill,
       el("a", {
+        className: "fit-guide-link",
         href: "./size-charts.html#guide",
         text: "Abrir Guía de calce",
         target: "_blank",
         rel: "noopener",
       }),
-      status,
-    ].filter(Boolean)
+    ]),
+    el("div", { className: "fit-row" }, [
+      el("label", {}, [el("span", { text: "Familia" }), family]),
+      el("label", {}, [el("span", { text: "Perfil A–D" }), profile]),
+      el("label", {}, [el("span", { text: "Política de numeración" }), policy]),
+    ]),
+    status
   );
 
   async function init() {
@@ -239,12 +259,11 @@ export function createProductFitControl({
       profile.value = state.assignment?.profile_code || "";
       config.value = state.assignment?.reusable_config_id || "";
       policy.value = state.assignment?.numbering_policy || "keep_original";
-      status.textContent = state.assignment
-        ? `Asignación actual: perfil ${state.assignment.profile_code} · ${policyLabel(state.assignment.numbering_policy)}.`
-        : "Sin asignación FYL. Usá la Guía de calce para medir y asignar.";
+      status.textContent = baseStatus();
     } catch (error) {
       status.textContent = fitErrorMessage(error);
     }
+    refreshState();
     refreshVisibility();
   }
 
@@ -254,7 +273,8 @@ export function createProductFitControl({
     profile.value = "";
     config.value = "";
     policy.value = "keep_original";
-    status.textContent = "Sin asignación FYL. Podés fijar familia/perfil acá o hacerlo desde la Guía.";
+    status.textContent = baseStatus();
+    refreshState();
     refreshVisibility();
   }
 

@@ -136,6 +136,22 @@
     .prod-inline{display:flex;gap:6px;align-items:center;min-width:0}
     .prod-inline.wrap{flex-wrap:wrap}
     .prod-inline > select,.prod-inline > input{flex:1;min-width:0}
+    /* Calce FYL (product-fit-control.js): rojo = sin asignar · ámbar = sin guardar · verde = asignado */
+    .product-fit-control{margin-top:10px;padding:8px 10px;border:1px solid #fca5a5;border-left-width:4px;border-radius:8px;background:#fef2f2}
+    .product-fit-control[data-state="pending"]{border-color:#fcd34d;background:#fffbeb}
+    .product-fit-control[data-state="assigned"]{border-color:#86efac;background:#f0fdf4}
+    .product-fit-control .fit-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+    .product-fit-control .fit-head h3{margin:0;font-size:13px}
+    .product-fit-control .fit-pill{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:#fee2e2;color:#991b1b}
+    .product-fit-control[data-state="pending"] .fit-pill{background:#fef3c7;color:#92400e}
+    .product-fit-control[data-state="assigned"] .fit-pill{background:#dcfce7;color:#166534}
+    .product-fit-control .fit-guide-link{margin-left:auto;font-size:11px}
+    .product-fit-control .fit-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:6px}
+    .product-fit-control .fit-row label{display:flex;flex-direction:column;gap:3px;min-width:0;font-size:11px;font-weight:700;color:#374151}
+    .product-fit-control .fit-row select{width:100%;box-sizing:border-box}
+    .product-fit-control .fit-foot-note{display:block;margin-top:4px;font-size:11px;color:#6b7280}
+    .product-fit-control .fit-foot-note:empty{display:none}
+    @media (max-width:640px){.product-fit-control .fit-row{grid-template-columns:1fr}}
     .prod-desc{margin-top:10px}
     #description{min-height:64px}
     .desc-spell-toolbar .hint{font-weight:400}

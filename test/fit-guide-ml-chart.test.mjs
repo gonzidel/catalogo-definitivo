@@ -5,10 +5,14 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   buildMlChartDraft,
+  PROFILE_ML_SHIFT,
   chartMatchesSizes,
+  compareProfileWithPreview,
   measureTypeForMethod,
   prefilterCompatibleCharts,
+  previewChartForMl,
   sizeKeySet,
+  sortMatchesByProfile,
   suggestChartName,
 } from "../admin/fit-guide-ml-chart.js";
 
@@ -131,4 +135,61 @@ test("la Guía sugiere tablas ML por talles y asigna con un botón (sin asignar 
   assert.match(ui, /async function assignExistingChart/);
   // La asignación sigue pasando por assignMlChart (confirmación si ya hay otra tabla).
   assert.match(ui, /await assignMlChart\(\);\s*\n\s*\}/);
+});
+
+// ---- Vínculo perfil FYL <-> corrimiento de Mercado Libre ----
+const standard = [34, 35, 36, 37, 38, 39, 40].map((size) => ({ size, foot_cm: Math.round((22.5 + (size - 36) * 0.667) * 100) / 100 }));
+const chartFor = (cms) => ({
+  measure_type: "largo_pie",
+  rows: ["36", "37", "38"].map((size_label, i) => ({ size_label, measure_cm: cms[i] })),
+});
+
+test("el corrimiento de ML sale de las medidas: perfil A=-2, B=-1, C/D=0", () => {
+  assert.deepEqual({ ...PROFILE_ML_SHIFT }, { A: -2, B: -1, C: 0, D: 0 });
+  const a = previewChartForMl(chartFor([21.2, 21.8, 22.5]), 0, standard);
+  const b = previewChartForMl(chartFor([21.8, 22.5, 23.2]), 0, standard);
+  const c = previewChartForMl(chartFor([22.5, 23.2, 23.8]), 0, standard);
+  assert.equal(a.shift, -2);
+  assert.equal(b.shift, -1);
+  assert.equal(c.shift, 0);
+  assert.equal(compareProfileWithPreview(a, "A").status, "match");
+  assert.equal(compareProfileWithPreview(b, "B").status, "match");
+  assert.equal(compareProfileWithPreview(c, "C").status, "match");
+  assert.equal(compareProfileWithPreview(c, "D").status, "match");
+});
+
+test("avisa cuando el perfil FYL no coincide con el corrimiento de la tabla", () => {
+  const b = previewChartForMl(chartFor([21.8, 22.5, 23.2]), 0, standard);
+  const result = compareProfileWithPreview(b, "A");
+  assert.equal(result.status, "mismatch");
+  assert.equal(result.shift, -1);
+  assert.equal(result.expectedShift, -2);
+  assert.match(result.text, /perfil A/);
+});
+
+test("talles dobles o sin referencia no revientan: error o desconocido", () => {
+  const doubles = previewChartForMl(
+    { measure_type: "largo_pie", rows: [{ size_label: "35/36", measure_cm: 22 }] },
+    0,
+    standard
+  );
+  assert.equal(compareProfileWithPreview(doubles, "B").status, "error");
+  assert.equal(compareProfileWithPreview(null, "B").status, "unknown");
+  assert.equal(compareProfileWithPreview(previewChartForMl(chartFor([22.5, 23.2, 23.8]), 0, standard), "").status, "no_profile");
+});
+
+test("las tablas que coinciden con el perfil se ordenan primero", () => {
+  const items = [
+    { id: "x", preview: previewChartForMl(chartFor([22.5, 23.2, 23.8]), 0, standard) },
+    { id: "sin", preview: null },
+    { id: "b", preview: previewChartForMl(chartFor([21.8, 22.5, 23.2]), 0, standard) },
+  ];
+  assert.deepEqual(sortMatchesByProfile(items, "B").map((m) => m.id), ["b", "sin", "x"]);
+});
+
+test("la Guía muestra el vínculo con ML y pide confirmar si el perfil no coincide", () => {
+  const ui = read("admin/fit-guide-ui.js");
+  assert.match(ui, /compareProfileWithPreview/);
+  assert.match(ui, /¿Asignar esta tabla igual\?/);
+  assert.match(ui, /refreshCurrentLink/);
 });

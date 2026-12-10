@@ -134,6 +134,13 @@ const MARKERS = [
     admin: true,
   },
   {
+    name: "Guia: vinculo perfil FYL con corrimiento ML",
+    path: "/admin/fit-guide-ui.js",
+    kind: "html",
+    expect: "compareProfileWithPreview",
+    admin: true,
+  },
+  {
     name: "Admin: Calce FYL compacto en productos (estado rojo/verde)",
     path: "/admin/product-fit-control.js",
     kind: "html",

@@ -196,6 +196,20 @@ const MARKERS = [
     expect: "productNameMatchesManualTerm",
     admin: true,
   },
+  {
+    name: "Admin: Banner especial con colores editables",
+    path: "/admin/curated-banner-admin.js",
+    kind: "html",
+    expect: "accentColor",
+    admin: true,
+  },
+  {
+    name: "Admin: Banner especial no cierra al clic fuera",
+    path: "/admin/curated-banner-admin.js",
+    kind: "html",
+    expect: "No cerrar al clic fuera",
+    admin: true,
+  },
 ];
 
 async function check(marker) {

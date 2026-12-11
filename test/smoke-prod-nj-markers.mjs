@@ -154,6 +154,34 @@ const MARKERS = [
     expect: "fit-pill",
     admin: true,
   },
+  {
+    name: "Admin: Cerrados de envío imprime con la cantidad de rótulos de pantalla (closed-orders)",
+    path: "/admin/closed-orders.js",
+    kind: "html",
+    expect: "resolveLabelsCountForPrint",
+    admin: true,
+  },
+  {
+    name: "Admin: Cerrados de envío habilita Finalizar sin recargar la lista (closed-orders)",
+    path: "/admin/closed-orders.js",
+    kind: "html",
+    expect: "applyLabelsPrintedLocally",
+    admin: true,
+  },
+  {
+    name: "Admin: Publicaciones actualiza check sin re-buscar la lista",
+    path: "/admin/publications.js",
+    kind: "html",
+    expect: "refreshProductCardSelectionUI",
+    admin: true,
+  },
+  {
+    name: "Admin: Publicaciones pestaña Promociones para Sheet",
+    path: "/admin/publications.js",
+    kind: "html",
+    expect: "buildPromoExportRows",
+    admin: true,
+  },
 ];
 
 async function check(marker) {

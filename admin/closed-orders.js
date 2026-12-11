@@ -240,26 +240,50 @@ function getClosedOrderUnitPrice(item) {
 
 // QZ Tray: conexión vía qz-printing.js
 
+// Nombre de impresora ya resuelto (TSC / POS-80). Evita pedirle la lista de impresoras
+// al agente local en cada impresión. Se limpia ante cualquier error de impresión.
+const PRINTER_NAME_CACHE_TTL_MS = 5 * 60 * 1000;
+const printerNameCache = new Map();
+
+function clearPrinterNameCache() {
+  printerNameCache.clear();
+}
+
+async function resolvePrinterName(cacheKey, matchers, notFoundMessage) {
+  const cached = printerNameCache.get(cacheKey);
+  if (cached && Date.now() - cached.at < PRINTER_NAME_CACHE_TTL_MS) {
+    return cached.name;
+  }
+
+  const printers = await qz.printers.find();
+  console.log("🖨️ Impresoras disponibles:", printers);
+
+  let printerName = null;
+  for (const matcher of matchers) {
+    printerName = printers.find((p) => matcher.test(p));
+    if (printerName) break;
+  }
+
+  if (!printerName) {
+    console.error(`❌ No se encontró la impresora ${cacheKey} en la lista:`, printers);
+    throw new Error(notFoundMessage);
+  }
+
+  console.log(`✅ Impresora ${cacheKey} seleccionada:`, printerName);
+  printerNameCache.set(cacheKey, { name: printerName, at: Date.now() });
+  return printerName;
+}
+
 async function qzGetPrinterConfigTsc() {
   await qzConnect();
 
-  const printers = await qz.printers.find();
-  console.log("🖨️ Impresoras disponibles en QZ:", printers);
-
   // Buscar cualquier impresora que tenga "tsc" o "te210" en el nombre
-  const printerName =
-    printers.find(p => /tsc/i.test(p)) ||
-    printers.find(p => /te210/i.test(p));
-
-  if (!printerName) {
-    console.error("❌ No se encontró una impresora TSC en la lista:", printers);
-    throw new Error(
-      "No se encontró una impresora TSC en la lista de QZ Tray. " +
-      "Verificá que la TSC TE210 aparezca en el menú Printers de QZ."
-    );
-  }
-
-  console.log("✅ Impresora TSC seleccionada:", printerName);
+  const printerName = await resolvePrinterName(
+    "TSC",
+    [/tsc/i, /te210/i],
+    "No se encontró una impresora TSC en la lista del agente de impresión. " +
+      "Verificá que la TSC TE210 aparezca en Impresoras de Windows."
+  );
   return qz.configs.create(printerName);
 }
 
@@ -282,21 +306,13 @@ async function qzGetPrinterConfig() {
 async function qzGetPrinterConfigPos80() {
   await qzConnect();
 
-  const printers = await qz.printers.find();
-  console.log("🖨️ Impresoras disponibles en QZ:", printers);
-
   // Buscar impresora POS-80 (case-insensitive, busca "pos-80" o "pos80")
-  const printerName = printers.find(p => /pos-80/i.test(p) || /pos80/i.test(p));
-
-  if (!printerName) {
-    console.error("❌ No se encontró la impresora POS-80 en la lista:", printers);
-    throw new Error(
-      "No se encontró la impresora POS-80 en la lista de QZ Tray. " +
-      "Verificá que la POS-80 aparezca en el menú Printers de QZ."
-    );
-  }
-
-  console.log("✅ Impresora POS-80 seleccionada:", printerName);
+  const printerName = await resolvePrinterName(
+    "POS-80",
+    [/pos-80/i, /pos80/i],
+    "No se encontró la impresora POS-80 en la lista del agente de impresión. " +
+      "Verificá que la POS-80 aparezca en Impresoras de Windows."
+  );
   return qz.configs.create(printerName);
 }
 
@@ -599,6 +615,7 @@ async function printTscShippingLabel(shippingLabel, copies = 1) {
     console.log(`✅ ${copies} rótulo(s) enviado(s) a la impresora TSC`);
     return true;
   } catch (err) {
+    clearPrinterNameCache();
     console.error("❌ Error imprimiendo rótulo TSC:", err);
     console.error("❌ Detalles del error:", {
       message: err.message,
@@ -717,7 +734,7 @@ async function prepareShippingLabelFromOrder(order) {
   // el ticket y el detalle del pedido. No usar order.total_amount directo: puede no tener
   // aplicado el descuento de promociones 2x1/2xMonto (bug corregido 2026-07-23 en
   // order-creator.js/rpc_checkout_cart, aún pendiente en pedidos históricos).
-  const offersData = await getOffersAndPromotionsForOrder(order);
+  const offersData = await getOffersForOrderCached(order);
   const productsSubtotal = activeItems.reduce(
     (sum, item) => sum + (item.quantity || 0) * getClosedOrderUnitPrice(item),
     0
@@ -1238,6 +1255,34 @@ async function getOffersAndPromotionsForOrder(order, referenceDate) {
   };
 }
 
+// Cache de descuentos de ofertas/promos por pedido. La tarjeta lo calcula al dibujarse;
+// ticket, rótulo y nuevos dibujados (búsqueda) lo reutilizan para no consultar Supabase de
+// nuevo. Se invalida si cambian los ítems activos, pasan 10 minutos o se recarga la lista.
+const OFFERS_CACHE_TTL_MS = 10 * 60 * 1000;
+const orderOffersCache = new Map();
+
+function orderOffersSignature(order) {
+  return getActiveOrderItems(order)
+    .map((it) => `${it.id}:${it.variant_id || ""}:${it.quantity || 0}:${it.price_snapshot ?? ""}`)
+    .join("|");
+}
+
+async function getOffersForOrderCached(order, { forceFresh = false } = {}) {
+  const signature = orderOffersSignature(order);
+  const hit = orderOffersCache.get(order.id);
+  if (
+    !forceFresh &&
+    hit &&
+    hit.signature === signature &&
+    Date.now() - hit.at < OFFERS_CACHE_TTL_MS
+  ) {
+    return hit.data;
+  }
+  const data = await getOffersAndPromotionsForOrder(order);
+  orderOffersCache.set(order.id, { signature, at: Date.now(), data });
+  return data;
+}
+
 // Función para cargar pedidos cerrados
 async function loadClosedOrders() {
   if (!supabase) {
@@ -1247,6 +1292,9 @@ async function loadClosedOrders() {
     console.error("❌ Supabase no disponible");
     return;
   }
+
+  // Recarga real desde la base: descartar descuentos de ofertas calculados antes
+  orderOffersCache.clear();
 
   // Primero intentar con todas las columnas nuevas
   let selectFields = `
@@ -1471,7 +1519,9 @@ async function renderOrderCard(order) {
   }
 
   const customerEmail = customer.email || "Sin email";
-  const offersData = await getOffersAndPromotionsForOrder(order);
+  // Reusa el cálculo si ya está (buscar/filtrar vuelve a dibujar las tarjetas: antes era una
+  // consulta a Supabase por tarjeta en cada pulsación). loadClosedOrders() vacía el cache.
+  const offersData = await getOffersForOrderCached(order);
 
   const activeItems = getActiveOrderItems(order);
   const totalProducts = sumOrderItemQuantities(activeItems);
@@ -1976,58 +2026,153 @@ async function createNewTransport(name, details) {
   return data;
 }
 
-// Función para actualizar cantidad de rótulos
-async function updateLabelsCount(orderId, count) {
-  if (!supabase) {
-    supabase = await getSupabase();
-  }
-  if (!supabase) {
-    alert("Error: No se pudo conectar con la base de datos.");
-    return;
-  }
+// Guarda la cantidad de rótulos en la base. Devuelve true/false (no recarga la lista).
+async function persistLabelsCount(orderId, count) {
+  try {
+    if (!supabase) {
+      supabase = await getSupabase();
+    }
+    if (!supabase) {
+      alert("Error: No se pudo conectar con la base de datos.");
+      return false;
+    }
 
-  const { error } = await supabase.rpc("rpc_update_order_labels_count", {
-    p_order_id: orderId,
-    p_labels_count: count
-  });
+    const { error } = await supabase.rpc("rpc_update_order_labels_count", {
+      p_order_id: orderId,
+      p_labels_count: count
+    });
 
-  if (error) {
-    // Si la función RPC no existe, intentar actualizar directamente
-    if (error.code === '42883' || error.message?.includes('does not exist')) {
-      console.warn("⚠️ Función RPC no existe aún. Intentando actualización directa...");
-      const { error: updateError } = await supabase
-        .from("orders")
-        .update({ labels_count: count })
-        .eq("id", orderId);
+    if (error) {
+      // Si la función RPC no existe, intentar actualizar directamente
+      if (error.code === '42883' || error.message?.includes('does not exist')) {
+        console.warn("⚠️ Función RPC no existe aún. Intentando actualización directa...");
+        const { error: updateError } = await supabase
+          .from("orders")
+          .update({ labels_count: count })
+          .eq("id", orderId);
 
-      if (updateError) {
-        if (updateError.code === '42703') {
-          alert("⚠️ La columna 'labels_count' no existe aún. Por favor ejecuta el script SQL primero:\nsupabase/canonical/16_closed_orders_transport.sql");
-          return;
+        if (updateError) {
+          if (updateError.code === '42703') {
+            alert("⚠️ La columna 'labels_count' no existe aún. Por favor ejecuta el script SQL primero:\nsupabase/canonical/16_closed_orders_transport.sql");
+            return false;
+          }
+          console.error("❌ Error actualizando cantidad de rótulos:", updateError);
+          alert("No se pudo actualizar la cantidad de rótulos.");
+          return false;
         }
-        console.error("❌ Error actualizando cantidad de rótulos:", updateError);
-        alert("No se pudo actualizar la cantidad de rótulos.");
-        return;
+      } else {
+        console.error("❌ Error actualizando cantidad de rótulos:", error);
+        alert("No se pudo actualizar la cantidad de rótulos: " + (error.message || 'Error desconocido'));
+        return false;
       }
-    } else {
-      console.error("❌ Error actualizando cantidad de rótulos:", error);
-      alert("No se pudo actualizar la cantidad de rótulos: " + (error.message || 'Error desconocido'));
-      return;
+    }
+
+    console.log("✅ Cantidad de rótulos actualizada");
+    return true;
+  } catch (err) {
+    console.error("❌ Error actualizando cantidad de rótulos:", err);
+    alert("No se pudo actualizar la cantidad de rótulos: " + (err?.message || 'Error desconocido'));
+    return false;
+  }
+}
+
+// Guardados de cantidad de rótulos en curso, por pedido. Las impresiones esperan a que
+// terminen: antes imprimían con el valor viejo si se tocaba "Imprimir" apenas se cambiaba
+// el número (el guardado + recarga de la lista tardaba más que el clic).
+const pendingLabelsCountSaves = new Map();
+
+function getLabelsCountInput(orderId) {
+  return document.querySelector(`.labels-count-input[data-order-id="${orderId}"]`);
+}
+
+function parseLabelsCount(value) {
+  return Math.max(1, parseInt(value, 10) || 1);
+}
+
+// Actualiza memoria al instante y guarda en la base, encadenando guardados del mismo
+// pedido para que el último valor siempre sea el que queda. Resuelve true/false.
+function queueLabelsCountSave(orderId, count) {
+  const order = orders.find((o) => o.id === orderId);
+  const previous = order ? parseLabelsCount(order.labels_count) : 1;
+  if (order) order.labels_count = count;
+
+  const previousSave = pendingLabelsCountSaves.get(orderId) || Promise.resolve(true);
+  const save = previousSave
+    .then(() => persistLabelsCount(orderId, count))
+    .then((ok) => {
+      if (!ok) {
+        // Volver al valor anterior solo si nadie lo cambió mientras tanto.
+        if (order && order.labels_count === count) order.labels_count = previous;
+        const input = getLabelsCountInput(orderId);
+        if (input && parseLabelsCount(input.value) === count) input.value = previous;
+      }
+      return ok;
+    });
+
+  pendingLabelsCountSaves.set(orderId, save);
+  save.then(() => {
+    if (pendingLabelsCountSaves.get(orderId) === save) pendingLabelsCountSaves.delete(orderId);
+  });
+  return save;
+}
+
+// Cantidad de rótulos a imprimir = lo que se ve en pantalla, ya guardado.
+// Devuelve null si el guardado falló (no se debe imprimir con una cantidad dudosa).
+async function resolveLabelsCountForPrint(order) {
+  const input = getLabelsCountInput(order.id);
+  if (input) {
+    const typed = parseLabelsCount(input.value);
+    input.value = typed;
+    if (typed !== parseLabelsCount(order.labels_count)) {
+      queueLabelsCountSave(order.id, typed);
     }
   }
 
-  console.log("✅ Cantidad de rótulos actualizada");
-  await loadClosedOrders();
+  const pending = pendingLabelsCountSaves.get(order.id);
+  if (pending && !(await pending)) {
+    alert("No se pudo guardar la cantidad de rótulos. Revisá la conexión y volvé a intentar.");
+    return null;
+  }
+
+  return parseLabelsCount(order.labels_count);
 }
 
-// Función para marcar rótulos como impresos
+// Función para actualizar cantidad de rótulos (botones +/- y campo numérico)
+async function updateLabelsCount(orderId, count) {
+  return queueLabelsCountSave(orderId, parseLabelsCount(count));
+}
+
+// Refleja "rótulos impresos" al instante en memoria y en la tarjeta, sin recargar la lista:
+// el botón Finalizar se habilita acá. Antes esperaba una recarga completa (pedidos, clientes,
+// precios y una consulta de promos por tarjeta), que tardaba según la conexión.
+function applyLabelsPrintedLocally(orderId) {
+  const order = orders.find((o) => o.id === orderId);
+  if (order) order.labels_printed = true;
+
+  const card = document.querySelector(`.order-card[data-order-id="${orderId}"]`);
+  if (!card) return;
+
+  const labelsBadge = card.querySelectorAll('.labels-printed-badge')[0];
+  if (labelsBadge) {
+    labelsBadge.className = 'labels-printed-badge printed';
+    labelsBadge.textContent = '✅ Rótulos impresos';
+  }
+
+  // Misma condición que al dibujar la tarjeta: rótulos impresos + pedido finalizable
+  const finalizeBtn = card.querySelector('[data-finalize-order]');
+  if (finalizeBtn && order && canFinalizeClosedOrder(order)) {
+    finalizeBtn.disabled = false;
+  }
+}
+
+// Función para marcar rótulos como impresos. Devuelve true si quedó registrado.
 async function markLabelsPrinted(orderId) {
   if (!supabase) {
     supabase = await getSupabase();
   }
   if (!supabase) {
     alert("Error: No se pudo conectar con la base de datos.");
-    return;
+    return false;
   }
 
   const { error } = await supabase.rpc("rpc_mark_labels_printed", {
@@ -2046,21 +2191,22 @@ async function markLabelsPrinted(orderId) {
       if (updateError) {
         if (updateError.code === '42703') {
           alert("⚠️ La columna 'labels_printed' no existe aún. Por favor ejecuta el script SQL primero:\nsupabase/canonical/16_closed_orders_transport.sql");
-          return;
+          return false;
         }
         console.error("❌ Error marcando rótulos como impresos:", updateError);
         alert("No se pudo marcar los rótulos como impresos.");
-        return;
+        return false;
       }
     } else {
       console.error("❌ Error marcando rótulos como impresos:", error);
       alert("No se pudo marcar los rótulos como impresos: " + (error.message || 'Error desconocido'));
-      return;
+      return false;
     }
   }
 
   console.log("✅ Rótulos marcados como impresos");
-  await loadClosedOrders();
+  applyLabelsPrintedLocally(orderId);
+  return true;
 }
 
 // Función para revertir pedido a estado "picked"
@@ -2572,7 +2718,7 @@ async function buildEscposTicketOrder(order) {
   // Obtener descuentos de ofertas/promociones
   let offersData = { totalDiscount: 0 };
   try {
-    offersData = await getOffersAndPromotionsForOrder(order);
+    offersData = await getOffersForOrderCached(order);
   } catch (e) {
     console.warn('Error obteniendo descuentos de ofertas:', e);
   }
@@ -2727,12 +2873,6 @@ async function buildEscposTicketOrder(order) {
   ticket.push(center("COMO FACTURA"));
   ticket.push("");
 
-  // Texto previo al QR (si existe cliente con QR)
-  if (customer?.qr_code) {
-    ticket.push(center("Escanea para ver tu"));
-    ticket.push(center("historial y creditos:"));
-  }
-
   return ticket.join("\n");
 }
 
@@ -2748,63 +2888,37 @@ async function printOrderTicketWithQZ(order) {
   }
 
   try {
-    // Conectar a QZ
+    const t0 = performance.now();
+
+    // Conectar al agente de impresión
     await qzConnect();
 
     // Obtener configuración de impresora POS-80 específicamente para tickets
     const config = await qzGetPrinterConfigPos80();
+    const t1 = performance.now();
 
     // Construir ticket de texto
     const ticketText = await buildEscposTicketOrder(order);
+    const t2 = performance.now();
 
-    // Preparar datos para QZ
-    const data = [];
-
-    // Reset impresora y ticket de texto (sin espacios adicionales)
-    data.push("\x1B\x40" + ticketText);
-
-    // QR Code como imagen (si existe cliente con QR)
-    let customer = null;
-    if (Array.isArray(order.customers)) {
-      customer = order.customers[0] || null;
-    } else if (order.customers && typeof order.customers === 'object') {
-      customer = order.customers;
-    }
-
-    if (customer && customer.qr_code) {
-      const url = `${window.location.origin}/customer.html?code=${customer.qr_code}`;
-      const size = 180;
-      const qrApiUrl = `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&margin=10&data=${encodeURIComponent(url)}`;
-
-      // Alineación centrada antes del QR
-      data.push("\x1B\x61\x01");  // ESC a 1
-
-      data.push({
-        type: "raw",
-        format: "image",
-        flavor: "file",
-        data: qrApiUrl,
-        options: {
-          language: "ESCPOS"
-        }
-      });
-
-      // Alimentar un poco después del QR
-      data.push("\x1B\x64\x03");  // ESC d 3 -> 3 líneas
-
-      // Volver a alineación izquierda
-      data.push("\x1B\x61\x00");  // ESC a 0
-    }
-
-    // Corte total
-    data.push("\x1D\x56\x42\x00");   // GS V 66 0
+    // Preparar datos: reset de impresora + ticket de texto + corte total.
+    // (El ticket ya no lleva QR: no se usaba y obligaba a descargar una imagen de internet.)
+    const data = [
+      "\x1B\x40" + ticketText,
+      "\x1D\x56\x42\x00",   // GS V 66 0
+    ];
 
     console.log("[QZ] print requested");
     await qz.print(config, data);
+    const t3 = performance.now();
     console.log("✅ Ticket del pedido enviado a impresora");
+    console.log(
+      `[TICKET TIMING] impresora=${Math.round(t1 - t0)}ms armado=${Math.round(t2 - t1)}ms envio=${Math.round(t3 - t2)}ms total=${Math.round(t3 - t0)}ms`
+    );
 
   } catch (error) {
-    console.error("❌ Error imprimiendo con QZ Tray:", error);
+    clearPrinterNameCache();
+    console.error("❌ Error imprimiendo ticket:", error);
     throw error;
   }
 }
@@ -2826,6 +2940,21 @@ async function printOrderTicketDirectly(order) {
   } catch (error) {
     console.error("❌ Error al imprimir ticket:", error);
     throw error;
+  }
+}
+
+// Marca "Ticket impreso" en el pedido actual (memoria) y en su tarjeta, si está en pantalla.
+// Se busca la tarjeta por id (no por referencia): la lista se recarga después de imprimir rótulos.
+function markTicketPrintedUI(orderId) {
+  const current = orders.find((o) => o.id === orderId);
+  if (current) current.ticket_printed = true;
+
+  const orderCard = document.querySelector(`.order-card[data-order-id="${orderId}"]`);
+  const ticketBadge = orderCard?.querySelector('.labels-printed-badge:last-of-type');
+  if (ticketBadge) {
+    ticketBadge.className = 'labels-printed-badge printed';
+    ticketBadge.style.marginTop = '8px';
+    ticketBadge.textContent = '✅ Ticket impreso';
   }
 }
 
@@ -2968,9 +3097,6 @@ function attachEventHandlers() {
         return;
       }
 
-      // Obtener cantidad de rótulos a imprimir
-      const labelsCount = order.labels_count !== undefined ? order.labels_count : 1;
-
       // Validar que el pedido tenga un transporte asignado
       let customer = {};
       if (Array.isArray(order.customers)) {
@@ -3002,7 +3128,17 @@ function attachEventHandlers() {
         return;
       }
 
+      const printBtn = e.currentTarget;
+      if (printBtn.disabled) return;
+      const printBtnLabel = printBtn.textContent;
+      printBtn.disabled = true;
+      printBtn.textContent = 'Imprimiendo...';
+
       try {
+        // Cantidad = lo que se ve en pantalla, ya guardada (espera guardados en curso)
+        const labelsCount = await resolveLabelsCountForPrint(order);
+        if (labelsCount === null) return;
+
         const shippingLabel = await prepareOrderShippingLabel(orderId);
 
         // Validar datos mínimos
@@ -3022,6 +3158,12 @@ function attachEventHandlers() {
       } catch (error) {
         console.error("❌ Error al imprimir rótulos:", error);
         alert("Error al imprimir los rótulos: " + (error.message || "Error desconocido"));
+      } finally {
+        // El botón puede haber sido reemplazado si la lista se recargó
+        if (printBtn.isConnected) {
+          printBtn.disabled = false;
+          printBtn.textContent = printBtnLabel;
+        }
       }
     });
   });
@@ -3077,25 +3219,24 @@ function attachEventHandlers() {
         return;
       }
 
+      // Evitar doble clic: cada clic extra imprime otro ticket
+      const printBtn = e.currentTarget;
+      if (printBtn.disabled) return;
+      const printBtnLabel = printBtn.textContent;
+      printBtn.disabled = true;
+      printBtn.textContent = 'Imprimiendo...';
+
       try {
         await printOrderTicketDirectly(order);
-        
-        // Marcar ticket como impreso en el objeto order
-        order.ticket_printed = true;
-        
-        // Actualizar el badge visualmente
-        const orderCard = e.target.closest('.order-card');
-        if (orderCard) {
-          const ticketBadge = orderCard.querySelector('.labels-printed-badge:last-of-type');
-          if (ticketBadge) {
-            ticketBadge.className = 'labels-printed-badge printed';
-            ticketBadge.style.marginTop = '8px';
-            ticketBadge.textContent = '✅ Ticket impreso';
-          }
-        }
+        markTicketPrintedUI(orderId);
       } catch (error) {
         console.error("❌ Error al imprimir ticket:", error);
         alert("Error al imprimir el ticket: " + (error.message || "Error desconocido"));
+      } finally {
+        if (printBtn.isConnected) {
+          printBtn.disabled = false;
+          printBtn.textContent = printBtnLabel;
+        }
       }
     });
   });
@@ -3111,20 +3252,18 @@ function attachEventHandlers() {
         return;
       }
 
-      const orderCard = e.target.closest('.order-card');
       let labelsSuccess = false;
       let ticketSuccess = false;
 
-      // Deshabilitar el botón mientras se imprime
-      e.target.disabled = true;
-      e.target.textContent = 'Imprimiendo...';
+      // Evitar doble clic y mostrar que está trabajando
+      const printAllBtn = e.currentTarget;
+      if (printAllBtn.disabled) return;
+      printAllBtn.disabled = true;
+      printAllBtn.textContent = 'Imprimiendo...';
 
       try {
-        // Primero imprimir rótulos
+        // 1) Rótulos: solo impresión local (nada de red entre rótulo y ticket)
         try {
-          // Obtener cantidad de rótulos a imprimir
-          const labelsCount = order.labels_count !== undefined ? order.labels_count : 1;
-
           // Validar que el pedido tenga un transporte asignado
           let customer = {};
           if (Array.isArray(order.customers)) {
@@ -3149,47 +3288,37 @@ function attachEventHandlers() {
             throw new Error("QZ Tray no está disponible.");
           }
 
+          // Cantidad = lo que se ve en pantalla, ya guardada (espera guardados en curso)
+          const labelsCount = await resolveLabelsCountForPrint(order);
+          if (labelsCount === null) {
+            throw new Error("No se pudo confirmar la cantidad de rótulos.");
+          }
+
           const shippingLabel = await prepareOrderShippingLabel(orderId);
           labelsSuccess = await printTscShippingLabel(shippingLabel, labelsCount);
-
-          if (labelsSuccess) {
-            await markLabelsPrinted(orderId);
-            order.labels_printed = true;
-            await afterLabelPrintSuccess(order);
-            
-            // Actualizar badge de rótulos
-            if (orderCard) {
-              const labelsBadge = orderCard.querySelector('.labels-printed-badge:first-of-type');
-              if (labelsBadge) {
-                labelsBadge.className = 'labels-printed-badge printed';
-                labelsBadge.textContent = '✅ Rótulos impresos';
-              }
-            }
-          }
         } catch (error) {
           console.error("❌ Error al imprimir rótulos:", error);
           // Continuar con el ticket aunque falle los rótulos
         }
 
-        // Luego imprimir ticket
+        // 2) Ticket: se manda enseguida, sin esperar el registro en la base
         try {
           await printOrderTicketDirectly(order);
           ticketSuccess = true;
-          
-          // Marcar ticket como impreso
-          order.ticket_printed = true;
-          
-          // Actualizar badge de ticket
-          if (orderCard) {
-            const ticketBadge = orderCard.querySelector('.labels-printed-badge:last-of-type');
-            if (ticketBadge) {
-              ticketBadge.className = 'labels-printed-badge printed';
-              ticketBadge.style.marginTop = '8px';
-              ticketBadge.textContent = '✅ Ticket impreso';
-            }
-          }
+          markTicketPrintedUI(orderId);
         } catch (error) {
           console.error("❌ Error al imprimir ticket:", error);
+        }
+
+        // 3) Registro: con todo ya impreso, marcar rótulos y rotar nombre.
+        // markLabelsPrinted ya no recarga la lista: habilita "Finalizar" al instante.
+        if (labelsSuccess) {
+          try {
+            await markLabelsPrinted(orderId);
+            await afterLabelPrintSuccess(order);
+          } catch (error) {
+            console.error("❌ Error registrando rótulos impresos:", error);
+          }
         }
 
         // Mostrar resultado
@@ -3205,9 +3334,11 @@ function attachEventHandlers() {
         console.error("❌ Error al imprimir:", error);
         alert("Error al imprimir: " + (error.message || "Error desconocido"));
       } finally {
-        // Rehabilitar el botón
-        e.target.disabled = false;
-        e.target.textContent = 'Imprimir todo';
+        // Rehabilitar el botón (puede haber sido reemplazado si la lista se recargó)
+        if (printAllBtn.isConnected) {
+          printAllBtn.disabled = false;
+          printAllBtn.textContent = 'Imprimir todo';
+        }
       }
     });
   });

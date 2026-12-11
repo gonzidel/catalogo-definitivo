@@ -23,6 +23,7 @@ import {
   getCustomerFromOrder,
   getEnable24hUsesFromOrder,
   isNetworkStockPendingReason,
+  normalizeOrderItemStatus,
   parseOrderNotesObject,
   parseStockPendingReasonConflict,
 } from "@/lib/orders/domain";
@@ -38,7 +39,9 @@ import {
   loadWarehouses,
   resolveStockPendingOrderRpc,
   rpcCancelOrderFull,
+  rpcCancelOrderItem,
   rpcCloseOrder,
+  rpcDeleteEmptyOrder,
   rpcMarkExpiredOrderSent,
   rpcMarkItemMissing,
   rpcMarkOrderItemWaitingSource,
@@ -166,6 +169,12 @@ interface OrdersState {
   resolveStockPending: (orderId: string) => Promise<void>;
   cancelStockPendingOrder: (orderId: string) => Promise<void>;
   dismantleOrder: (orderId: string) => Promise<void>;
+  /**
+   * Retiro → Activos: elimina el pedido. Primero cancela `awaiting_apartado`
+   * (sin stock descontado); el resto vía `rpc_cancel_order_full` (restaura
+   * reserved/waiting/picked si corresponde).
+   */
+  deleteRetiroActiveOrder: (orderId: string) => Promise<void>;
   extendOrder24h: (orderId: string) => Promise<void>;
   /** Pedido ya vencido por el cron (status='expired'): lo reabre en Apartados
    *  sin tocar stock (ver rpc_admin_reopen_expired_order, auditoría 2026-09-15). */
@@ -1430,6 +1439,83 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
         wasAlreadyExpired ? "Pedido vencido desarmado" : "Pedido desarmado — stock restaurado",
         "success"
       );
+    } catch (err) {
+      set({ orders: snapshot });
+      get().showToast(getErrorMessage(err), "error");
+    } finally {
+      set({ loadingAction: null });
+    }
+  },
+
+  deleteRetiroActiveOrder: async (orderId) => {
+    const snapshot = cloneOrders(get().orders);
+    const order = findOrder(get(), orderId);
+    if (!order) return;
+
+    if (get().boardScope !== "local_pickup") {
+      get().showToast("Eliminar pedido solo está disponible en Retiro", "error");
+      return;
+    }
+    if (getOrderKanbanColumn(order) !== "active") {
+      get().showToast("Solo se puede eliminar un pedido en Activos", "error");
+      return;
+    }
+
+    set((state) => ({
+      orders: state.orders.filter((o) => o.id !== orderId),
+      loadingAction: orderId,
+    }));
+
+    try {
+      const supabase = getSupabaseBrowserClient();
+      const awaiting = (order.order_items || []).filter(
+        (item) => normalizeOrderItemStatus(item.status) === "awaiting_apartado"
+      );
+
+      // rpc_cancel_order_full (267) no procesa awaiting_apartado: sin stock
+      // descontado, hay que cancelarlos antes (rpc_cancel_order_item no restaura).
+      // El trigger 319 puede borrar el pedido si ya no queda nada operacional.
+      for (const item of awaiting) {
+        try {
+          await rpcCancelOrderItem(supabase, item.id);
+        } catch (err) {
+          const still = await fetchOrderById(supabase, orderId);
+          if (!still) {
+            get().removeOrder(orderId);
+            get().showToast("Pedido eliminado", "success");
+            return;
+          }
+          throw err;
+        }
+      }
+
+      const afterAwaiting = await fetchOrderById(supabase, orderId);
+      if (!afterAwaiting) {
+        get().removeOrder(orderId);
+        get().showToast("Pedido eliminado", "success");
+        return;
+      }
+
+      try {
+        await rpcCancelOrderFull(supabase, orderId);
+      } catch (err) {
+        // Si solo quedaron cancelled sin stock pendiente, el empty-delete alcanza.
+        try {
+          await rpcDeleteEmptyOrder(supabase, orderId);
+          const gone = !(await fetchOrderById(supabase, orderId));
+          if (gone) {
+            get().removeOrder(orderId);
+            get().showToast("Pedido eliminado", "success");
+            return;
+          }
+        } catch {
+          // caer al error original
+        }
+        throw err;
+      }
+
+      get().removeOrder(orderId);
+      get().showToast("Pedido eliminado", "success");
     } catch (err) {
       set({ orders: snapshot });
       get().showToast(getErrorMessage(err), "error");

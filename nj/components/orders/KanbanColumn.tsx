@@ -32,6 +32,8 @@ interface KanbanColumnProps {
   label: string;
   showAddButton?: boolean;
   hideHeader?: boolean;
+  /** Búsqueda general del tablero: filtra esta columna y oculta el buscador local. */
+  boardSearchQuery?: string;
 }
 
 export default function KanbanColumn({
@@ -39,6 +41,7 @@ export default function KanbanColumn({
   label,
   showAddButton = false,
   hideHeader = false,
+  boardSearchQuery = "",
 }: KanbanColumnProps) {
   const [searchQuery, setSearchQuery] = useState("");
   const [globalMatches, setGlobalMatches] = useState<AdminOrder[]>([]);
@@ -48,6 +51,8 @@ export default function KanbanColumn({
   const inboxView = useOrdersStore((s) => s.inboxView);
   const expiryWarnSentAt = useExpiryWarnSentStore((s) => s.sentAtByOrderId);
   const hydrateExpiryWarn = useExpiryWarnSentStore((s) => s.hydrate);
+  const boardQ = boardSearchQuery.trim();
+  const effectiveSearchQuery = boardQ || searchQuery;
 
   useEffect(() => {
     void hydrateExpiryWarn();
@@ -119,16 +124,21 @@ export default function KanbanColumn({
     return filtered;
   }, [allOrders, columnId, warehouseIds, boardScope, expiryWarnSentAt, inboxView]);
   const visibleOrders = useMemo(() => {
-    const q = searchQuery.trim();
+    const q = effectiveSearchQuery.trim();
     if (!q) return orders;
     return orders.filter((order) => orderMatchesCustomerSearch(order, q));
-  }, [orders, searchQuery]);
+  }, [orders, effectiveSearchQuery]);
 
-  // Mismo buscador de columna: además de filtrar el pool operativo (arriba),
-  // dispara (con debounce) una búsqueda global sin filtro de status para
-  // encontrar pedidos que quedaron en estado terminal (expired/sent/devolución)
-  // y por eso son invisibles en todo el Kanban. Ver auditoría 2026-09-15.
+  // Buscador de columna (o el general del tablero): además de filtrar el pool
+  // operativo, dispara (con debounce) una búsqueda global sin filtro de status
+  // para pedidos terminales invisibles en el Kanban. Ver auditoría 2026-09-15.
+  // Con búsqueda general activa, los "fuera del tablero" los muestra el board
+  // (evitar duplicar N columnas × misma query).
   useEffect(() => {
+    if (boardQ) {
+      setGlobalMatches([]);
+      return;
+    }
     const q = searchQuery.trim();
     if (q.length < GLOBAL_SEARCH_MIN_LEN) {
       setGlobalMatches([]);
@@ -150,7 +160,7 @@ export default function KanbanColumn({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [searchQuery]);
+  }, [searchQuery, boardQ]);
 
   // Solo mostramos los que NO están ya en el pool operativo del store: si un
   // pedido activo aparece en otra columna, no lo duplicamos acá.
@@ -178,16 +188,20 @@ export default function KanbanColumn({
           </div>
         </div>
       ) : null}
-      <KanbanColumnSearch
-        value={searchQuery}
-        onChange={setSearchQuery}
-        columnLabel={label}
-      />
+      {!boardQ ? (
+        <KanbanColumnSearch
+          value={searchQuery}
+          onChange={setSearchQuery}
+          columnLabel={label}
+        />
+      ) : null}
       <div className="kanban-column__list">
         {orders.length === 0 && outOfBoardMatches.length === 0 ? (
           <p className="kanban-column__empty">Sin pedidos</p>
         ) : visibleOrders.length === 0 && outOfBoardMatches.length === 0 ? (
-          <p className="kanban-column__empty">Sin coincidencias</p>
+          <p className="kanban-column__empty">
+            {boardQ ? "Sin coincidencias en esta columna" : "Sin coincidencias"}
+          </p>
         ) : (
           visibleOrders.map((order) => <OrderCard key={order.id} order={order} />)
         )}

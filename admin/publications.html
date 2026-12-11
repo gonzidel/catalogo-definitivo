@@ -1072,6 +1072,10 @@
         <button class="tab" data-tab="new">🆕 Nuevos</button>
         <button class="tab" data-tab="recommended">⭐ Recomendados</button>
         <button class="tab" data-tab="low-stock">⚠️ Poco Stock</button>
+        <button class="tab" data-tab="promotions">
+          🏷️ Promociones
+          <span id="promotions-count" class="count-badge">0</span>
+        </button>
         <button class="tab" data-tab="publication">
           📱 Publicación
           <span id="publication-count" class="count-badge">0</span>
@@ -1170,6 +1174,21 @@
           <div class="loading-spinner"></div>
           <span class="loading-text">Cargando más productos...</span>
           <span class="loading-subtext">Podés buscar y filtrar mientras se cargan más</span>
+        </div>
+      </div>
+
+      <!-- Tab Promociones (2x1 / 2xMonto vigentes) -->
+      <div id="tab-promotions" class="tab-content">
+        <div class="search-bar">
+          <input type="text" id="search-promotions" placeholder="Buscar promoción (ej. 2x 24000)..." />
+        </div>
+        <p style="margin: 0 0 12px; color: #6c757d; font-size: 13px;">
+          Promociones activas con vigencia. Al marcarlas entran en «Copiar para Sheet» (imagen de la promo + una foto por producto, URL a la promo).
+        </p>
+        <div id="promotions-container" class="products-grid"></div>
+        <div id="loading-promotions" class="loading-indicator">
+          <div class="loading-spinner"></div>
+          <span class="loading-text">Cargando promociones...</span>
         </div>
       </div>
 
@@ -1302,7 +1321,7 @@
   <script type="module" src="../scripts/config.js"></script>
   <script defer src="../scripts/vendor/supabase-js.bundle.min.js?v=m260607"></script>
   <script type="module" src="../scripts/supabase-client.js?v=m260607"></script>
-  <script type="module" src="./publications.js?v=m260607"></script>
+  <script type="module" src="./publications.js?v=m261211c"></script>
 </body>
 </html>
 

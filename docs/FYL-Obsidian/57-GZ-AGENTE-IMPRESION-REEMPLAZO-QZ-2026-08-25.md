@@ -65,6 +65,21 @@ Al migrar se detectó (no relacionado con QZ vs GZ, bug preexistente): el botón
 
 Fix en `admin/labels.js`: la lista de talles/colores a imprimir se aplana a una sola secuencia (mismo orden color→talle de siempre) y se empareja de a dos **consecutivas sin reiniciar por talle** (`buildZplForDoubleLabelMixed`, nueva función — una fila física puede llevar dos talles/colores distintos, uno por lado). Se manda como un solo trabajo de impresión. Resultado: el desperdicio máximo posible es una etiqueta al final de **todo** el lote (si el total general es impar), no una por cada talle. El botón individual "Imprimir cantidad" (por talle suelto) no se tocó.
 
+## Fix 2026-12-10: Cerrados de envío (`closed-orders`), ticket lento y cantidad de rótulos ignorada
+
+Reporte: el ticket tardaba mucho en salir (el rótulo salía rápido) y una vez marcaron 2 paquetes y se imprimió 1. Auditoría (código, sin medición en la PC de impresión): **no era el agente ni la impresora**, eran dos defectos del frontend (`admin/closed-orders.js`):
+
+- **"Imprimir todo" mezclaba red entre rótulo y ticket.** Imprimía el rótulo y esperaba `markLabelsPrinted` (RPC + recarga completa de la lista: pedidos, clientes, precios y una consulta de promos por tarjeta) y `afterLabelPrintSuccess` (otro RPC) **antes** de mandar el ticket. Con conexión lenta el ticket se demoraba esos segundos. Ahora: rótulo → ticket → recién después el registro en la base.
+- **Cantidad de rótulos (carrera).** Los botones +/− y el campo guardaban en la base y recargaban toda la lista; "Imprimir rótulos" leía `order.labels_count` de memoria, que se actualiza al terminar esa recarga. Si se tocaba Imprimir apenas se cambiaba el número, salía el valor viejo (rótulo con "Paquetes: 1"). Ahora el guardado es encadenado por pedido, no recarga la lista, y las impresiones leen la cantidad **de la pantalla** y esperan que se guarde (si falla el guardado no imprimen).
+- Además: se quitó el QR del ticket de esta pantalla (era código muerto: `customer.qr_code` nunca se carga acá, así que la descarga a `api.qrserver.com` no ocurría en `closed-orders`; **la hipótesis inicial de que el QR causaba la demora era incorrecta para esta pantalla**). Se cachea el nombre de impresora resuelto (5 min, se limpia ante error) y el descuento de ofertas del pedido (lo calcula la tarjeta; ticket y rótulo lo reutilizan). Botones de imprimir se deshabilitan mientras trabajan (evita tickets duplicados por doble clic).
+- Diagnóstico: el ticket loguea en consola `[TICKET TIMING] impresora=… armado=… envio=… total=…`. Si todavía tarda, esa línea dice en qué paso.
+
+- **Seguimiento (mismo día): botón "Finalizar" tardaba en habilitarse.** Se habilita con `labels_printed`, y ese dato llegaba recién cuando `markLabelsPrinted` terminaba una recarga completa de la lista (pedidos, clientes, precios + una consulta de promos por tarjeta). Ahora `markLabelsPrinted` devuelve true/false y refleja el cambio al instante en memoria y en la tarjeta (`applyLabelsPrintedLocally`: badge + `Finalizar` habilitado con la misma condición `canFinalizeClosedOrder`), sin recargar. Además el descuento de ofertas se reutiliza al volver a dibujar (buscar ya no hace una consulta por tarjeta por pulsación); `loadClosedOrders()` vacía ese cache. Rollback: revertir el commit de `fix/closed-orders-finalizar-rapido`.
+
+Sin cambios en `gz-agent` (no hay que recompilar ni reinstalar el .exe). QR del ticket sigue existiendo en `sent-orders.js`, `public-sales.js` y `local-order-edit.js` (ahí sí se carga `qr_code`).
+
+Rollback: revertir el commit de la rama `fix/closed-orders-print-rapido` y volver `closed-orders.js?v=` al valor anterior (`m260607`).
+
 ## Deuda / pendiente
 
 - **Drift de calibración física en la Zebra**: el usuario detectó que la impresión se va corriendo levemente etiqueta a etiqueta hasta que la impresora salta una para recalibrarse contra el sensor de gap. Es un tema de calibración física de la impresora (o del valor `^LL` en el ZPL vs el largo real de la etiqueta), no de software — pendiente decidir si se ataca con `~JC` (auto-calibración ZPL) o calibración manual en la impresora. El usuario decidió no tocarlo por ahora.

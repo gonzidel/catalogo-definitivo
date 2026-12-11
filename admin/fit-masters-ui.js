@@ -6,8 +6,8 @@ import {
   FIT_V2,
   PROFILE_META,
   formatOriginLabel,
-} from "./fit-analyzer-engine.js?v=m260612";
-import { formatCm } from "./size-charts-core.js?v=m260612";
+} from "./fit-analyzer-engine.js?v=m260607";
+import { formatCm } from "./size-charts-core.js?v=m260607";
 
 function el(tag, props = {}, children = []) {
   const node = document.createElement(tag);

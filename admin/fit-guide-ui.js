@@ -3,7 +3,7 @@ import {
   analyzeFit,
   buildCommercialCurve,
   PROFILE_META,
-} from "./fit-analyzer-engine.js?v=m260612";
+} from "./fit-analyzer-engine.js?v=m260607";
 import {
   assignProductFit,
   assignProductSizeChart,
@@ -13,8 +13,8 @@ import {
   saveProductSizeLabels,
   saveSizeAnalysis,
   searchProductsForFit,
-} from "./fit-module-api.js?v=m260612";
-import { commercialCorrectionAllowed } from "./fit-rollout-flags.js?v=m260612";
+} from "./fit-module-api.js?v=m260607";
+import { commercialCorrectionAllowed } from "./fit-rollout-flags.js?v=m260607";
 import {
   getFootReference,
   getSizeChart,

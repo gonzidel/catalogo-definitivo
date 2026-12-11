@@ -6,7 +6,7 @@ import {
   PROFILE_META,
   PROFILE_OFFSETS,
   formatOriginLabel,
-} from "./fit-analyzer-engine.js?v=m260612";
+} from "./fit-analyzer-engine.js?v=m260607";
 import {
   assignProductFit,
   buildEngineCatalog,
@@ -15,10 +15,10 @@ import {
   getProductFit,
   saveSizeAnalysis,
   searchProductsForFit,
-} from "./fit-module-api.js?v=m260612";
-import { mountFitAssignPanel } from "./fit-assign-ui.js?v=m260612";
-import { can } from "./auth-state.js?v=m260612";
-import { formatCm, parseCm } from "./size-charts-core.js?v=m260612";
+} from "./fit-module-api.js?v=m260607";
+import { mountFitAssignPanel } from "./fit-assign-ui.js?v=m260607";
+import { can } from "./auth-state.js?v=m260607";
+import { formatCm, parseCm } from "./size-charts-core.js?v=m260607";
 
 /** Productos de ejemplo solo para QA local (sin escrituras). */
 export const QA_SAMPLE_PRODUCTS = Object.freeze([

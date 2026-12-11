@@ -7,7 +7,7 @@ import {
   DEFAULT_PROGRESSION_CM,
   FEMALE_SHOE_SEED,
   FEMALE_SHOE_SEED_OPEN,
-} from "./fit-analyzer-engine.js?v=m260612";
+} from "./fit-analyzer-engine.js?v=m260607";
 
 function localFamilies() {
   return [

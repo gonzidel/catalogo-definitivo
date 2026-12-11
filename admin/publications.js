@@ -65,6 +65,10 @@ let allProducts = [];
 let selectedForPublication = []; // Array de { productId, color }
 let selectedForOffer = []; // Array de { productId, color } — requiere también publicación seleccionada
 let selectedForNuevosIngresosHighlight = []; // Array de productId — reingreso destacado (solo ya publicados)
+/** Promos 2x1/2xMonto marcadas para Copiar a Sheet (ids de public.promotions). */
+let selectedPromotions = [];
+/** Cache de promociones activas cargadas en la pestaña Promociones. */
+let activePromotionsList = [];
 /** Keys `productId|color` con oferta activa en color_price_offers (precio efectivo en catálogo). */
 let activeDbOfferKeys = new Set();
 /** Map key → offer_price numérico */
@@ -364,6 +368,8 @@ const searchRecommended = document.getElementById("search-recommended");
 const searchLowStock = document.getElementById("search-low-stock");
 const searchAll = document.getElementById("search-all");
 const searchPublication = document.getElementById("search-publication");
+const searchPromotions = document.getElementById("search-promotions");
+const promotionsCountBadge = document.getElementById("promotions-count");
 const categoryFilterNew = document.getElementById("category-filter-new");
 const categoryFilterRecommended = document.getElementById("category-filter-recommended");
 const categoryFilterLowStock = document.getElementById("category-filter-low-stock");
@@ -649,6 +655,11 @@ tabs.forEach(tab => {
       } else {
         renderAllProducts();
       }
+    } else if (targetTab === "promotions") {
+      runPublicationsTask("tab:promotions", async () => {
+        if (!(await ensurePublicationsAuth())) return;
+        await loadActivePromotions();
+      });
     } else if (targetTab === "publication") {
       renderPublicationTable();
     }
@@ -2658,13 +2669,42 @@ function renderLowStockProducts(filtered = null) {
 async function renderPublicationTable(filtered = null) {
   const items = filtered || selectedForPublication;
   const publicationQuery = normalizeSearchText(searchPublication?.value || "");
+  const selectedPromoRows = selectedPromotions
+    .map((id) => activePromotionsList.find((p) => String(p.id) === String(id)))
+    .filter(Boolean);
   
-  if (items.length === 0) {
-    if (publicationTableBody) publicationTableBody.innerHTML = '<tr><td colspan="7" class="empty-state">No hay productos seleccionados para publicar</td></tr>';
-    if (selectedCount) selectedCount.textContent = "0";
-    if (publishBtn) publishBtn.disabled = true;
-    if (updateBtn) updateBtn.disabled = true;
-    if (copyToSheetBtn) copyToSheetBtn.disabled = true;
+  if (items.length === 0 && selectedPromoRows.length === 0) {
+    if (publicationTableBody) publicationTableBody.innerHTML = '<tr><td colspan="7" class="empty-state">No hay productos ni promociones seleccionados</td></tr>';
+    updateSelectionCounters();
+    return;
+  }
+
+  if (items.length === 0 && selectedPromoRows.length > 0) {
+    // Solo promociones: armar tabla sin resolver productos
+    if (publicationTableBody) {
+      publicationTableBody.innerHTML = selectedPromoRows
+        .map((promo) => {
+          const img = promo.promo_image_url
+            ? cloudinaryOptimized(promo.promo_image_url, 80)
+            : "";
+          const title = String(promo.title || "").replace(/"/g, "&quot;");
+          const promoIdEscaped = String(promo.id).replace(/'/g, "&#39;");
+          return `
+        <tr data-promo-id="${promoIdEscaped}">
+          <td>${img ? `<img src="${img}" alt="${title}" loading="lazy" style="width:64px;height:64px;object-fit:cover;border-radius:8px;" />` : '<span style="color:#999;">Sin imagen</span>'}</td>
+          <td><strong>${title}</strong><div style="font-size:12px;color:#6c757d;">Promoción</div></td>
+          <td>${(promo.products || []).map((p) => p.name).filter(Boolean).join(", ") || "—"}</td>
+          <td>${String(promo.priceLabel || "")}</td>
+          <td>—</td>
+          <td>${promo.promo_image_url ? "1 + fotos de productos" : `${(promo.productImages || []).filter((x) => x.imageUrl).length} imagen(es)`}</td>
+          <td>
+            <button class="btn-small btn-danger" onclick="togglePromotionSelection('${promoIdEscaped}')">✕ Quitar</button>
+          </td>
+        </tr>`;
+        })
+        .join("");
+    }
+    updateSelectionCounters();
     return;
   }
   
@@ -2798,13 +2838,34 @@ async function renderPublicationTable(filtered = null) {
       `;
       }).join('');
     }
+
+    // Promociones seleccionadas al final de la tabla (para Copiar a Sheet)
+    if (selectedPromoRows.length > 0) {
+      publicationTableBody.innerHTML += selectedPromoRows
+        .map((promo) => {
+          const img = promo.promo_image_url
+            ? cloudinaryOptimized(promo.promo_image_url, 80)
+            : "";
+          const title = String(promo.title || "").replace(/"/g, "&quot;");
+          const promoIdEscaped = String(promo.id).replace(/'/g, "&#39;");
+          return `
+        <tr data-promo-id="${promoIdEscaped}">
+          <td>${img ? `<img src="${img}" alt="${title}" loading="lazy" style="width:64px;height:64px;object-fit:cover;border-radius:8px;" />` : '<span style="color:#999;">Sin imagen</span>'}</td>
+          <td><strong>${title}</strong><div style="font-size:12px;color:#6c757d;">Promoción</div></td>
+          <td>${(promo.products || []).map((p) => p.name).filter(Boolean).join(", ") || "—"}</td>
+          <td>${String(promo.priceLabel || "")}</td>
+          <td>—</td>
+          <td>${promo.promo_image_url ? "1 + fotos de productos" : `${(promo.productImages || []).filter((x) => x.imageUrl).length} imagen(es)`}</td>
+          <td>
+            <button class="btn-small btn-danger" onclick="togglePromotionSelection('${promoIdEscaped}')">✕ Quitar</button>
+          </td>
+        </tr>`;
+        })
+        .join("");
+    }
   }
   
-  if (selectedCount) selectedCount.textContent = validItems.length;
-  if (publicationCount) publicationCount.textContent = validItems.length;
-  if (publishBtn) publishBtn.disabled = validItems.length === 0;
-  if (updateBtn) updateBtn.disabled = validItems.length === 0;
-  if (copyToSheetBtn) copyToSheetBtn.disabled = validItems.length === 0;
+  updateSelectionCounters();
 }
 
 // Toggle agregar/quitar de publicación
@@ -3038,6 +3099,319 @@ const PUBLICATION_EXPORT_HEADERS = [
   "URL WEB",
 ];
 
+/** Catálogo público NJ (promos 2x viven en /ofertas/promo/:id). */
+const FYL_PUBLIC_WEB_ORIGIN = "https://www.fylmoda.com.ar";
+
+function formatPromoTitle(promo) {
+  if (!promo) return "Promoción";
+  if (promo.promo_type === "2x1") return "2x1";
+  if (promo.promo_type === "2xMonto" && promo.fixed_amount != null) {
+    const amount = Number(promo.fixed_amount);
+    if (Number.isFinite(amount)) {
+      return `2x ${Math.round(amount)}`;
+    }
+  }
+  return "Promoción";
+}
+
+function formatPromoPriceLabel(promo) {
+  if (!promo) return "";
+  if (promo.promo_type === "2x1") return "2x1";
+  if (promo.promo_type === "2xMonto" && promo.fixed_amount != null) {
+    const amount = Number(promo.fixed_amount);
+    if (Number.isFinite(amount)) return `2x${Math.round(amount)}`;
+  }
+  return "";
+}
+
+function promoDaysRemaining(endDate) {
+  if (!endDate) return null;
+  const end = new Date(`${String(endDate).slice(0, 10)}T23:59:59`);
+  if (Number.isNaN(end.getTime())) return null;
+  const ms = end.getTime() - Date.now();
+  return Math.max(0, Math.ceil(ms / (1000 * 60 * 60 * 24)));
+}
+
+function isPromotionSelected(promoId) {
+  return selectedPromotions.some((id) => String(id) === String(promoId));
+}
+
+function buildPromoPublicUrl(promoId) {
+  if (!promoId) return "";
+  return `${FYL_PUBLIC_WEB_ORIGIN}/ofertas/promo/${encodeURIComponent(String(promoId))}`;
+}
+
+function updateSelectionCounters() {
+  const productCount = selectedForPublication.length;
+  const promoCount = selectedPromotions.length;
+  const total = productCount + promoCount;
+  if (selectedCount) selectedCount.textContent = String(total);
+  if (publicationCount) publicationCount.textContent = String(total);
+  if (promotionsCountBadge) promotionsCountBadge.textContent = String(promoCount);
+  if (copyToSheetBtn) copyToSheetBtn.disabled = total === 0;
+  if (publishBtn) publishBtn.disabled = productCount === 0;
+  if (updateBtn) updateBtn.disabled = productCount === 0;
+}
+
+async function getFirstImageUrlForProduct(productId) {
+  const { data: variants, error } = await supabase
+    .from("product_variants")
+    .select("id")
+    .eq("product_id", productId)
+    .eq("active", true)
+    .limit(30);
+  if (error || !variants?.length) return null;
+  const fields = await fetchVariantImageUrls(variants.map((v) => v.id));
+  return fields.firstImage || null;
+}
+
+/**
+ * Carga promociones vigentes (status active + fechas) con productos e imagen.
+ */
+async function loadActivePromotions() {
+  const container = document.getElementById("promotions-container");
+  showLoadingIndicator("promotions");
+  try {
+    const today = todayISODateLocal();
+    const { data: promos, error } = await supabase
+      .from("promotions")
+      .select("id, promo_type, fixed_amount, start_date, end_date, status, promo_image_url, updated_at")
+      .eq("status", "active")
+      .lte("start_date", today)
+      .gte("end_date", today)
+      .order("end_date", { ascending: true });
+
+    if (error) throw error;
+
+    const list = [];
+    for (const promo of promos || []) {
+      const { data: items, error: itemsError } = await supabase
+        .from("promotion_items")
+        .select("product_id, variant_id")
+        .eq("promotion_id", promo.id);
+      if (itemsError) {
+        console.warn("[publications] promotion_items:", itemsError.message);
+      }
+
+      const productIds = new Set();
+      const variantIds = [];
+      for (const item of items || []) {
+        if (item.product_id) productIds.add(String(item.product_id));
+        if (item.variant_id) variantIds.push(String(item.variant_id));
+      }
+      if (variantIds.length > 0) {
+        const { data: variants } = await supabase
+          .from("product_variants")
+          .select("id, product_id")
+          .in("id", variantIds);
+        for (const v of variants || []) {
+          if (v.product_id) productIds.add(String(v.product_id));
+        }
+      }
+
+      const ids = [...productIds];
+      let products = [];
+      if (ids.length > 0) {
+        const { data: productRows } = await supabase
+          .from("products")
+          .select("id, name")
+          .in("id", ids)
+          .order("name");
+        products = (productRows || []).map((p) => ({
+          id: String(p.id),
+          name: String(p.name || "").trim() || "Sin nombre",
+        }));
+      }
+
+      // Una imagen por producto (para el Sheet); en paralelo acotado
+      const productImages = [];
+      const chunkSize = 6;
+      for (let i = 0; i < products.length; i += chunkSize) {
+        const chunk = products.slice(i, i + chunkSize);
+        const urls = await Promise.all(chunk.map((p) => getFirstImageUrlForProduct(p.id)));
+        chunk.forEach((p, idx) => {
+          productImages.push({ productId: p.id, name: p.name, imageUrl: urls[idx] || null });
+        });
+      }
+
+      list.push({
+        id: String(promo.id),
+        promo_type: promo.promo_type,
+        fixed_amount: promo.fixed_amount,
+        start_date: promo.start_date,
+        end_date: promo.end_date,
+        promo_image_url: String(promo.promo_image_url || "").trim() || null,
+        title: formatPromoTitle(promo),
+        priceLabel: formatPromoPriceLabel(promo),
+        daysLeft: promoDaysRemaining(promo.end_date),
+        products,
+        productImages,
+      });
+    }
+
+    activePromotionsList = list;
+    renderPromotions();
+  } catch (err) {
+    console.error("❌ Error cargando promociones:", err);
+    activePromotionsList = [];
+    if (container) {
+      container.innerHTML = `<div class="empty-state">Error al cargar promociones: ${err.message || "desconocido"}</div>`;
+    }
+    showMessage(`Error cargando promociones: ${err.message || "desconocido"}`, "err");
+  } finally {
+    hideLoadingIndicator("promotions");
+  }
+}
+
+function renderPromotions(filtered = null) {
+  const container = document.getElementById("promotions-container");
+  if (!container) return;
+
+  const query = normalizeSearchText(searchPromotions?.value || "");
+  let list = filtered || activePromotionsList;
+  if (query) {
+    list = list.filter((promo) => {
+      const title = normalizeSearchText(promo.title);
+      const price = normalizeSearchText(promo.priceLabel);
+      const names = normalizeSearchText((promo.products || []).map((p) => p.name).join(" "));
+      return title.includes(query) || price.includes(query) || names.includes(query);
+    });
+  }
+
+  if (promotionsCountBadge) {
+    promotionsCountBadge.textContent = String(selectedPromotions.length);
+  }
+
+  if (list.length === 0) {
+    container.innerHTML = '<div class="empty-state">No hay promociones activas para mostrar</div>';
+    return;
+  }
+
+  container.innerHTML = list
+    .map((promo) => {
+      const selected = isPromotionSelected(promo.id);
+      const img = promo.promo_image_url
+        ? cloudinaryOptimized(promo.promo_image_url, 400)
+        : null;
+      const media = img
+        ? `<div class="product-image"><img src="${img}" alt="${String(promo.title).replace(/"/g, "&quot;")}" loading="lazy" /></div>`
+        : '<div class="product-image product-image--placeholder">Sin imagen</div>';
+      const daysText =
+        promo.daysLeft == null
+          ? ""
+          : promo.daysLeft === 0
+            ? "Vence hoy"
+            : `Quedan ${promo.daysLeft} día${promo.daysLeft === 1 ? "" : "s"}`;
+      const productNames = (promo.products || []).map((p) => p.name).filter(Boolean);
+      const namesPreview =
+        productNames.length === 0
+          ? "Sin productos"
+          : productNames.slice(0, 8).join(", ") + (productNames.length > 8 ? "…" : "");
+      const promoIdEscaped = String(promo.id).replace(/'/g, "&#39;");
+
+      return `
+      <div class="product-color-card ${selected ? "selected" : ""}" data-promo-id="${promoIdEscaped}">
+        <div class="card-checkboxes">
+          <div class="checkbox-wrapper" title="Agregar promoción a Copiar para Sheet">
+            <input type="checkbox" ${selected ? "checked" : ""}
+                   onchange="togglePromotionSelection('${promoIdEscaped}')" />
+          </div>
+        </div>
+        ${media}
+        <div class="product-info">
+          <span class="product-color-badge">Promo</span>
+          <h3>${String(promo.title).replace(/</g, "&lt;")}</h3>
+          <p><strong>Precio:</strong> ${String(promo.priceLabel || promo.title).replace(/</g, "&lt;")}</p>
+          <p><strong>Vigencia:</strong> ${promo.start_date || "?"} → ${promo.end_date || "?"}${daysText ? ` · ${daysText}` : ""}</p>
+          <p><strong>Productos (${productNames.length}):</strong> ${String(namesPreview).replace(/</g, "&lt;")}</p>
+        </div>
+      </div>`;
+    })
+    .join("");
+}
+
+window.togglePromotionSelection = function (promoId) {
+  const id = String(promoId);
+  const index = selectedPromotions.findIndex((x) => String(x) === id);
+  if (index >= 0) {
+    selectedPromotions.splice(index, 1);
+  } else {
+    selectedPromotions.push(id);
+  }
+
+  const card = document.querySelector(`.product-color-card[data-promo-id="${CSS.escape(id)}"]`);
+  if (card) {
+    const selected = isPromotionSelected(id);
+    card.classList.toggle("selected", selected);
+    const input = card.querySelector('input[type="checkbox"]');
+    if (input) input.checked = selected;
+  }
+
+  saveToLocalStorage();
+  updateSelectionCounters();
+  renderPublicationTable().catch((err) => {
+    console.error("Error renderizando tabla de publicación:", err);
+  });
+};
+
+/** Filas de Sheet para promociones seleccionadas. */
+async function buildPromoExportRows(promoIds = selectedPromotions) {
+  const ids = [...new Set((promoIds || []).map((id) => String(id)).filter(Boolean))];
+  if (ids.length === 0) {
+    return { headers: PUBLICATION_EXPORT_HEADERS, rows: [], rowArrays: [] };
+  }
+
+  // Asegurar datos frescos si la pestaña aún no se abrió
+  const missing = ids.filter((id) => !activePromotionsList.some((p) => String(p.id) === id));
+  if (missing.length > 0 || activePromotionsList.length === 0) {
+    await loadActivePromotions();
+  }
+
+  const rowArrays = [];
+  const rows = [];
+
+  for (const id of ids) {
+    const promo = activePromotionsList.find((p) => String(p.id) === id);
+    if (!promo) continue;
+
+    const productNames = (promo.products || []).map((p) => p.name).filter(Boolean);
+    const imageUrls = [];
+    if (promo.promo_image_url) imageUrls.push(promo.promo_image_url);
+    for (const entry of promo.productImages || []) {
+      if (entry.imageUrl && !imageUrls.includes(entry.imageUrl)) {
+        imageUrls.push(entry.imageUrl);
+      }
+      if (imageUrls.length >= 12) break;
+    }
+
+    const rowArray = [
+      "no", // Facebook
+      "no", // Instagram
+      "si", // Oferta
+      promo.title || formatPromoTitle(promo),
+      productNames.join(", "), // "numeración"/listado de productos en columna Color
+      "", // Talles vacío
+      promo.priceLabel || formatPromoPriceLabel(promo),
+      "", // Descripción vacía
+      ...Array.from({ length: 12 }, (_, i) => imageUrls[i] || ""),
+      buildPromoPublicUrl(promo.id),
+    ];
+
+    rowArrays.push(rowArray);
+    rows.push(
+      PUBLICATION_EXPORT_HEADERS.reduce(
+        (obj, header, index) => {
+          obj[header] = rowArray[index] ?? "";
+          return obj;
+        },
+        { promotion_id: promo.id, is_promotion: true }
+      )
+    );
+  }
+
+  return { headers: PUBLICATION_EXPORT_HEADERS, rows, rowArrays };
+}
+
 function isLocalAdminHost() {
   if (typeof window === "undefined") return false;
   const h = window.location.hostname;
@@ -3266,10 +3640,10 @@ async function notifyN8nPublishWebhook({ publishedAt, selection, rows }) {
   return { ok: true, status: data?.n8n_status ?? 200 };
 }
 
-// Copiar productos seleccionados en formato TSV para Google Sheets
+// Copiar productos + promociones seleccionados en formato TSV para Google Sheets
 async function copyToSheet() {
-  if (selectedForPublication.length === 0) {
-    showMessage("No hay productos seleccionados para copiar", "err");
+  if (selectedForPublication.length === 0 && selectedPromotions.length === 0) {
+    showMessage("No hay productos ni promociones seleccionados para copiar", "err");
     return;
   }
 
@@ -3279,9 +3653,19 @@ async function copyToSheet() {
       copyToSheetBtn.innerHTML = '<span>⏳</span><span>Copiando...</span>';
     }
 
-    const { headers, rowArrays } = await buildPublicationExportRows(selectedForPublication);
+    const productExport =
+      selectedForPublication.length > 0
+        ? await buildPublicationExportRows(selectedForPublication)
+        : { headers: PUBLICATION_EXPORT_HEADERS, rowArrays: [] };
+    const promoExport =
+      selectedPromotions.length > 0
+        ? await buildPromoExportRows(selectedPromotions)
+        : { headers: PUBLICATION_EXPORT_HEADERS, rowArrays: [] };
+
+    const rowArrays = [...(productExport.rowArrays || []), ...(promoExport.rowArrays || [])];
+    const headers = PUBLICATION_EXPORT_HEADERS;
     if (rowArrays.length === 0) {
-      showMessage("No se pudieron cargar los datos de los productos seleccionados", "err");
+      showMessage("No se pudieron cargar los datos seleccionados", "err");
       return;
     }
 
@@ -3290,8 +3674,12 @@ async function copyToSheet() {
       .join("\n");
 
     await navigator.clipboard.writeText(tsvContent);
+    const promoN = (promoExport.rowArrays || []).length;
+    const productN = (productExport.rowArrays || []).length;
     showMessage(
-      `✅ ${rowArrays.length} fila(s) copiada(s) para Sheet (productos agrupados por color). Pegá en Google Sheets.`,
+      `✅ ${rowArrays.length} fila(s) copiada(s) para Sheet` +
+        `${productN ? ` · ${productN} producto(s)` : ""}` +
+        `${promoN ? ` · ${promoN} promoción(es)` : ""}. Pegá en Google Sheets.`,
       "ok"
     );
   } catch (error) {
@@ -3299,7 +3687,7 @@ async function copyToSheet() {
     showMessage(`❌ Error al copiar: ${error.message}`, "err");
   } finally {
     if (copyToSheetBtn) {
-      copyToSheetBtn.disabled = false;
+      copyToSheetBtn.disabled = selectedForPublication.length === 0 && selectedPromotions.length === 0;
       copyToSheetBtn.innerHTML = '<span>📋</span><span>Copiar para Sheet</span>';
     }
   }
@@ -3614,15 +4002,18 @@ async function publishSelected({ notifyWebhook = true } = {}) {
 // Limpiar todo
 if (clearAllBtn) {
   clearAllBtn.addEventListener("click", () => {
-    if (selectedForPublication.length === 0) return;
+    if (selectedForPublication.length === 0 && selectedPromotions.length === 0) return;
     
-    if (confirm("¿Estás seguro de quitar todos los productos de la publicación?")) {
+    if (confirm("¿Estás seguro de quitar todos los productos y promociones de la publicación?")) {
       selectedForPublication = [];
       selectedForOffer = [];
       selectedForNuevosIngresosHighlight = [];
+      selectedPromotions = [];
       saveToLocalStorage();
       refreshAllTabsRespectingFilter();
+      renderPromotions();
       renderPublicationTable();
+      updateSelectionCounters();
     }
   });
 }
@@ -3868,6 +4259,12 @@ if (searchPublication) {
   });
 }
 
+if (searchPromotions) {
+  searchPromotions.addEventListener("input", () => {
+    renderPromotions();
+  });
+}
+
 // Guardar en localStorage
 function saveToLocalStorage() {
   localStorage.setItem("publication_selected", JSON.stringify(selectedForPublication));
@@ -3876,6 +4273,7 @@ function saveToLocalStorage() {
     "publication_nuevos_ingresos_highlight",
     JSON.stringify(selectedForNuevosIngresosHighlight)
   );
+  localStorage.setItem("publication_promotions_selected", JSON.stringify(selectedPromotions));
 }
 
 // Cargar de localStorage
@@ -3925,6 +4323,18 @@ function loadFromLocalStorage() {
   selectedForNuevosIngresosHighlight = selectedForNuevosIngresosHighlight.filter(pid =>
     selectedForPublication.some(s => String(s.productId) === String(pid))
   );
+
+  const savedPromos = localStorage.getItem("publication_promotions_selected");
+  if (savedPromos) {
+    try {
+      const parsedPromos = JSON.parse(savedPromos);
+      selectedPromotions = Array.isArray(parsedPromos)
+        ? parsedPromos.map((id) => String(id)).filter(Boolean)
+        : [];
+    } catch (e) {
+      console.warn("Error cargando promociones guardadas:", e);
+    }
+  }
 }
 
 // Programados: cargar y guardar
@@ -4128,6 +4538,7 @@ document.getElementById("modal-programados")?.addEventListener("click", (e) => {
 loadFromLocalStorage();
 loadScheduledFromLocalStorage();
 updateProgramadosButtonsState();
+updateSelectionCounters();
 
 // Cargar productos nuevos con manejo de errores mejorado
 if (supabase) {

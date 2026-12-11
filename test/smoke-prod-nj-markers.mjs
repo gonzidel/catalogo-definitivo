@@ -168,6 +168,13 @@ const MARKERS = [
     expect: "refreshProductCardSelectionUI",
     admin: true,
   },
+  {
+    name: "Admin: Publicaciones pestaña Promociones para Sheet",
+    path: "/admin/publications.js",
+    kind: "html",
+    expect: "buildPromoExportRows",
+    admin: true,
+  },
 ];
 
 async function check(marker) {

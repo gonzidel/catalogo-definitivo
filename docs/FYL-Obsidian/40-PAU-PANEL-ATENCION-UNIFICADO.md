@@ -355,7 +355,7 @@ Código: `admin/pau-retiro-bell.js`. Realtime sobre `order_items` / `orders` / `
 
 | Fecha | Cambio |
 |-------|--------|
-| 2026-12-11 | **Campana Retiro en landing PAU:** pendientes de depósito (inversa de la campana de public-sales). `pau-retiro-bell.js` + UI en `pau.html`/`pau.css`. Sin publicar Firebase aún. |
+| 2026-12-11 | **Campana Retiro en landing PAU:** pendientes de depósito (inversa de la campana de public-sales). `pau-retiro-bell.js` + UI en `pau.html`/`pau.css`. Publicado en Firebase (`catalogo-fyl-test` / `app.fylmoda.com.ar`) desde `fix/pau-manual-search` @ `508cf37`; smoke filas 19 OK. Pendiente merge a `nj-main`. |
 | 2026-09-29 | **Bug fix retiro cobrado en PAU:** desde `abbcbc6` (agosto) `OPEN_ORDER_STATUSES` incluye `closed`; un retiro finalizado en `/retiro` queda `closed` para siempre (nunca `sent`), así que PAU lo mostraba como pedido en curso (caso A57130, Gómez Karina Rosana, venta #fylA11169). Afectaba a 53 clientas sin otro pedido abierto y podía tapar el pedido real de otras 35. `findActiveOrderForCustomer` ahora filtra con `countsAsOpenOrderForCustomer` (paridad con el índice) y trae 20 filas (antes 5). Test: `test/orders-domain-open-order.test.mjs`. No cambia datos ni RPCs. |
 | 2026-07-21 (2) | **Bug fix crítico 2xMonto:** con cantidad total impar en la promo, el ítem sin pareja quedaba **sin cobrarse** (discount = totalPrice − groups×fixed_amount, ignoraba el resto). Corregido en `orders-ops.js` (PAU), `orders.js`, `closed-orders.js` (resumen) y **`public-sales.js` (caja — dinero real cobrado)**. Fórmula correcta: cobrar `groups × fixed_amount + remainderQty × precio_promedio`. |
 | 2026-07-21 | PAU aplica ofertas por color (`get_effective_price`) y promos 2x1/2xMonto al total, UI y WhatsApp |

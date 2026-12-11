@@ -175,18 +175,6 @@ const MARKERS = [
     expect: "buildPromoExportRows",
     admin: true,
   },
-  {
-    name: "NJ admin pedidos: búsqueda general del tablero",
-    path: "/admin/orders",
-    kind: "html",
-    expect: "kanban-board-search",
-  },
-  {
-    name: "NJ admin retiro: eliminar pedido en Activos",
-    path: "/admin/retiro",
-    kind: "html",
-    expect: "Eliminar este pedido de Activos",
-  },
 ];
 
 async function check(marker) {

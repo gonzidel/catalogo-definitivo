@@ -48,25 +48,70 @@ const BANNER_ADMIN_PRESETS = {
 const CATALOG_SELECT =
   'variant_id,Articulo,Descripcion,Color,Precio,"Imagen Principal",OfertaActiva,PrecioOferta';
 
+const DEFAULT_SPECIAL_BANNER_COLORS = {
+  bgColor: "#3d2b1f",
+  accentColor: "#d4a373",
+};
+
+function normalizeBannerHexColor(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return null;
+  const withHash = raw.startsWith("#") ? raw : `#${raw}`;
+  const short = /^#([0-9a-fA-F]{3})$/.exec(withHash);
+  if (short) {
+    const [r, g, b] = short[1].split("");
+    return `#${r}${r}${g}${g}${b}${b}`.toLowerCase();
+  }
+  if (/^#[0-9a-fA-F]{6}$/.test(withHash)) return withHash.toLowerCase();
+  return null;
+}
+
 function parseSpecialBannerMeta(description) {
-  const defaults = { overline: "OCASIÓN ESPECIAL", ctaLabel: "Ver selección" };
+  const defaults = {
+    overline: "OCASIÓN ESPECIAL",
+    ctaLabel: "Ver selección",
+    bgColor: DEFAULT_SPECIAL_BANNER_COLORS.bgColor,
+    accentColor: DEFAULT_SPECIAL_BANNER_COLORS.accentColor,
+  };
   if (!description?.trim()) return { ...defaults };
   try {
     const parsed = JSON.parse(description);
     return {
       overline: String(parsed.overline ?? defaults.overline).trim(),
       ctaLabel: String(parsed.ctaLabel ?? defaults.ctaLabel).trim(),
+      bgColor: normalizeBannerHexColor(parsed.bgColor) || defaults.bgColor,
+      accentColor:
+        normalizeBannerHexColor(parsed.accentColor) || defaults.accentColor,
     };
   } catch {
-    return { overline: description.trim(), ctaLabel: defaults.ctaLabel };
+    return {
+      overline: description.trim(),
+      ctaLabel: defaults.ctaLabel,
+      bgColor: defaults.bgColor,
+      accentColor: defaults.accentColor,
+    };
   }
 }
 
-function serializeSpecialBannerMeta(overline, ctaLabel) {
+function serializeSpecialBannerMeta({ overline, ctaLabel, bgColor, accentColor }) {
   return JSON.stringify({
     overline: String(overline || "OCASIÓN ESPECIAL").trim(),
     ctaLabel: String(ctaLabel || "Ver selección").trim(),
+    bgColor:
+      normalizeBannerHexColor(bgColor) || DEFAULT_SPECIAL_BANNER_COLORS.bgColor,
+    accentColor:
+      normalizeBannerHexColor(accentColor) ||
+      DEFAULT_SPECIAL_BANNER_COLORS.accentColor,
   });
+}
+
+function readSpecialMetaFromForm(refs) {
+  return {
+    overline: refs.overlineInput?.value,
+    ctaLabel: refs.ctaInput?.value,
+    bgColor: refs.bgColorInput?.value,
+    accentColor: refs.accentColorInput?.value,
+  };
 }
 
 export async function initCuratedBannerAdmin({ supabase, root, messageEl = null, preset = "curated" }) {
@@ -105,6 +150,8 @@ export async function initCuratedBannerAdmin({ supabase, root, messageEl = null,
     descInput: root.querySelector(`#${p}-description`),
     overlineInput: root.querySelector(`#${p}-overline`),
     ctaInput: root.querySelector(`#${p}-cta`),
+    bgColorInput: root.querySelector(`#${p}-bg-color`),
+    accentColorInput: root.querySelector(`#${p}-accent-color`),
     enabledInput: root.querySelector(`#${p}-enabled`),
     sortInput: root.querySelector(`#${p}-sort-order`),
     searchInput: root.querySelector(`#${p}-search`),
@@ -117,9 +164,7 @@ export async function initCuratedBannerAdmin({ supabase, root, messageEl = null,
   refs.btnNew?.addEventListener("click", () => openEditor(null));
   refs.editorClose?.addEventListener("click", closeEditor);
   refs.editorCancel?.addEventListener("click", closeEditor);
-  refs.editorBackdrop?.addEventListener("click", (e) => {
-    if (e.target === refs.editorBackdrop) closeEditor();
-  });
+  // No cerrar al clic fuera: solo X / Cancelar (evita perder ediciones).
   refs.editorForm?.addEventListener("submit", onSaveBanner);
   refs.editorDelete?.addEventListener("click", onDeleteBanner);
   refs.searchInput?.addEventListener("input", onSearchInput);
@@ -129,6 +174,8 @@ export async function initCuratedBannerAdmin({ supabase, root, messageEl = null,
   refs.slugSuggest?.addEventListener("click", onSlugSuggestClick);
   refs.overlineInput?.addEventListener("input", () => refreshPreview());
   refs.ctaInput?.addEventListener("input", () => refreshPreview());
+  refs.bgColorInput?.addEventListener("input", () => refreshPreview());
+  refs.accentColorInput?.addEventListener("input", () => refreshPreview());
 
   await loadBannerList();
 
@@ -275,6 +322,8 @@ export async function initCuratedBannerAdmin({ supabase, root, messageEl = null,
       const meta = parseSpecialBannerMeta(bannerRow?.description);
       if (refs.overlineInput) refs.overlineInput.value = meta.overline;
       if (refs.ctaInput) refs.ctaInput.value = meta.ctaLabel;
+      if (refs.bgColorInput) refs.bgColorInput.value = meta.bgColor;
+      if (refs.accentColorInput) refs.accentColorInput.value = meta.accentColor;
       if (refs.descInput) refs.descInput.value = "";
     } else if (refs.descInput) {
       refs.descInput.value = bannerRow?.description || "";
@@ -817,15 +866,12 @@ export async function initCuratedBannerAdmin({ supabase, root, messageEl = null,
 
     if (config.previewMode === "special") {
       const meta = parseSpecialBannerMeta(
-        serializeSpecialBannerMeta(
-          refs.overlineInput?.value,
-          refs.ctaInput?.value
-        )
+        serializeSpecialBannerMeta(readSpecialMetaFromForm(refs))
       );
       const hero = cards.slice(0, 3);
       const count = cards.length;
       refs.previewHost.innerHTML = `
-        <div class="curated-special-banner csba-preview-banner">
+        <div class="curated-special-banner csba-preview-banner" style="--csb-bg:${escapeAttr(meta.bgColor)};--csb-accent:${escapeAttr(meta.accentColor)}">
           <div class="curated-special-banner__photos">
             ${hero
               .map(
@@ -960,10 +1006,7 @@ export async function initCuratedBannerAdmin({ supabase, root, messageEl = null,
       title,
       slug,
       description: config.hasSpecialTextFields
-        ? serializeSpecialBannerMeta(
-            refs.overlineInput?.value,
-            refs.ctaInput?.value
-          )
+        ? serializeSpecialBannerMeta(readSpecialMetaFromForm(refs))
         : refs.descInput?.value?.trim() || null,
       enabled: refs.enabledInput?.checked !== false,
       sort_order: Number(refs.sortInput?.value) || 0,
@@ -1061,7 +1104,18 @@ function buildShellHtml(config) {
               <div class="form-group">
                 <label for="${p}-cta">${labels.ctaLabel}</label>
                 <input type="text" id="${p}-cta" maxlength="40" placeholder="${escapeAttr(labels.ctaPlaceholder)}" value="Ver selección" autocomplete="off">
-              </div>`
+              </div>
+              <div class="cba-row-fields cba-color-fields">
+                <div class="form-group">
+                  <label for="${p}-bg-color">Color de fondo</label>
+                  <input type="color" id="${p}-bg-color" value="${DEFAULT_SPECIAL_BANNER_COLORS.bgColor}" title="Fondo del banner">
+                </div>
+                <div class="form-group">
+                  <label for="${p}-accent-color">Color de letras y botón</label>
+                  <input type="color" id="${p}-accent-color" value="${DEFAULT_SPECIAL_BANNER_COLORS.accentColor}" title="Etiqueta, subtítulo y botón">
+                </div>
+              </div>
+              <small class="cba-hint">El título principal sigue en blanco para contraste. Solo cambian fondo, etiqueta, subtítulo y botón.</small>`
     : `
               <div class="form-group">
                 <label for="${p}-description">Descripción (opcional)</label>

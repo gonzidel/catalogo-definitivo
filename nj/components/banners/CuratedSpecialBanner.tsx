@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import type { CSSProperties } from "react";
 import useSWR from "swr";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { resolveImageSrc } from "@/lib/cloudinary";
@@ -12,6 +13,7 @@ import {
 import {
   CURATED_SPECIAL_TAG,
   parseSpecialBannerMeta,
+  specialBannerColorStyle,
 } from "@/lib/banners/curated-banner-tags";
 import type { CuratedBannerConfig, CuratedVariantCardEnriched } from "@/types/banners";
 import { GA_BANNER_SLOTS } from "@/lib/analytics/catalog-interactions";
@@ -144,7 +146,11 @@ export default function CuratedSpecialBanner({
       data-ga-banner={GA_BANNER_SLOTS.curatedSpecial}
       data-ga-banner-label={config?.title}
     >
-      <Link href={verTodoHref} className="curated-special-banner">
+      <Link
+        href={verTodoHref}
+        className="curated-special-banner"
+        style={specialBannerColorStyle(meta) as CSSProperties}
+      >
         <div className="curated-special-banner__photos" aria-hidden="true">
           {showSkeleton ? (
             Array.from({ length: 3 }).map((_, i) => (

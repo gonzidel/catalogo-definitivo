@@ -1,7 +1,7 @@
 ﻿// admin/quick-actions.js - Gestión de acciones rápidas
 import { requireAuth } from "./admin-auth.js?v=m260607";
 import { supabase } from "../scripts/supabase-client.js?v=m260607";
-import { initCuratedBannerAdmin } from "./curated-banner-admin.js?v=m260607";
+import { initCuratedBannerAdmin } from "./curated-banner-admin.js?v=m261211d";
 import {
   joinCommercialTags,
   normalizeCommercialTag,
@@ -289,11 +289,7 @@ if (bannerModalClose) {
 if (bannerModalCancel) {
   bannerModalCancel.addEventListener("click", closeBannerModal);
 }
-if (bannerModal) {
-  bannerModal.addEventListener("click", (e) => {
-    if (e.target === bannerModal) closeBannerModal();
-  });
-}
+// Banner: no cerrar al clic fuera; solo X / Cancelar.
 
 function closeBannerModal() {
   bannerModal.classList.remove("active");
@@ -524,11 +520,7 @@ if (customBannerModalClose) {
 if (customBannerModalCancel) {
   customBannerModalCancel.addEventListener("click", closeCustomBannerModal);
 }
-if (customBannerModal) {
-  customBannerModal.addEventListener("click", (e) => {
-    if (e.target === customBannerModal) closeCustomBannerModal();
-  });
-}
+// Banner personalizado: no cerrar al clic fuera; solo X / Cancelar.
 
 function closeCustomBannerModal() {
   customBannerModal.classList.remove("active");

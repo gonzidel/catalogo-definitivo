@@ -2,7 +2,7 @@
 
 > **Estado:** operativo en repo (2026-05).  
 > **Fuente canónica (`/doc`):** `doc/pau/README.md`  
-> **Código:** `admin/pau.html`, `admin/pau.js`, `admin/pau.css`
+> **Código:** `admin/pau.html`, `admin/pau.js`, `admin/pau.css`, `admin/pau-retiro-bell.js`
 
 **Relacionado:** [[17-AUDITORIA-MODULO-ORDERS]], [[05-FLUJO-PEDIDOS]], [[08-PERMISOS-Y-ROLES]], [[03-FLUJO-PEDIDOS-Y-STOCK]] (stock en ítems), `doc/stock/stock-arquitectura.md`
 
@@ -65,6 +65,7 @@ flowchart TB
 | Capa | Responsabilidad |
 |------|-----------------|
 | `pau.js` | Modos UI, borrador, cola QR, picker manual, `localStorage`, toasts |
+| `pau-retiro-bell.js` | Campana landing: espera **Depósito** del tablero Retiro (inversa de public-sales) |
 | `orders-ops.js` | Pedido activo, chips, `addItemsToOrder`, `closeOrder`, `sendOrderToLocal`, búsqueda manual por prefijo |
 | `order-creator.js` | Validación stock batch, inyección manual, escritura `order_items` |
 | `orders-domain.js` | `normalizeCustomerSearchText`, `rankCustomersForSearch`, `computeWarehouseQtySplitForOrderItem` |
@@ -78,7 +79,7 @@ flowchart TB
 
 | Modo | Elemento | Cuándo |
 |------|----------|--------|
-| **Landing** | `#pau-landing` | Búsqueda de clienta (estado inicial tras F5) |
+| **Landing** | `#pau-landing` | Búsqueda de clienta (estado inicial tras F5); campana depósito Retiro en esquina |
 | **Teléfono compartido** | `#pau-phone-confirm` | Pegar URL/`?text=` con teléfono; confirmar “¿Es esta clienta?” |
 | **Compose** | `#pau-compose` + `#pau-top` | Clienta seleccionada; escaneo / manual / borrador |
 | Diálogos | `<dialog>` | Cerrar pedido, enviar al local, crear clienta |
@@ -336,10 +337,25 @@ node --check admin/customer-create-shared.js
 
 ---
 
+## Campana espera depósito (landing)
+
+En la esquina del buscador de clienta hay una campana (mismo patrón UX que `public-sales.html`, color morado Depósito):
+
+| | public-sales | PAU |
+|--|--------------|-----|
+| Tablero | Pedidos (`/orders`) | Retiro (`/retiro`) |
+| Qué muestra | waiting solo-VP de pedidos de envío | waiting depósito Retiro (`deferred_stock_pending` o fuente local/VP en pedido local_pickup) |
+| Acciones | ✓ apartar · reloj fábrica · ✕ sin stock | iguales (mismos RPCs) |
+
+Código: `admin/pau-retiro-bell.js`. Realtime sobre `order_items` / `orders` / `order_item_stock_sources`.
+
+---
+
 ## Changelog doc
 
 | Fecha | Cambio |
 |-------|--------|
+| 2026-12-11 | **Campana Retiro en landing PAU:** pendientes de depósito (inversa de la campana de public-sales). `pau-retiro-bell.js` + UI en `pau.html`/`pau.css`. Sin publicar Firebase aún. |
 | 2026-09-29 | **Bug fix retiro cobrado en PAU:** desde `abbcbc6` (agosto) `OPEN_ORDER_STATUSES` incluye `closed`; un retiro finalizado en `/retiro` queda `closed` para siempre (nunca `sent`), así que PAU lo mostraba como pedido en curso (caso A57130, Gómez Karina Rosana, venta #fylA11169). Afectaba a 53 clientas sin otro pedido abierto y podía tapar el pedido real de otras 35. `findActiveOrderForCustomer` ahora filtra con `countsAsOpenOrderForCustomer` (paridad con el índice) y trae 20 filas (antes 5). Test: `test/orders-domain-open-order.test.mjs`. No cambia datos ni RPCs. |
 | 2026-07-21 (2) | **Bug fix crítico 2xMonto:** con cantidad total impar en la promo, el ítem sin pareja quedaba **sin cobrarse** (discount = totalPrice − groups×fixed_amount, ignoraba el resto). Corregido en `orders-ops.js` (PAU), `orders.js`, `closed-orders.js` (resumen) y **`public-sales.js` (caja — dinero real cobrado)**. Fórmula correcta: cobrar `groups × fixed_amount + remainderQty × precio_promedio`. |
 | 2026-07-21 | PAU aplica ofertas por color (`get_effective_price`) y promos 2x1/2xMonto al total, UI y WhatsApp |

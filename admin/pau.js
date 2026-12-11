@@ -40,6 +40,7 @@ import {
 } from "./customer-create-shared.js?v=m260607";
 import { formatSizeWithFactory } from "./fit-size-labels-display.js?v=m260607";
 import { attachFactorySizesToOrder } from "./fit-order-equivalences.js?v=m260607";
+import { initPauRetiroBell } from "./pau-retiro-bell.js?v=m261211b";
 
 console.log("PAU boot: antes de requireAuth()");
 await requireAuth();
@@ -1965,6 +1966,8 @@ showLandingMode();
 els.customerSearch.value = "";
 els.customerResults.innerHTML = "";
 els.customerEmpty.hidden = true;
+
+initPauRetiroBell(supabase, { showToast });
 
 if (sharedText) {
   await handleSharedPhoneText(sharedText);

@@ -4,19 +4,19 @@
 **Por qué existe:** el 2026-11-24 y el 2026-11-26 se publicaron deploys construidos sobre `nj-main` pelado y borraron funcionalidades ya publicadas. Auditoría: `FYL-Obsidian/77-AUDITORIA-DEPLOYS-QUE-SE-PISAN-2026-11-26.md`.
 **Clasificación:** TÉCNICA VERIFICADA el 2026-11-26 (git + HTML en vivo). Lo marcado *no verificado* no se comprobó.
 
-## Estado en vivo (2026-11-26, verificado con `vercel inspect` y `npm run smoke:prod-nj` contra `www`)
+## Estado en vivo (2026-12-11, verificado con `vercel inspect` y `npm run smoke:prod-nj` contra `www`)
 
 | Dato | Valor |
 |---|---|
-| Deploy en `www` | `dpl_8zNa4bzbiynjKKhNLykCJgMzLVP8` (`nj-9sfs9kfqg-gonzidel.vercel.app`), publicado el 2026-11-26 con `--skip-domain` → smoke → `vercel promote`. Rama `feat/promociones-banner`, commit `2041b8c`. |
-| `www` tras `promote` | Cambió solo, sin `alias set` (cierra la duda de ARQ-11: con el dominio en el proyecto `nj` alcanza `promote`). |
-| Rollback | Promover `dpl_FCrqXaVX5qk54bPXSv6UT5qgLpqf` (el deploy anterior: afiches dorados y rotación mezclada; tiene mínimo 1, Meta y buscador). No volver a `dpl_2vRDc7pmuKsw2rbyyLB3BMLUP7VF`: le faltan mínimo 1, Meta y buscador. |
+| Deploy en `www` | `dpl_2SENeKo3J3mL77dKieLsh8KzkJGN` (`nj-i6kacy4wr-gonzidel.vercel.app`), publicado el 2026-12-11 con `--skip-domain` → smoke → `vercel promote`. Rama `feat/admin-orders-busqueda-general`, commit `419e2d0` (incluye `c227ba6`). |
+| `www` tras `promote` | Cambió solo, sin `alias set` (confirmado otra vez ARQ-11). |
+| Rollback | Promover `dpl_HiAPSZe6DWD3JELMC4KHDDALA3vC` (deploy anterior en `www`, 2026-12-07). Conserva banner/mínimo 1/Meta. |
 | Banner de ofertas | Presente, con afiches (`data-ofertas-promos="1"`) |
 | Banner de promo | Presente, etiqueta `PROMO` (ya no dice Cyber Monday) |
 | Mínimo 1 producto | Vigente |
 | `/catalogo?sku=X` → `/producto/X` | Vigente |
-| `nj-gonzidel.vercel.app` | Fijado el 2026-11-26 en `dpl_8zNa4bzbiynjKKhNLykCJgMzLVP8` (mismo deploy que `www`). Cada deploy nuevo debe volver a fijarlo con `vercel alias set` (con autorización). |
-| Dónde vive el código | En `nj-main` después del merge de `feat/promociones-banner` (`2041b8c`, afiches negros y promo primero) más la fila 12 del admin. |
+| `nj-gonzidel.vercel.app` | Fijado el 2026-12-11 en `dpl_2SENeKo3J3mL77dKieLsh8KzkJGN` (mismo deploy que `www`). |
+| Dónde vive el código | **Vive solo en** `feat/admin-orders-busqueda-general` @ `419e2d0` hasta mergear a `nj-main`. Contiene `origin/nj-main` `2053902` + búsqueda general Kanban + eliminar en Retiro Activos + modal aviso depósito. |
 | Admin legacy (Firebase `catalogo-fyl-test`, sirve `app.fylmoda.com.ar`) | **Última publicación 2026-12-11:** desde `fix/admin-publications-lista` @ `9161068` (base `nj-main` `830a08a`): Admin Publicaciones — lista filtrada estable, búsqueda solo por nombre, pestaña Promociones para Sheet; solo `admin/publications.js`/`.html` (+ smoke/docs). Contiene lo de cerrados de envío (`830a08a`). Mismo método de deploy (sin `bundle:supabase`); smoke OK (filas 16–17). Rollback: Firebase Hosting → historial → versión del 2026-12-10 (tarde, 2.ª). Antes (2026-12-10 tarde, 2.ª): desde `fix/closed-orders-finalizar-rapido` @ `9a76c56` (base `nj-main` `9cea841`): Cerrados de envío habilita "Finalizar" al instante tras imprimir los rótulos (sin recargar la lista); solo `admin/closed-orders.js`; mismo método de despliegue (sin `bundle:supabase`); smoke OK (fila 16). Antes (1.ª): desde `fix/closed-orders-print-rapido` @ `a68fe1a` (base `nj-main` `1611738`): Cerrados de envío imprime ticket sin esperar la red y respeta la cantidad de rótulos; solo cambia `admin/closed-orders.js` y `.html` (Firebase subió 4 archivos nuevos; smoke OK). Se desplegó con el predeploy sin `bundle:supabase` (el worktree no tenía `@supabase/supabase-js`; se subió el bundle versionado en git, sin regenerarlo). Rollback: Firebase Hosting → historial → versión anterior de hoy. Nota `FYL-Obsidian/57`. Lo anterior: publicado el **2026-12-10** desde `feat/talles-fases-4-5` @ `6cd8b2d` (suma el vínculo perfil FYL ↔ corrimiento ML en la Guía, la regla `FYL-Prod-Access-Worktrees` y el helper `supabase/tools/prod-access.mjs`; antes @ `57968dc`) (`firebase deploy --only hosting --project catalogo-fyl-test`; smoke `npm run smoke:prod-nj` OK). Contiene `origin/nj-main` `6fd82fa` (ficha de productos reorganizada de `642f757`). Incluye: Guía de calce (pestaña inicial de `size-charts.html`), sugerencia de tablas ML por talles con asignación por botón, creación de tabla ML en borrador desde la curva, y en `/products` un bloque Calce FYL compacto (familia, perfil A–D y política; recuadro rojo sin asignar / ámbar sin guardar / verde asignado) sin curva comercial ni configuración reutilizable, más selector de tabla ML solo de asignación. SQL `422`+`422b` sin cambios. Corrección comercial **restringida** (`FIT_COMMERCIAL_CORRECTION_ENABLED=false`). Los talles dobles (35/36) no se publican en ML (`talle_no_numerico`). Mergeado a `nj-main` el 2026-12-10 (PR de `feat/talles-fases-4-5`, base `nj-main`). Rollback admin: Firebase Hosting → historial → versión del 2026-12-10 anterior. Detalle: `docs/FASE4_5_CUTOVER_2026-12-07.md`. |
 
 ## Funcionalidades que cualquier deploy debe conservar
@@ -43,12 +43,13 @@
 
 | 16 | Admin `/admin/closed-orders.html`: "Imprimir todo" manda rótulo y ticket antes de registrar en la base; la cantidad de rótulos impresa es la de pantalla (guardado encadenado, sin recargar la lista); ticket sin QR; botones de imprimir con anti doble clic; "Finalizar" se habilita al instante al marcar rótulos impresos (`applyLabelsPrintedLocally`, sin recarga de la lista). Sin cambios en `gz-agent`. | `23fb2a6`, `9a76c56` | `fix/closed-orders-print-rapido`, `fix/closed-orders-finalizar-rapido` → `nj-main` | Sí (`resolveLabelsCountForPrint`, `applyLabelsPrintedLocally`) |
 | 17 | Admin `/admin/publications.html`: lista filtrada no se vacía al scrollear/tildar; búsqueda solo por nombre de producto; pestaña Promociones (vigentes) para Copiar a Sheet | `1caef5c`, `0527a9b`, `9161068` | `fix/admin-publications-lista` → `nj-main` | Sí (`refreshProductCardSelectionUI`, `buildPromoExportRows`) |
+| 18 | NJ `/admin/orders` + `/admin/retiro`: búsqueda general (nombre/DNI/teléfono) en todo el tablero; en celular muestra la columna; modal “El local no puede separar” centrado con estilos; en Retiro Activos el menú ⋯ permite **Eliminar pedido** (sin devolver stock de `awaiting_apartado`) | `c227ba6`, `419e2d0` | `feat/admin-orders-busqueda-general` (pendiente merge a `nj-main`) | Manual logueado (`data-kanban-board-search`, `data-retiro-delete-active`); smoke HTTP no cubre `/admin/*` NJ (302 a login) |
 
 Cada vez que una funcionalidad llega a producción: agregar fila acá **y** su marcador en `test/smoke-prod-nj-markers.mjs`.
 
 ## Rama que reúne todo
 
-`origin/nj-main`, con el merge de `feat/admin-productos-layout`, reúne las filas 1–15 y el ajuste de afiches de `2041b8c`. `www` sigue en `dpl_8zNa4bzbiynjKKhNLykCJgMzLVP8`.
+`origin/nj-main` @ `2053902` reúne las filas 1–17 y afiches `2041b8c`. **Producción NJ `www` ya tiene la fila 18** en `feat/admin-orders-busqueda-general` @ `419e2d0` (`dpl_2SENeKo3J3mL77dKieLsh8KzkJGN`): hay que mergear esa rama a `nj-main` para que el próximo agente no la pise.
 
 ## Antes de publicar (resumen; el detalle está en la regla)
 

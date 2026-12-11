@@ -13,6 +13,9 @@ import { loadWarehouses } from "@/lib/supabase/order-queries";
 import type { AdminOrder } from "@/types/orders";
 import KanbanColumn from "./KanbanColumn";
 import KanbanDrawer from "./KanbanDrawer";
+import KanbanBoardSearch, {
+  type BoardSearchHit,
+} from "./KanbanBoardSearch";
 import NewOrderForm from "./NewOrderForm";
 import OrderMessageBell from "./OrderMessageBell";
 import OrderPaymentsPanel, { usePaymentPendingCount } from "./OrderPaymentsPanel";
@@ -53,6 +56,7 @@ export default function KanbanBoard({
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileView, setMobileView] = useState<MobileQuickView>("active");
   const [paymentsOpen, setPaymentsOpen] = useState(false);
+  const [boardSearch, setBoardSearch] = useState("");
   const isMobile = useIsMobile();
   const paymentPendingCount = usePaymentPendingCount();
   const hydrate = useOrdersStore((s) => s.hydrate);
@@ -115,6 +119,27 @@ export default function KanbanBoard({
 
   const openDrawer = (id: Exclude<DrawerId, null>) => setDrawer(id);
   const closeDrawer = () => setDrawer(null);
+
+  const handleBoardSearchHit = (hit: BoardSearchHit) => {
+    const quickViews: MobileQuickView[] = [
+      "active",
+      "waiting",
+      "cancelled",
+      "expired",
+    ];
+    if ((quickViews as string[]).includes(hit.columnId)) {
+      setMobileView(hit.columnId as MobileQuickView);
+      setDrawer(null);
+      return;
+    }
+    if (
+      hit.columnId === "picked" ||
+      hit.columnId === "closed" ||
+      hit.columnId === "stock_pending"
+    ) {
+      openDrawer(hit.columnId);
+    }
+  };
 
   useEffect(() => {
     hydrate(initialOrders, scope);
@@ -286,6 +311,16 @@ export default function KanbanBoard({
         </div>
       </div>
 
+      <KanbanBoardSearch
+        value={boardSearch}
+        onChange={setBoardSearch}
+        orders={inboxFilteredOrders}
+        boardScope={boardScope}
+        warehouseIds={warehouseIds}
+        isMobile={isMobile}
+        onSelectHit={handleBoardSearchHit}
+      />
+
       <div className="kanban-mobile-quick" aria-label="Accesos rápidos de pedidos">
         {mobileView === "waiting" ? (
           <button
@@ -383,13 +418,20 @@ export default function KanbanBoard({
                 columnId={col.id}
                 label={col.label}
                 showAddButton={col.id === "picked"}
+                boardSearchQuery={boardSearch}
               />
             </div>
           );
         })}
       </div>
 
-      {drawer ? <KanbanDrawer columnId={drawer} onClose={closeDrawer} /> : null}
+      {drawer ? (
+        <KanbanDrawer
+          columnId={drawer}
+          onClose={closeDrawer}
+          boardSearchQuery={boardSearch}
+        />
+      ) : null}
 
       {scope === "shipping" ? <LocalCannotSeparateAlert /> : null}
       {scope === "shipping" ? (

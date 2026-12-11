@@ -134,6 +134,7 @@ export default function OrderCard({ order }: OrderCardProps) {
   const splitReservedItem = useOrdersStore((s) => s.splitReservedItem);
   const splitReservedItemMixed = useOrdersStore((s) => s.splitReservedItemMixed);
   const markWhatsappInvalid = useOrdersStore((s) => s.markWhatsappInvalid);
+  const deleteRetiroActiveOrder = useOrdersStore((s) => s.deleteRetiroActiveOrder);
 
   const isMobile = useIsMobile();
   const [pendingChanges, setPendingChanges] = useState<DraftChangesMap>({});
@@ -359,6 +360,10 @@ export default function OrderCard({ order }: OrderCardProps) {
   const waInvalidBusy =
     Boolean(customerId) && loadingAction === `wa-invalid:${customerId}`;
   const showWhatsappInvalidMenu = column === "active" && Boolean(customerId);
+  const showDeleteRetiroActive =
+    boardScope === "local_pickup" && column === "active";
+  const showMoreMenu = showWhatsappInvalidMenu || showDeleteRetiroActive;
+  const deleteBusy = loadingAction === order.id;
   const fromCustomer = isCustomerSourcedOrder(order);
   /** Solo Apartados en Retiro: verde clienta / amarillo desde Pedidos / celeste admin-local. */
   const retiroActiveTone =
@@ -717,14 +722,27 @@ export default function OrderCard({ order }: OrderCardProps) {
             <span className="order-card__header-total">
               <span className="order-card__header-count">
                 {productCount} prod.
-                {showWhatsappInvalidMenu ? (
+                {showMoreMenu ? (
                   <OrderCardMoreMenu
                     alreadyMarked={waInvalidAlreadyMarked}
-                    busy={waInvalidBusy}
-                    onMarkInvalid={async () => {
-                      if (!customerId) return;
-                      await markWhatsappInvalid(customerId);
-                    }}
+                    busy={waInvalidBusy || deleteBusy}
+                    showInvalidNumber={showWhatsappInvalidMenu}
+                    showDeleteOrder={showDeleteRetiroActive}
+                    onMarkInvalid={
+                      showWhatsappInvalidMenu
+                        ? async () => {
+                            if (!customerId) return;
+                            await markWhatsappInvalid(customerId);
+                          }
+                        : undefined
+                    }
+                    onDeleteOrder={
+                      showDeleteRetiroActive
+                        ? async () => {
+                            await deleteRetiroActiveOrder(order.id);
+                          }
+                        : undefined
+                    }
                   />
                 ) : null}
               </span>

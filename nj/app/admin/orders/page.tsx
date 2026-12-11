@@ -8,5 +8,9 @@ export default async function AdminOrdersPage() {
   const supabase = await createSupabaseServerClient();
   const initialOrders = await fetchOrdersInitial(supabase, "shipping");
 
-  return <KanbanBoard initialOrders={initialOrders} scope="shipping" />;
+  return (
+    <div data-kanban-board-search="1">
+      <KanbanBoard initialOrders={initialOrders} scope="shipping" />
+    </div>
+  );
 }

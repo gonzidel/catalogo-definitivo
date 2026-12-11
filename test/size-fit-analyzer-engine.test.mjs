@@ -2,19 +2,30 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   BUSINESS_CASES,
+  ENGINE_ID,
   EXTREME_NEG_DEV_CM,
   FEMALE_SHOE_SEED,
   FEMALE_SHOE_SEED_OPEN,
   FIT_V2,
+  FOOT_LENGTH_BY_PROFILE,
+  NOMINAL_SYSTEMS,
   PROFILE_META,
+  USEFUL_RANGES_CLOSED,
+  USEFUL_RANGES_OPEN,
   analyzeFit,
   buildCommercialCurve,
+  buildDimensionalMasterTables,
   catalogFromFemaleSeed,
   classifyDeviation,
   classifyUsefulMeasure,
+  dimensionalOffset,
+  evaluateNominalReference,
+  footLengthCm,
+  measureToMm,
   parseSizeToken,
   shiftSizeLabel,
   sizeKey,
+  usefulRangesFor,
 } from "../admin/fit-analyzer-engine.js";
 
 test("parseSizeToken distingue simple y doble", () => {
@@ -24,9 +35,30 @@ test("parseSizeToken distingue simple y doble", () => {
   assert.notEqual(sizeKey("37"), sizeKey("37/38"));
 });
 
-test("referencia V2.1 cerrado 37 = 24,3 y abierto 37 = 24,7", () => {
+test("tablas maestras dimensionales A–D generadas y nombradas", () => {
+  const masters = buildDimensionalMasterTables();
+  assert.equal(masters.independent_of_ml_size_charts, true);
+  assert.equal(masters.keeps_factory_numbering, true);
+  assert.equal(masters.tables.length, 4);
+  assert.equal(masters.tables[0].table_name, "FYL A · Calce muy reducido");
+  assert.equal(masters.tables[1].table_name, "FYL B · Calce reducido / patrón EUR orientativo");
+  assert.equal(masters.tables[2].table_name, "FYL C · Referencia habitual FYL");
+  assert.equal(masters.tables[3].table_name, "FYL D · Calce amplio / patrón BRA orientativo");
+  assert.equal(masters.foot_cm.C[35], 22.0);
+  assert.equal(masters.foot_cm.A[37], 22.0);
+  assert.equal(masters.equivalence_vs_c.B, -1);
+  assert.equal(masters.useful_center_cm.cerrado.C[37], 24.3);
+  assert.equal(masters.useful_center_cm.abierto.C[37], 24.7);
+  assert.deepEqual(masters.classification_ranges_cm.cerrado[37].C, [24.0, 24.6]);
+});
+
+test("config V2.2 única: holguras, pie base y engine id", () => {
+  assert.equal(ENGINE_ID, "fitAnalyze@v2.2");
   assert.equal(FIT_V2.allowance_closed_cm, 1.0);
   assert.equal(FIT_V2.allowance_open_cm, 1.4);
+  assert.equal(FIT_V2.base_size, 35);
+  assert.equal(FIT_V2.base_foot_cm, 22.0);
+  assert.equal(FIT_V2.progression_cm, 2 / 3);
   const row37 = FEMALE_SHOE_SEED.find((r) => r.size_label === "37");
   assert.equal(row37.measure_cm, 24.3);
   assert.equal(row37.origin, "medido");
@@ -34,9 +66,12 @@ test("referencia V2.1 cerrado 37 = 24,3 y abierto 37 = 24,7", () => {
   assert.equal(row36.measure_cm, 23.7);
   assert.equal(FEMALE_SHOE_SEED_OPEN.find((r) => r.size_label === "37").measure_cm, 24.7);
   assert.equal(PROFILE_META.D.suggested_shift, 1);
+  assert.equal(footLengthCm(35, "C"), 22.0);
+  assert.equal(footLengthCm(37, "A"), 22.0);
+  assert.equal(FOOT_LENGTH_BY_PROFILE.C[37], 23.3);
 });
 
-test("bandas relativas A/B/C/D (compat) y rangos absolutos V2.1", () => {
+test("bandas relativas A/B/C/D (compat) y clasificador racional V2.2", () => {
   assert.equal(classifyDeviation(-1.05).code, "A");
   assert.equal(classifyDeviation(-1.0).code, "A");
   assert.equal(classifyDeviation(-0.99).code, "B");
@@ -52,7 +87,39 @@ test("bandas relativas A/B/C/D (compat) y rangos absolutos V2.1", () => {
   assert.equal(classifyUsefulMeasure("37", 22.0, "cerrado").out_of_range, true);
 });
 
-test("casos de negocio V2.1", () => {
+test("casos mínimos de aceptación V2.2", () => {
+  const cases = [
+    ["cerrado", 37, 22.5, null],
+    ["cerrado", 37, 22.6, null],
+    ["cerrado", 37, 22.7, "A"],
+    ["cerrado", 37, 23.3, "A"],
+    ["cerrado", 37, 23.4, "B"],
+    ["cerrado", 37, 23.9, "B"],
+    ["cerrado", 37, 24.0, "C"],
+    ["cerrado", 37, 24.6, "C"],
+    ["cerrado", 37, 24.7, "D"],
+    ["cerrado", 37, 25.3, "D"],
+    ["cerrado", 37, 25.4, null],
+    ["cerrado", 39, 24.0, "A"],
+    ["cerrado", 36, 22.0, "A"],
+    ["cerrado", 41, 24.5, null],
+    ["abierto", 38, 25.5, "C"],
+    ["abierto", 39, 26.0, "C"],
+    ["abierto", 37, 22.5, null],
+    ["abierto", 36, 24.7, "D"],
+  ];
+  for (const [shoeType, size, measure, expect] of cases) {
+    const got = classifyUsefulMeasure(String(size), measure, shoeType);
+    const code = got?.out_of_range ? null : got?.code ?? null;
+    assert.equal(code, expect, `${shoeType} ${size}@${measure}`);
+  }
+  assert.equal(classifyUsefulMeasure("39", 24.0, "cerrado").near_limit, true);
+  assert.equal(classifyUsefulMeasure("36", 22.0, "cerrado").near_limit, true);
+  assert.equal(dimensionalOffset(39, 24.0, "cerrado").offset, -2);
+  assert.equal(dimensionalOffset(36, 22.0, "cerrado").offset, -2);
+});
+
+test("casos de negocio V2.2", () => {
   for (const c of BUSINESS_CASES) {
     const shoeType = c.shoe_type || "cerrado";
     const result = analyzeFit(
@@ -76,6 +143,10 @@ test("casos de negocio V2.1", () => {
     if (c.expect_dev_cm != null) {
       assert.equal(result.rows[0].dev_cm, c.expect_dev_cm, c.id);
     }
+    if (c.expect_near_limit) {
+      assert.equal(result.rows[0].near_limit, true, c.id);
+      assert.ok(result.warnings.some((w) => w.startsWith("cerca_limite:")), c.id);
+    }
     if (c.expect_out_of_range) {
       assert.equal(result.rows[0].row_status, "fuera_de_rango", c.id);
       assert.ok(result.warnings.some((w) => w.startsWith("fuera_de_rango_v2")), c.id);
@@ -91,6 +162,90 @@ test("casos de negocio V2.1", () => {
       assert.equal(result.requires_review, true);
     }
   }
+});
+
+test("rangos visuales coinciden con el clasificador mm a mm", () => {
+  for (const shoeType of ["cerrado", "abierto"]) {
+    const ranges = usefulRangesFor(shoeType);
+    for (let size = FIT_V2.size_min; size <= FIT_V2.size_max; size++) {
+      const seen = [];
+      for (let mm = 150; mm <= 320; mm++) {
+        const measure = mm / 10;
+        const got = classifyUsefulMeasure(String(size), measure, shoeType);
+        const code = got?.out_of_range ? null : got?.code ?? null;
+        if (!code) continue;
+        seen.push([mm, code]);
+        const [min, max] = ranges[size][code];
+        assert.ok(measure >= min - 1e-9 && measure <= max + 1e-9, `${shoeType} ${size} ${measure} ${code}`);
+      }
+      // Sin solapes ni huecos internos entre perfiles consecutivos
+      for (let i = 1; i < seen.length; i++) {
+        const [mmPrev, codePrev] = seen[i - 1];
+        const [mm, code] = seen[i];
+        if (mm === mmPrev + 1) {
+          const order = { A: 0, B: 1, C: 2, D: 3 };
+          assert.ok(order[code] >= order[codePrev], `salto raro ${shoeType} ${size} ${mmPrev}->${mm}`);
+          if (code !== codePrev) {
+            assert.equal(order[code], order[codePrev] + 1, `hueco/solape ${shoeType} ${size}`);
+          }
+        }
+      }
+      // Extremos del rango visual deben clasificar al mismo perfil
+      for (const code of ["A", "B", "C", "D"]) {
+        const [min, max] = ranges[size][code];
+        assert.equal(classifyUsefulMeasure(String(size), min, shoeType).code, code);
+        assert.equal(classifyUsefulMeasure(String(size), max, shoeType).code, code);
+      }
+    }
+  }
+  assert.deepEqual(USEFUL_RANGES_CLOSED[37].C, [24.0, 24.6]);
+  assert.deepEqual(USEFUL_RANGES_OPEN[37].C, [24.4, 25.0]);
+});
+
+test("precisión de ingreso 1 mm", () => {
+  assert.equal(measureToMm(24.0).ok, true);
+  assert.equal(measureToMm(24.05).ok, false);
+  assert.equal(classifyUsefulMeasure("37", 24.05, "cerrado").precision_error, "precision_invalida");
+});
+
+test("equivalencias nominales no alteran el perfil dimensional", () => {
+  assert.equal(NOMINAL_SYSTEMS.EUR.orientative_shift_to_fyl, -1);
+  assert.equal(NOMINAL_SYSTEMS.BRA.orientative_shift_to_fyl, 1);
+  assert.equal(NOMINAL_SYSTEMS.USA.orientative_shift_to_fyl, null);
+
+  const eur = evaluateNominalReference(37, "EUR");
+  assert.equal(eur.nominal_probable, "36");
+  assert.equal(eur.orientative_profile, "B");
+
+  const result = analyzeFit(
+    {
+      familyCode: "femenino",
+      shoeType: "abierto",
+      baseType: "individual",
+      nominalSystem: "EUR",
+      measurements: [{ size_label: "37", measure_cm: 22.5 }],
+    },
+    catalogFromFemaleSeed({ shoeType: "abierto" })
+  );
+  assert.equal(result.auto_profile_code, null);
+  assert.equal(result.nominal.orientative_profile, "B");
+  assert.equal(result.nominal.nominal_probable, "36");
+  assert.equal(result.nominal_dimensional_discrepancy, true);
+  assert.ok(result.warnings.some((w) => w.startsWith("discrepancia_nominal_dimensional")));
+
+  const unknown = analyzeFit(
+    {
+      familyCode: "femenino",
+      shoeType: "abierto",
+      baseType: "individual",
+      nominalSystem: "UNKNOWN",
+      measurements: [{ size_label: "37", measure_cm: 22.5 }],
+    },
+    catalogFromFemaleSeed({ shoeType: "abierto" })
+  );
+  assert.equal(unknown.auto_profile_code, null);
+  assert.equal(unknown.nominal.orientative_profile, null);
+  assert.equal(unknown.nominal_dimensional_discrepancy, false);
 });
 
 test("múltiples mediciones: mayoría de perfiles e inconsistencia", () => {

@@ -7,7 +7,7 @@ import {
   DEFAULT_PROGRESSION_CM,
   FEMALE_SHOE_SEED,
   FEMALE_SHOE_SEED_OPEN,
-} from "./fit-analyzer-engine.js?v=m260607";
+} from "./fit-analyzer-engine.js?v=m260612";
 
 function localFamilies() {
   return [
@@ -85,9 +85,9 @@ function localCatalog() {
         method_code: "plantilla_interna",
         shoe_type: "cerrado",
         status: "provisional",
-        version: 2,
-        name: "Femenino cerrado — base útil V2.1 (pie C + 1,0)",
-        notes: "FYL V2.1: ancla 37=24,3 cm; holgura cerrada 1,0. Pendiente validar con más productos.",
+        version: 3,
+        name: "Femenino cerrado — base útil V2.2 (pie C + 1,0)",
+        notes: "FYL V2.2: ancla 37=24,3 cm; holgura cerrada 1,0; clasificador racional en mm. Pendiente validar con más productos.",
         rows: shoeRows,
       },
       {
@@ -99,9 +99,9 @@ function localCatalog() {
         method_code: "plantilla_interna",
         shoe_type: "abierto",
         status: "provisional",
-        version: 2,
-        name: "Femenino abierto — base útil V2 (pie C + 1,4)",
-        notes: "FYL V2: holgura abierta 1,4 cm. Pendiente validar con más productos.",
+        version: 3,
+        name: "Femenino abierto — base útil V2.2 (pie C + 1,4)",
+        notes: "FYL V2.2: holgura abierta 1,4 cm; clasificador racional en mm. Pendiente validar con más productos.",
         rows: shoeRowsOpen,
       },
       {
@@ -113,9 +113,9 @@ function localCatalog() {
         method_code: null,
         shoe_type: null,
         status: "provisional",
-        version: 2,
+        version: 3,
         name: "Referencia orientativa FYL de largo de pie femenino",
-        notes: "Perfil C (calce normal; conserva talles de fábrica). Pie 35=22,0; paso 0,6667. No llamar «Tabla A» (A es muy chico, −2). No es guía de Mercado Libre.",
+        notes: "Perfil C (calce normal; conserva talles de fábrica). Pie 35=22,0; paso 2/3. No llamar «Tabla A» (A es muy chico, −2). Independiente de foot_size_standard (ML).",
         rows: footRows,
       },
     ],
@@ -127,10 +127,10 @@ function localCatalog() {
         code: "default_bands",
         name: "Rangos A–D FYL V2 (femenino)",
         status: "active",
-        version: 2,
+        version: 3,
         consistency_tol_cm: DEFAULT_CONSISTENCY_TOL_CM,
         progression_cm: DEFAULT_PROGRESSION_CM,
-        notes: "V2.1: holgura cerrado 1,0; rangos por talle ±0,3333; shifts A−2 B−1 C0 D+1 (FYL). ML no adopta D+1 todavía.",
+        notes: "V2.2: holgura cerrado 1,0 / abierto 1,4; offset racional en mm; shifts orientativos A−2 B−1 C0 D+1 (FYL, no renumeran). ML no adopta D+1 todavía.",
         profiles: DEFAULT_PROFILES.map((p) => ({
           code: p.code,
           label: p.label,

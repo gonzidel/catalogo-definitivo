@@ -1,5 +1,6 @@
 // admin/fit-masters-ui.js — Tablas maestras (solo lectura/consulta en Fases 2–3).
-import { formatCm } from "./size-charts-core.js?v=m260607";
+import { buildDimensionalMasterTables, ENGINE_ID } from "./fit-analyzer-engine.js?v=m260612";
+import { formatCm } from "./size-charts-core.js?v=m260612";
 
 function el(tag, props = {}, children = []) {
   const node = document.createElement(tag);
@@ -35,6 +36,48 @@ export function mountFitMasters(root, { catalog }) {
       text: "Referencias físicas, largo de pie, métodos, holguras/tolerancias y bandas A–D. El analizador solo usa el set compatible; acá está el detalle completo.",
     })
   );
+
+  // Tablas dimensionales FYL V2.2 (generadas en motor; no son size_charts ML)
+  const masters = buildDimensionalMasterTables();
+  wrap.appendChild(el("h3", { text: "Tablas dimensionales FYL (pie) · V2.2" }));
+  wrap.appendChild(
+    el("p", {
+      className: "fit-muted",
+      text: `${ENGINE_ID}. Longitud de pie por perfil; talles de fábrica se conservan. Independiente de products.size_chart_id (ML). EUR/BRA = orientativo.`,
+    })
+  );
+  const footTable = el("table", { className: "fit-table" }, [
+    el("thead", {}, [
+      el("tr", {}, ["Talle", "A pie", "B pie", "C pie", "D pie"].map((h) => el("th", { text: h }))),
+    ]),
+  ]);
+  const footBody = el("tbody");
+  for (let size = 33; size <= 42; size++) {
+    footBody.appendChild(
+      el("tr", {}, [
+        el("td", { text: String(size) }),
+        ...["A", "B", "C", "D"].map((code) =>
+          el("td", { text: formatCm(masters.foot_cm[code][size]) })
+        ),
+      ])
+    );
+  }
+  footTable.appendChild(footBody);
+  wrap.appendChild(footTable);
+  for (const tab of masters.tables) {
+    wrap.appendChild(
+      el("div", { className: "fit-card" }, [
+        el("div", { className: "fit-card-title" }, [
+          el("strong", { text: tab.table_name }),
+          el("span", { className: "fit-badge", text: `offset ${tab.dimensional_offset_vs_c}` }),
+        ]),
+        el("p", {
+          className: "fit-muted",
+          text: tab.interpretation,
+        }),
+      ])
+    );
+  }
 
   // Familias
   wrap.appendChild(el("h3", { text: "Familias" }));

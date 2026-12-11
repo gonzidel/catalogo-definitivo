@@ -1,9 +1,9 @@
 // admin/fit-analyzer-ui.js — Pantalla única del analizador de calce.
-import { analyzeFit, PROFILE_META } from "./fit-analyzer-engine.js?v=m260607";
-import { buildEngineCatalog, fitErrorMessage, saveSizeAnalysis } from "./fit-module-api.js?v=m260607";
-import { mountFitAssignPanel } from "./fit-assign-ui.js?v=m260607";
-import { can } from "./auth-state.js?v=m260607";
-import { formatCm, parseCm } from "./size-charts-core.js?v=m260607";
+import { analyzeFit, NOMINAL_SYSTEMS, PROFILE_META } from "./fit-analyzer-engine.js?v=m260612";
+import { buildEngineCatalog, fitErrorMessage, saveSizeAnalysis } from "./fit-module-api.js?v=m260612";
+import { mountFitAssignPanel } from "./fit-assign-ui.js?v=m260612";
+import { can } from "./auth-state.js?v=m260612";
+import { formatCm, parseCm } from "./size-charts-core.js?v=m260612";
 
 function el(tag, props = {}, children = []) {
   const node = document.createElement(tag);
@@ -34,6 +34,24 @@ function warnLabel(code) {
   if (code.startsWith("desvio_extremo")) {
     return `Desvío negativo extremo (≤ −1,75 cm): requiere revisión adicional. ${code}`;
   }
+  if (code.startsWith("fuera_de_rango_v2:")) {
+    return `Fuera de rangos A–D en talle ${code.split(":")[1]}: revisión manual (sin perfil automático).`;
+  }
+  if (code.startsWith("cerca_limite:")) {
+    const [, size, profile] = code.split(":");
+    return `Medida de talle ${size} cerca del límite del perfil ${profile} (±0,1 cm).`;
+  }
+  if (code.startsWith("candidato_exterior:")) {
+    const [, size, profile] = code.split(":");
+    return `Talle ${size} fuera de rango, próximo al exterior: candidato orientativo ${profile} (no asignado).`;
+  }
+  if (code.startsWith("precision_invalida:")) {
+    return `Medida de talle ${code.split(":")[1]} no respeta precisión de 1 mm.`;
+  }
+  if (code.startsWith("discrepancia_nominal_dimensional:")) {
+    const [, nominal, dimensional] = code.split(":");
+    return `Discrepancia: perfil nominal orientativo ${nominal} vs dimensional ${dimensional}. Permití asignación manual fundamentada.`;
+  }
   return code;
 }
 
@@ -61,6 +79,7 @@ export function mountFitAnalyzer(root, { catalog, showMessage, canEdit }) {
     shoeType: "cerrado",
     baseType: "individual",
     methodCode: "plantilla_interna",
+    nominalSystem: "UNKNOWN",
     manufacturer: "",
     supplier: "",
     rows: [{ size_label: "37", measure_text: "24,0" }],
@@ -172,6 +191,7 @@ export function mountFitAnalyzer(root, { catalog, showMessage, canEdit }) {
         shoeType: state.shoeType,
         baseType: state.baseType,
         methodCode: state.methodCode,
+        nominalSystem: state.nominalSystem,
         measurements: out,
       },
       engineCatalog
@@ -196,19 +216,20 @@ export function mountFitAnalyzer(root, { catalog, showMessage, canEdit }) {
     }
 
     const headline = result.auto_profile_code
-      ? `Perfil sugerido: ${result.auto_profile_code} — ${result.auto_profile_label}`
+      ? `Perfil dimensional: ${result.auto_profile_code} — ${result.auto_profile_label}`
       : state.baseType === "compartida"
         ? "Base compartida: sin recomendación automática"
-        : "Sin recomendación automática";
+        : "Sin perfil dimensional automático (revisión)";
 
     resultBox.append(
       el("div", { className: "fit-headline", text: headline }),
       el("div", {
         className: "fit-meta",
         text: [
+          result.engine_id,
           result.aggregate_dev_cm != null ? `Desvío agregado: ${formatCm(result.aggregate_dev_cm)} cm` : null,
           result.auto_suggested_shift != null
-            ? `Corrección sugerida: ${result.auto_suggested_shift} talle(s) (no se aplica sola)`
+            ? `Shift dimensional orientativo: ${result.auto_suggested_shift} (no renumera; flag comercial off)`
             : null,
           `Referencias: ${result.reference_status}`,
           result.requires_review ? "Revisión requerida" : null,
@@ -218,19 +239,44 @@ export function mountFitAnalyzer(root, { catalog, showMessage, canEdit }) {
       })
     );
 
+    if (result.nominal) {
+      const n = result.nominal;
+      resultBox.appendChild(
+        el("div", {
+          className: "fit-nominal",
+          text: [
+            `Numeración nominal: ${n.system_label}`,
+            n.factory_size ? `fábrica ${n.factory_size}` : null,
+            n.nominal_probable ? `equivalencia orientativa ${n.nominal_probable}` : null,
+            n.orientative_profile ? `perfil nominal ${n.orientative_profile}` : null,
+            result.nominal_dimensional_discrepancy ? "discrepancia vs medición" : null,
+            n.note || null,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        })
+      );
+    }
+
     const table = el("table", { className: "fit-table" }, [
       el("thead", {}, [
-        el("tr", {}, ["Talle", "Medida", "Ref.", "Δ cm", "Origen", "Estado"].map((t) => el("th", { text: t }))),
+        el("tr", {}, ["Talle", "Medida", "Ref.", "Δ cm", "Perfil", "Origen", "Estado"].map((t) => el("th", { text: t }))),
       ]),
     ]);
     const body = el("tbody");
     for (const row of result.rows) {
+      const profileCell = row.profile_code
+        ? `${row.profile_code}${row.near_limit ? " · límite" : ""}`
+        : row.candidate_profile
+          ? `candidato ${row.candidate_profile}`
+          : "—";
       body.appendChild(
         el("tr", {}, [
           el("td", { text: row.size_label + (row.is_double ? " (doble)" : "") }),
           el("td", { text: formatCm(row.measure_cm) }),
           el("td", { text: row.ref_cm != null ? formatCm(row.ref_cm) : "—" }),
           el("td", { text: row.dev_cm != null ? formatCm(row.dev_cm) : "—" }),
+          el("td", { text: profileCell }),
           el("td", { text: row.ref_origin || "—" }),
           el("td", { text: row.row_status }),
         ])
@@ -305,7 +351,7 @@ export function mountFitAnalyzer(root, { catalog, showMessage, canEdit }) {
         select.appendChild(
           el("option", {
             value: code,
-            text: `${code} — ${PROFILE_META[code].label} (shift ${PROFILE_META[code].suggested_shift})`,
+            text: PROFILE_META[code].table_name || `${code} — ${PROFILE_META[code].label}`,
             selected: state.decisionProfile === code,
           })
         );
@@ -463,9 +509,33 @@ export function mountFitAnalyzer(root, { catalog, showMessage, canEdit }) {
     instructions.textContent = m?.instructions || "Elegí un método de medición.";
   }
 
+  const nominalSelect = el("select", {
+    onChange: (e) => {
+      state.nominalSystem = e.target.value;
+      recompute();
+    },
+  });
+  for (const sys of Object.values(NOMINAL_SYSTEMS)) {
+    nominalSelect.appendChild(
+      el("option", {
+        value: sys.code,
+        text: sys.label,
+        selected: sys.code === state.nominalSystem,
+      })
+    );
+  }
+
   const advanced = el("details", { className: "fit-advanced" }, [
-    el("summary", { text: "Opciones avanzadas" }),
+    el("summary", { text: "Opciones avanzadas (opcional)" }),
     el("div", { className: "fit-advanced-body" }, [
+      el("label", {}, [
+        el("span", { text: "Numeración nominal internacional (no bloquea el flujo)" }),
+        nominalSelect,
+      ]),
+      el("p", {
+        className: "fit-muted",
+        text: "Complementa la medición si conocés EUR/BRA/USA. Por defecto: Desconocida. No cambia el perfil dimensional ni renumera.",
+      }),
       el("label", {}, [el("span", { text: "Método de medición" }), methodSelect]),
       el("label", {}, [
         el("span", { text: "Fabricante / proveedor" }),
@@ -497,7 +567,7 @@ export function mountFitAnalyzer(root, { catalog, showMessage, canEdit }) {
   form.append(
     el("p", {
       className: "fit-lead",
-      text: "Prioridad: mediciones → resultado → perfil → equivalencias → guardar. Referencias y bandas completas están en Tablas maestras.",
+      text: "Flujo principal: abierto/cerrado → talle de fábrica → longitud útil → perfil A–D. No hace falta saber si la numeración es EUR/BRA/USA. No renumera talles de fábrica.",
     }),
     el("div", { className: "fit-grid" }, [
       el("label", {}, [el("span", { text: "Familia" }), familySelect]),

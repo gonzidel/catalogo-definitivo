@@ -1061,7 +1061,8 @@ function buildAllTabProductsQuery(filterState, { productIds = null, signal = nul
 
   if (searchQuery?.trim() && isSafeServerSearchQuery(searchQuery.trim())) {
     const term = searchQuery.trim();
-    query = query.or(`name.ilike.%${term}%,category.ilike.%${term}%`);
+    // Solo por nombre de producto (no categoría: "ADO" no debe traer "Calzado")
+    query = query.ilike("name", `%${term}%`);
   }
 
   if (filterState.supplierId) {
@@ -1816,14 +1817,9 @@ function normalizeSearchText(value) {
 
 function matchesProductSearch(item, normalizedQuery) {
   if (!normalizedQuery) return true;
-  const productName = normalizeSearchText(item?.productName);
-  const category = normalizeSearchText(item?.category);
-  const color = normalizeSearchText(item?.color);
-  return (
-    productName.includes(normalizedQuery) ||
-    category.includes(normalizedQuery) ||
-    color.includes(normalizedQuery)
-  );
+  // Solo nombre del producto: no categoría ni color (ej. "ADO" no debe matchear "Calzado").
+  const productName = normalizeSearchText(item?.productName ?? item?.name);
+  return productName.includes(normalizedQuery);
 }
 
 function isSafeServerSearchQuery(value) {

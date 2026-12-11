@@ -4,10 +4,14 @@ import {
   BUSINESS_CASES,
   EXTREME_NEG_DEV_CM,
   FEMALE_SHOE_SEED,
+  FEMALE_SHOE_SEED_OPEN,
+  FIT_V2,
+  PROFILE_META,
   analyzeFit,
   buildCommercialCurve,
   catalogFromFemaleSeed,
   classifyDeviation,
+  classifyUsefulMeasure,
   parseSizeToken,
   shiftSizeLabel,
   sizeKey,
@@ -20,40 +24,45 @@ test("parseSizeToken distingue simple y doble", () => {
   assert.notEqual(sizeKey("37"), sizeKey("37/38"));
 });
 
-test("referencia experimental 37 = 24,0 y progresión 0,7", () => {
+test("referencia V2 cerrado 37 = 24,0 y abierto 37 = 24,7", () => {
+  assert.equal(FIT_V2.allowance_closed_cm, 0.7);
+  assert.equal(FIT_V2.allowance_open_cm, 1.4);
   const row37 = FEMALE_SHOE_SEED.find((r) => r.size_label === "37");
   assert.equal(row37.measure_cm, 24.0);
   assert.equal(row37.origin, "medido");
   const row36 = FEMALE_SHOE_SEED.find((r) => r.size_label === "36");
-  assert.equal(row36.measure_cm, 23.3);
-  assert.equal(row36.origin, "extrapolado");
+  assert.equal(row36.measure_cm, 23.4);
+  assert.equal(FEMALE_SHOE_SEED_OPEN.find((r) => r.size_label === "37").measure_cm, 24.7);
+  assert.equal(PROFILE_META.D.suggested_shift, 1);
 });
 
-test("bandas A/B/C/D actualizadas", () => {
+test("bandas relativas A/B/C/D (compat) y rangos absolutos V2", () => {
   assert.equal(classifyDeviation(-1.05).code, "A");
-  assert.equal(classifyDeviation(-1.06).code, "A");
-  assert.equal(classifyDeviation(-1.04).code, "B");
+  assert.equal(classifyDeviation(-1.0).code, "A");
+  assert.equal(classifyDeviation(-0.99).code, "B");
   assert.equal(classifyDeviation(-0.35).code, "B");
   assert.equal(classifyDeviation(-0.34).code, "C");
   assert.equal(classifyDeviation(0).code, "C");
   assert.equal(classifyDeviation(0.34).code, "C");
   assert.equal(classifyDeviation(0.35).code, "D");
-  assert.equal(classifyDeviation(-1.3).code, "A");
-  assert.equal(classifyDeviation(-1.4).code, "A");
+  assert.equal(classifyUsefulMeasure("37", 24.0, "cerrado").code, "C");
+  assert.equal(classifyUsefulMeasure("37", 24.7, "cerrado").code, "D");
+  assert.equal(classifyUsefulMeasure("37", 24.7, "abierto").code, "C");
+  assert.equal(classifyUsefulMeasure("37", 22.7, "cerrado").code, "A");
 });
 
-test("casos de negocio con bandas nuevas", () => {
-  const catalog = catalogFromFemaleSeed();
+test("casos de negocio V2", () => {
   for (const c of BUSINESS_CASES) {
+    const shoeType = c.shoe_type || "cerrado";
     const result = analyzeFit(
       {
         familyCode: "femenino",
-        shoeType: "cerrado",
+        shoeType,
         baseType: c.base_type,
         methodCode: "plantilla_interna",
         measurements: [{ size_label: c.size_label, measure_cm: c.measure_cm }],
       },
-      catalog
+      catalogFromFemaleSeed({ shoeType })
     );
     assert.equal(result.ok, true, c.id);
     assert.equal(result.apply_correction, false, c.id);
@@ -78,7 +87,7 @@ test("casos de negocio con bandas nuevas", () => {
   }
 });
 
-test("múltiples mediciones: mediana e inconsistencia", () => {
+test("múltiples mediciones: mayoría de perfiles e inconsistencia", () => {
   const catalog = catalogFromFemaleSeed();
   const ok = analyzeFit(
     {
@@ -92,7 +101,6 @@ test("múltiples mediciones: mediana e inconsistencia", () => {
     },
     catalog
   );
-  // mediana de -1.3 y -1.3 → A con bandas nuevas
   assert.equal(ok.auto_profile_code, "A");
   assert.ok(ok.aggregate_dev_cm != null);
 
@@ -215,15 +223,24 @@ test("curva comercial previsualiza pero exige confirmar corrección", () => {
   assert.equal(confirmed.ready_to_persist, true);
 });
 
-test("perfil D y políticas sin corrección conservan numeración", () => {
+test("perfil D en FYL V2 sugiere +1; keep_original/shared_base no corrigen", () => {
+  const d = buildCommercialCurve({
+    factorySizes: ["37"],
+    profileCode: "D",
+    numberingPolicy: "commercial_corrected",
+    suggestedShift: 1,
+    confirmCorrection: true,
+  });
+  assert.equal(d.rows[0].commercial_size, "38");
+  assert.equal(d.suggested_shift, 1);
+
   for (const input of [
-    { profileCode: "D", numberingPolicy: "commercial_corrected", suggestedShift: -2 },
     { profileCode: "A", numberingPolicy: "keep_original", suggestedShift: -2 },
     { profileCode: "A", numberingPolicy: "shared_base", suggestedShift: -2 },
+    { profileCode: "D", numberingPolicy: "keep_original", suggestedShift: 1 },
   ]) {
     const result = buildCommercialCurve({ factorySizes: ["37/38"], ...input });
     assert.equal(result.rows[0].commercial_size, "37/38");
     assert.equal(result.suggested_shift, 0);
-    assert.equal(result.ready_to_persist, input.numberingPolicy !== "commercial_corrected");
   }
 });

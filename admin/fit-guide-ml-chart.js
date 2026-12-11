@@ -11,9 +11,9 @@ import {
 } from "./size-charts-core.js?v=m260607";
 
 /**
- * Corrimiento con el que Mercado Libre publica cada perfil de calce FYL (NEGOCIO CONFIRMADO 2026-10-28/29:
- * un único corrimiento por tabla, solo hacia abajo). El perfil D (calza grande) conserva los números marcados.
- * El perfil no se envía a ML: el corrimiento sale de las medidas de la tabla (mapFootToSizes).
+ * Corrimiento con el que Mercado Libre publica cada perfil (NEGOCIO CONFIRMADO 2026-10-28/29:
+ * un único corrimiento por tabla, solo hacia abajo). En FYL V2 el perfil D sugiere +1 comercial,
+ * pero ML todavía no: D se publica con 0 (mismos números). El perfil no se envía a ML.
  */
 export const PROFILE_ML_SHIFT = Object.freeze({ A: -2, B: -1, C: 0, D: 0 });
 

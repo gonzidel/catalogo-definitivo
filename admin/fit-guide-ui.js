@@ -1163,7 +1163,7 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     el("h3", { text: "Medición" }),
     el("p", {
       className: "fit-muted",
-      text: "Al cargar talle y medida aparece la misma tabla del analizador (ref, desvío y perfil a asignar). Abierto vs cerrado usa otra referencia de calce (hoy la de abierto es copia provisional hasta medir abiertos).",
+      text: "Al cargar talle y medida aparece la misma tabla del analizador (ref, desvío y perfil A-D). Abierto vs cerrado (FYL V2: cerrado 0,7 cm / abierto 1,4 cm; ML no cambia todavia).",
     }),
     el("div", { className: "fit-grid" }, [
       el("label", {}, [el("span", { text: "Familia" }), family]),

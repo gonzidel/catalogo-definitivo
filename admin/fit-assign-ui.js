@@ -143,7 +143,7 @@ export function mountFitAssignPanel(
       items.push("No se puede corregir numeración sin referencias, salvo una excepción validada fuera de esta pantalla.");
     }
     if (policy.value === "commercial_corrected" && (profile.value || state.profileCode) === "D") {
-      items.push("El perfil D mantiene la numeración original.");
+      items.push("El perfil D en FYL V2 sugiere +1 talle comercial (Mercado Libre sigue sin correr hacia arriba).");
     }
     if (state.baseType === "compartida" && policy.value === "commercial_corrected") {
       items.push("Una base compartida no recibe corrección automática.");

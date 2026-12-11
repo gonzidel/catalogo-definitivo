@@ -6,6 +6,7 @@ import {
   DEFAULT_PROFILES,
   DEFAULT_PROGRESSION_CM,
   FEMALE_SHOE_SEED,
+  FEMALE_SHOE_SEED_OPEN,
 } from "./fit-analyzer-engine.js?v=m260607";
 
 function localFamilies() {
@@ -53,11 +54,20 @@ function localCatalog() {
     origin: r.origin,
     is_double: false,
   }));
-  const footRows = FEMALE_SHOE_SEED.map((r, i) => ({
+  const shoeRowsOpen = FEMALE_SHOE_SEED_OPEN.map((r, i) => ({
     position: i + 1,
     size_label: r.size_label,
-    measure_cm: Math.round((r.measure_cm - 1) * 10) / 10,
-    origin: "extrapolado",
+    measure_cm: r.measure_cm,
+    origin: r.origin,
+    is_double: false,
+  }));
+  const footRows = Object.entries({
+    33: 20.7, 34: 21.3, 35: 22.0, 36: 22.7, 37: 23.3, 38: 24.0, 39: 24.7, 40: 25.3, 41: 26.0, 42: 26.7,
+  }).map(([size_label, measure_cm], i) => ({
+    position: i + 1,
+    size_label: String(size_label),
+    measure_cm,
+    origin: Number(size_label) === 37 ? "medido" : "extrapolado",
     is_double: false,
   }));
   return {
@@ -75,9 +85,9 @@ function localCatalog() {
         method_code: "plantilla_interna",
         shoe_type: "cerrado",
         status: "provisional",
-        version: 1,
-        name: "Femenino cerrado — plantilla v1 (experimental)",
-        notes: "Ancla 37=24,0 cm medido; resto extrapolado +0,7. Pendiente confirmar método.",
+        version: 2,
+        name: "Femenino cerrado — base útil V2 (pie C + 0,7)",
+        notes: "FYL V2: ancla 37=24,0 cm; holgura cerrada 0,7. Pendiente validar con más productos.",
         rows: shoeRows,
       },
       {
@@ -89,10 +99,10 @@ function localCatalog() {
         method_code: "plantilla_interna",
         shoe_type: "abierto",
         status: "provisional",
-        version: 1,
-        name: "Femenino abierto — plantilla v1 (copia provisional)",
-        notes: "Copia del cerrado hasta medir abiertos.",
-        rows: shoeRows,
+        version: 2,
+        name: "Femenino abierto — base útil V2 (pie C + 1,4)",
+        notes: "FYL V2: holgura abierta 1,4 cm. Pendiente validar con más productos.",
+        rows: shoeRowsOpen,
       },
       {
         id: "local-foot",
@@ -103,9 +113,9 @@ function localCatalog() {
         method_code: null,
         shoe_type: null,
         status: "provisional",
-        version: 1,
-        name: "Femenino pie recomendado v1 (provisional)",
-        notes: "Estimación shoe − 1,0 cm. No publicar.",
+        version: 2,
+        name: "Femenino pie C V2 (22,0 en 35; paso 0,6667)",
+        notes: "Tabla de pie del perfil C. No es guía de Mercado Libre.",
         rows: footRows,
       },
     ],
@@ -115,12 +125,12 @@ function localCatalog() {
         family_id: fem.id,
         family_code: "femenino",
         code: "default_bands",
-        name: "Bandas A–D provisionales (femenino)",
+        name: "Rangos A–D FYL V2 (femenino)",
         status: "active",
-        version: 1,
+        version: 2,
         consistency_tol_cm: DEFAULT_CONSISTENCY_TOL_CM,
         progression_cm: DEFAULT_PROGRESSION_CM,
-        notes: "Provisional — calibrar. A≤-1.05; B(-1.05,-0.35]; C(-0.35,0.35); D≥0.35.",
+        notes: "V2: rangos por talle ±0,3333; shifts A−2 B−1 C0 D+1 (FYL). ML no adopta D+1 todavía.",
         profiles: DEFAULT_PROFILES.map((p) => ({
           code: p.code,
           label: p.label,

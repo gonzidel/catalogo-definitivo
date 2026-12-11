@@ -153,6 +153,11 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
       ["bebe", "Bebé"],
     ].map(([value, text]) => el("option", { value, text, selected: value === state.familyCode }))
   );
+  const shoeTypeSelect = el("select");
+  shoeTypeSelect.append(
+    el("option", { value: "cerrado", text: "Cerrado", selected: state.shoeType === "cerrado" }),
+    el("option", { value: "abierto", text: "Abierto", selected: state.shoeType === "abierto" })
+  );
   const sizeInput = el("input", {
     type: "text",
     value: state.sizeLabel,
@@ -833,6 +838,8 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     state.analysis = null;
     state.analysisId = null;
     state.decisionProfile = item.fit_profile_code || "";
+    state.shoeType = "cerrado";
+    shoeTypeSelect.value = state.shoeType;
     state.thumbUrl = null;
     state.chartName = null;
     state.mlChart = null;
@@ -1130,6 +1137,11 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     state.familyCode = family.value;
     scheduleLiveAnalysis();
   });
+  shoeTypeSelect.addEventListener("change", () => {
+    state.shoeType = shoeTypeSelect.value;
+    clearAssignCheck();
+    scheduleLiveAnalysis();
+  });
   sizeInput.addEventListener("input", () => {
     state.sizeLabel = sizeInput.value;
     scheduleLiveAnalysis();
@@ -1151,10 +1163,11 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     el("h3", { text: "Medición" }),
     el("p", {
       className: "fit-muted",
-      text: "Al cargar talle y medida aparece la misma tabla del analizador (ref, desvío y perfil a asignar).",
+      text: "Al cargar talle y medida aparece la misma tabla del analizador (ref, desvío y perfil A-D). Abierto vs cerrado (FYL V2: cerrado 0,7 cm / abierto 1,4 cm; ML no cambia todavia).",
     }),
     el("div", { className: "fit-grid" }, [
       el("label", {}, [el("span", { text: "Familia" }), family]),
+      el("label", {}, [el("span", { text: "Abierto / cerrado" }), shoeTypeSelect]),
       el("label", {}, [el("span", { text: "Talle medido" }), sizeInput]),
       el("label", {}, [el("span", { text: "Medida (cm)" }), measureInput]),
     ]),

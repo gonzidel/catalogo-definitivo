@@ -75,3 +75,13 @@ test("la Guía usa parseCm().value y no pasa el objeto crudo al motor", () => {
   assert.doesNotMatch(source, /measure_cm: parseCm\(/);
   assert.match(source, /replaceAll\(/);
 });
+
+test("la Guía permite marcar calzado abierto o cerrado y lo manda al motor", () => {
+  const source = read("admin/fit-guide-ui.js");
+  assert.match(source, /Abierto \/ cerrado/);
+  assert.match(source, /value: "cerrado"/);
+  assert.match(source, /value: "abierto"/);
+  assert.match(source, /state\.shoeType = shoeTypeSelect\.value/);
+  assert.match(source, /shoeType: state\.shoeType/);
+  assert.match(source, /shoe_type: state\.shoeType/);
+});

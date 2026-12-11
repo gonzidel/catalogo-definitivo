@@ -172,10 +172,12 @@ Toggle `#pau-manual-toggle` → `setManualMode`.
 
 Pasos (`state.manual`):
 
-1. **search** — `searchProductsGroupedByPrefix` (mín. 2 caracteres, debounce 300 ms).
-2. **product** — lista productos; elegir uno.
+1. **search** — `searchProductsGroupedByPrefix` (mín. 2 caracteres, debounce 300 ms): **solo id+nombre**, sin talles ni stock. Filtro de borde para códigos cortos (`53` no trae `353`/`553`).
+2. **product** — lista productos; al elegir uno, `loadManualProductGroup` carga colores/talles de ese producto.
 3. **color** — variantes por color.
 4. **size** — talles; cantidad pendiente por variante+talle (`pending` Map).
+
+**Perf (2026-12-11):** antes, la búsqueda hacía N+1 a `variant_sizes` por cada variante de cada match **antes** de mostrar nombres (lentísimo). El stock sigue resolviéndose solo al pasar al borrador (`enrichDraftItemsWithStock`).
 
 **Agregar seleccionados:** `flushManualPendingToDraft` → ítems al borrador + `enrichDraftItemsWithStock` + `clearManualSearchForNextProduct()` (cierra picker y limpia input).
 

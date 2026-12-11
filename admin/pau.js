@@ -28,9 +28,10 @@ import {
   getOrderStatusChipForCustomers,
   resolveQrCodeToOrderItem,
   searchProductsGroupedByPrefix,
+  loadManualProductGroup,
   mergeDraftItem,
   computeOffersAndPromotionsForItems,
-} from "./orders-ops.js?v=m260607";
+} from "./orders-ops.js?v=m261211";
 import {
   validateNewCustomerForm,
   createAdminCustomer,
@@ -1099,19 +1100,7 @@ function renderManualProducts() {
     btn.title = p.product_name;
     btn.textContent = p.product_name;
     btn.addEventListener("click", () => {
-      clearTimeout(manualSearchTimer);
-      manualSearchGeneration += 1;
-      if (
-        state.manual.pendingProductId &&
-        state.manual.pendingProductId !== p.product_id &&
-        getManualPendingTotalQty() > 0
-      ) {
-        state.manual.pending.clear();
-        updateManualAddButton();
-      }
-      state.manual.product = p;
-      state.manual.pendingProductId = p.product_id;
-      renderManualColors();
+      void selectManualProduct(p);
     });
     els.manualChoices.appendChild(btn);
   });
@@ -1224,6 +1213,51 @@ async function flushManualPendingToDraft() {
   clearManualSearchForNextProduct();
 }
 
+async function selectManualProduct(productSummary) {
+  clearTimeout(manualSearchTimer);
+  const gen = ++manualSearchGeneration;
+  if (
+    state.manual.pendingProductId &&
+    state.manual.pendingProductId !== productSummary.product_id &&
+    getManualPendingTotalQty() > 0
+  ) {
+    state.manual.pending.clear();
+    updateManualAddButton();
+  }
+
+  // Si ya vinieron variantes (cache), no volver a pedir.
+  if (Array.isArray(productSummary.variants) && productSummary.variants.length > 0) {
+    state.manual.product = productSummary;
+    state.manual.pendingProductId = productSummary.product_id;
+    renderManualColors();
+    return;
+  }
+
+  els.manualBack.hidden = true;
+  els.manualStepLabel.textContent = productSummary.product_name || "";
+  els.manualChoices.innerHTML =
+    '<p class="pau-manual-add-hint">Cargando colores…</p>';
+  els.manualPicker.hidden = false;
+  syncManualPickerHead();
+
+  try {
+    const full = await loadManualProductGroup(productSummary.product_id);
+    if (gen !== manualSearchGeneration) return;
+    const idx = state.manual.products.findIndex(
+      (row) => row.product_id === full.product_id
+    );
+    if (idx >= 0) state.manual.products[idx] = full;
+    state.manual.product = full;
+    state.manual.pendingProductId = full.product_id;
+    renderManualColors();
+  } catch (e) {
+    if (gen !== manualSearchGeneration) return;
+    console.error(e);
+    showToast(e?.message || "No se pudieron cargar colores/talles");
+    renderManualProducts();
+  }
+}
+
 async function runManualProductSearch(query) {
   const val = String(query || "").trim();
   if (val.length < 2) {
@@ -1231,7 +1265,12 @@ async function runManualProductSearch(query) {
     return;
   }
   const gen = ++manualSearchGeneration;
+  els.manualChoices.innerHTML =
+    '<p class="pau-manual-add-hint">Buscando…</p>';
+  els.manualPicker.hidden = false;
+  syncManualPickerHead();
   try {
+    // Solo nombres: sin talles ni stock (eso se pide al elegir el producto).
     const products = await searchProductsGroupedByPrefix(val);
     if (gen !== manualSearchGeneration) return;
     if (els.productInput.value.trim() !== val) return;

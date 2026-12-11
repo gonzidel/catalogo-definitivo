@@ -21,9 +21,14 @@ const SENT_ORDERS_HREF = "http://localhost:5500/admin/sent-orders.html";
 interface KanbanDrawerProps {
   columnId: DrawerColumnId;
   onClose: () => void;
+  boardSearchQuery?: string;
 }
 
-export default function KanbanDrawer({ columnId, onClose }: KanbanDrawerProps) {
+export default function KanbanDrawer({
+  columnId,
+  onClose,
+  boardSearchQuery = "",
+}: KanbanDrawerProps) {
   const label = DRAWER_LABELS[columnId];
 
   return (
@@ -76,6 +81,7 @@ export default function KanbanDrawer({ columnId, onClose }: KanbanDrawerProps) {
             label={label}
             showAddButton={columnId === "picked"}
             hideHeader
+            boardSearchQuery={boardSearchQuery}
           />
         </div>
       </aside>

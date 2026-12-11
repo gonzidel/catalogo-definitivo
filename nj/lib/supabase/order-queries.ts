@@ -1000,6 +1000,34 @@ export async function rpcCancelOrderFull(
   return data;
 }
 
+/**
+ * Cancela un ítem (cliente o admin). Para `awaiting_apartado` no reingresa stock
+ * (nunca se descontó). Para `reserved`/`waiting` sí restaura por fuentes.
+ */
+export async function rpcCancelOrderItem(
+  supabase: SupabaseClient,
+  orderItemId: string
+) {
+  const { data, error } = await supabase.rpc("rpc_cancel_order_item", {
+    p_item_id: orderItemId,
+  });
+  if (error) throw error;
+  if (!data || data.applied !== true) {
+    throw new Error("No se pudo cancelar el ítem del pedido");
+  }
+  return data;
+}
+
+export async function rpcDeleteEmptyOrder(
+  supabase: SupabaseClient,
+  orderId: string
+) {
+  const { error } = await supabase.rpc("rpc_delete_empty_order", {
+    p_order_id: orderId,
+  });
+  if (error) throw error;
+}
+
 export async function resolveStockPendingOrderRpc(
   supabase: SupabaseClient,
   order: AdminOrder,

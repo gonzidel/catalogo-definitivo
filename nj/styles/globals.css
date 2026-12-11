@@ -6947,6 +6947,14 @@ body:has(.kanban-admin-shell) [data-nextjs-toast] {
   background: #f3f4f6;
 }
 
+.order-card__more-item--danger {
+  color: #b91c1c;
+}
+
+.order-card__more-item--danger:hover:not(:disabled) {
+  background: #fef2f2;
+}
+
 .order-card__more-item:disabled {
   color: #9ca3af;
   cursor: default;
@@ -8320,6 +8328,92 @@ a.order-card__wa-btn:active {
 .orders-toast--success { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
 .orders-toast--error { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
 .orders-toast--info { background: #fff; color: #374151; border: 1px solid #d1d5db; }
+
+/* Aviso depósito: el local no puede separar (Pedidos) */
+.local-cannot-separate-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9500;
+  background: rgba(17, 24, 39, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+}
+
+.local-cannot-separate-modal {
+  width: min(100%, 400px);
+  background: #fff;
+  border-radius: 14px;
+  border: 1px solid #fecaca;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28);
+  padding: 20px 18px 16px;
+  box-sizing: border-box;
+}
+
+.local-cannot-separate-modal__eyebrow {
+  margin: 0 0 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #b45309;
+}
+
+.local-cannot-separate-modal__title {
+  margin: 0 0 10px;
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #991b1b;
+  line-height: 1.25;
+}
+
+.local-cannot-separate-modal__text {
+  margin: 0 0 18px;
+  font-size: 0.9rem;
+  color: #374151;
+  line-height: 1.45;
+}
+
+.local-cannot-separate-modal__actions {
+  display: flex;
+  gap: 10px;
+}
+
+.local-cannot-separate-modal__btn {
+  flex: 1;
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.local-cannot-separate-modal__btn--warn {
+  background: #fff7ed;
+  border-color: #fdba74;
+  color: #9a3412;
+}
+
+.local-cannot-separate-modal__btn--warn:hover,
+.local-cannot-separate-modal__btn--warn:active {
+  background: #ffedd5;
+}
+
+.local-cannot-separate-modal__btn--ok {
+  background: #cd844d;
+  border-color: #cd844d;
+  color: #fff;
+}
+
+.local-cannot-separate-modal__btn--ok:hover,
+.local-cannot-separate-modal__btn--ok:active {
+  background: #b8733f;
+  border-color: #b8733f;
+}
 
 .order-modal-backdrop {
   position: fixed;
@@ -10018,6 +10112,171 @@ a.order-card__wa-btn:active {
     min-height: 0;
     max-height: none;
   }
+}
+
+/* ===== Búsqueda general del tablero (Pedidos / Retiro) ===== */
+
+.kanban-board-search {
+  flex-shrink: 0;
+  padding: 0 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kanban-board-search__field {
+  position: relative;
+  display: block;
+}
+
+.kanban-board-search__input {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  padding: 10px 36px 10px 12px;
+  font-size: 0.9rem;
+  min-height: 42px;
+  background: #fff;
+  color: #111827;
+}
+
+.kanban-board-search__input::placeholder {
+  color: #9ca3af;
+}
+
+.kanban-board-search__input:focus {
+  outline: none;
+  border-color: #cd844d;
+  box-shadow: 0 0 0 2px rgba(205, 132, 77, 0.2);
+}
+
+.kanban-board-search__clear {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 999px;
+  background: #e5e7eb;
+  color: #374151;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.kanban-board-search__clear:active {
+  background: #d1d5db;
+}
+
+.kanban-board-search__hint {
+  margin: 0;
+  font-size: 0.75rem;
+  color: #6b7280;
+}
+
+.kanban-board-search__results {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: min(42vh, 320px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 2px 0;
+}
+
+.kanban-board-search__empty {
+  margin: 0;
+  padding: 10px 4px;
+  font-size: 0.82rem;
+  color: #6b7280;
+  text-align: center;
+}
+
+.kanban-board-search__hit {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  text-align: left;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: #fff;
+  padding: 10px 12px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.kanban-board-search__hit:active {
+  background: #f9fafb;
+}
+
+.kanban-board-search__hit-main {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.kanban-board-search__hit-number {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #374151;
+  flex-shrink: 0;
+}
+
+.kanban-board-search__hit-name {
+  font-size: 0.86rem;
+  color: #111827;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kanban-board-search__hit-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.kanban-board-search__hit-column {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #92400e;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+
+.kanban-board-search__hit-amount {
+  font-size: 0.72rem;
+  color: #6b7280;
+}
+
+.kanban-board-search__out {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px dashed #d1d5db;
+}
+
+.kanban-board-search__out-title {
+  margin: 0;
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: #9ca3af;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
 }
 
 /* ===== Navegación mobile: menú ☰ (Apartados / Cerrados) + accesos Espera / Cancelados ===== */

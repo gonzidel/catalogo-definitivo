@@ -29,12 +29,12 @@
     <div class="card" id="bulk"></div>
   </div>
   <script type="module">
-    import { createProductFitControl } from "./product-fit-control.js?v=preview45";
-    import { mountFitAssignPanel } from "./fit-assign-ui.js?v=preview45";
-    import { mountFitBulkPanel } from "./fit-bulk-ui.js?v=preview45";
+    import { createProductFitControl } from "./product-fit-control.js?v=m260607";
+    import { mountFitAssignPanel } from "./fit-assign-ui.js?v=m260607";
+    import { mountFitBulkPanel } from "./fit-bulk-ui.js?v=m260607";
 
     // Stub API calls so the preview renders without 422/session.
-    const api = await import("./fit-module-api.js?v=preview45");
+    const api = await import("./fit-module-api.js?v=m260607");
     api.loadFitCatalog = async () => ({
       source: "preview",
       persistence_enabled: false,

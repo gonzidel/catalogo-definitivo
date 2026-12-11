@@ -1,76 +1,290 @@
 // admin/fit-analyzer-engine.js — Motor de recomendación FYL (módulo talles/calces).
 // Independiente del motor ML (mapFootToSizes). Solo clasifica; no publica en ML.
-// Estándar comercial interno FYL V2 (2026-12-11): pie + holgura abierta/cerrada + rangos A–D.
+// Estándar comercial interno FYL V2.2 (2026-12-11): fuente única + aritmética en mm.
 // ML sigue con su propia regla (corrimiento solo hacia abajo; D = 0) hasta adopción explícita.
 
-export const ENGINE_ID = "fitAnalyze@v2";
+export const ENGINE_ID = "fitAnalyze@v2.2";
 
+/** Offsets dimensionales A–D respecto de la referencia C (no son orden de renumeración). */
+export const PROFILE_OFFSETS = Object.freeze({ A: -2, B: -1, C: 0, D: 1 });
+
+/**
+ * Identificación canónica de las tablas dimensionales FYL (pie).
+ * No son size_charts de ML; la asignación persiste profile_code A–D.
+ * EUR/BRA en el nombre son orientativos, no identificación de país.
+ */
 export const PROFILE_META = Object.freeze({
-  A: { label: "Muy chico", classification: "muy_chico", suggested_shift: -2 },
-  B: { label: "Chico", classification: "chico", suggested_shift: -1 },
-  C: { label: "Normal", classification: "normal", suggested_shift: 0 },
-  D: { label: "Grande", classification: "grande", suggested_shift: 1 },
+  A: {
+    label: "Muy chico",
+    table_name: "FYL A · Calce muy reducido",
+    classification: "muy_chico",
+    suggested_shift: -2,
+    interpretation: "Calce considerablemente reducido",
+  },
+  B: {
+    label: "Chico",
+    table_name: "FYL B · Calce reducido / patrón EUR orientativo",
+    classification: "chico",
+    suggested_shift: -1,
+    interpretation: "Calce reducido, compatible con patrón EUR observado (orientativo)",
+  },
+  C: {
+    label: "Normal",
+    table_name: "FYL C · Referencia habitual FYL",
+    classification: "normal",
+    suggested_shift: 0,
+    interpretation: "Referencia comercial FYL (conserva talles de fábrica)",
+  },
+  D: {
+    label: "Grande",
+    table_name: "FYL D · Calce amplio / patrón BRA orientativo",
+    classification: "grande",
+    suggested_shift: 1,
+    interpretation: "Calce amplio, compatible con patrón BRA observado (orientativo)",
+  },
 });
 
-/** Estándar FYL V2 (propuesto; holguras pendientes de más validación). */
+/**
+ * Configuración central V2.2 (única fuente de verdad).
+ * Holguras experimentales, no normativas. Independiente de foot_size_standard (ML).
+ */
 export const FIT_V2 = Object.freeze({
-  reference_size: 37,
-  progression_cm: 0.6667,
-  foot_35_cm: 22.0,
-  allowance_closed_cm: 0.7,
+  version: "2.2",
+  base_size: 35,
+  base_foot_cm: 22.0,
+  base_foot_mm: 220,
+  /** Paso exacto 2/3 cm = 20/3 mm entre talles. */
+  step_mm_num: 20,
+  step_mm_den: 3,
+  progression_cm: 2 / 3,
+  allowance_closed_cm: 1.0,
   allowance_open_cm: 1.4,
-  classification_tol_cm: 0.3333,
+  allowance_closed_mm: 10,
+  allowance_open_mm: 14,
+  classification_tol_cm: 1 / 3,
+  near_limit_mm: 1,
   input_precision_cm: 0.1,
+  input_precision_mm: 1,
+  size_min: 33,
+  size_max: 42,
+  /** Talle ancla de la semilla teórica (no implica medición física registrada). */
+  reference_size: 37,
+  foot_35_cm: 22.0,
 });
 
 /**
- * Largo de pie (cm) por talle de fábrica y perfil. C es el centro; A/B/D se desplazan.
- * Independiente de abierto/cerrado.
+ * Bandas continuas de desvío (cm) respecto de la base útil C.
+ * Intervalos [min, max). Fuera → REVIEW. Derivadas de offset ±½ talle · (2/3) cm.
+ * Clasificación operativa: clasificador racional en mm (misma config).
  */
-export const FOOT_LENGTH_BY_PROFILE = Object.freeze({
-  A: Object.freeze({ 33: 19.3, 34: 20.0, 35: 20.7, 36: 21.3, 37: 22.0, 38: 22.7, 39: 23.3, 40: 24.0, 41: 24.7, 42: 25.3 }),
-  B: Object.freeze({ 33: 20.0, 34: 20.7, 35: 21.3, 36: 22.0, 37: 22.7, 38: 23.3, 39: 24.0, 40: 24.7, 41: 25.3, 42: 26.0 }),
-  C: Object.freeze({ 33: 20.7, 34: 21.3, 35: 22.0, 36: 22.7, 37: 23.3, 38: 24.0, 39: 24.7, 40: 25.3, 41: 26.0, 42: 26.7 }),
-  D: Object.freeze({ 33: 21.3, 34: 22.0, 35: 22.7, 36: 23.3, 37: 24.0, 38: 24.7, 39: 25.3, 40: 26.0, 41: 26.7, 42: 27.3 }),
+export const PROFILE_DEV_BANDS_CM = Object.freeze({
+  A: Object.freeze({ min_cm: -5 / 3, max_cm: -1, min_inclusive: true, max_inclusive: false }),
+  B: Object.freeze({ min_cm: -1, max_cm: -1 / 3, min_inclusive: true, max_inclusive: false }),
+  C: Object.freeze({ min_cm: -1 / 3, max_cm: 1 / 3, min_inclusive: true, max_inclusive: false }),
+  D: Object.freeze({ min_cm: 1 / 3, max_cm: 1, min_inclusive: true, max_inclusive: false }),
 });
 
-/** Rangos de base útil medida (1 decimal, sin solapes) para clasificar A–D. */
-export const USEFUL_RANGES_CLOSED = Object.freeze({
-  33: { A: [19.7, 20.3], B: [20.4, 21.0], C: [21.1, 21.6], D: [21.7, 22.3] },
-  34: { A: [20.4, 21.0], B: [21.1, 21.6], C: [21.7, 22.3], D: [22.4, 23.0] },
-  35: { A: [21.1, 21.6], B: [21.7, 22.3], C: [22.4, 23.0], D: [23.1, 23.6] },
-  36: { A: [21.7, 22.3], B: [22.4, 23.0], C: [23.1, 23.6], D: [23.7, 24.3] },
-  37: { A: [22.4, 23.0], B: [23.1, 23.6], C: [23.7, 24.3], D: [24.4, 25.0] },
-  38: { A: [23.1, 23.6], B: [23.7, 24.3], C: [24.4, 25.0], D: [25.1, 25.6] },
-  39: { A: [23.7, 24.3], B: [24.4, 25.0], C: [25.1, 25.6], D: [25.7, 26.3] },
-  40: { A: [24.4, 25.0], B: [25.1, 25.6], C: [25.7, 26.3], D: [26.4, 27.0] },
-  41: { A: [25.1, 25.6], B: [25.7, 26.3], C: [26.4, 27.0], D: [27.1, 27.6] },
-  42: { A: [25.7, 26.3], B: [26.4, 27.0], C: [27.1, 27.6], D: [27.7, 28.3] },
+/** Sistemas nominales orientativos (no convierten automáticamente el perfil dimensional). */
+export const NOMINAL_SYSTEMS = Object.freeze({
+  ARG: Object.freeze({
+    code: "ARG",
+    label: "ARG / habitual",
+    orientative_shift_to_fyl: 0,
+  }),
+  EUR: Object.freeze({
+    code: "EUR",
+    label: "EUR",
+    orientative_shift_to_fyl: -1,
+  }),
+  BRA: Object.freeze({
+    code: "BRA",
+    label: "BRA",
+    orientative_shift_to_fyl: 1,
+  }),
+  USA: Object.freeze({
+    code: "USA",
+    label: "USA",
+    orientative_shift_to_fyl: null,
+  }),
+  UNKNOWN: Object.freeze({
+    code: "UNKNOWN",
+    label: "Desconocida",
+    orientative_shift_to_fyl: null,
+  }),
 });
 
-export const USEFUL_RANGES_OPEN = Object.freeze({
-  33: { A: [20.4, 21.0], B: [21.1, 21.7], C: [21.8, 22.3], D: [22.4, 23.0] },
-  34: { A: [21.1, 21.7], B: [21.8, 22.3], C: [22.4, 23.0], D: [23.1, 23.7] },
-  35: { A: [21.8, 22.3], B: [22.4, 23.0], C: [23.1, 23.7], D: [23.8, 24.3] },
-  36: { A: [22.4, 23.0], B: [23.1, 23.7], C: [23.8, 24.3], D: [24.4, 25.0] },
-  37: { A: [23.1, 23.7], B: [23.8, 24.3], C: [24.4, 25.0], D: [25.1, 25.7] },
-  38: { A: [23.8, 24.3], B: [24.4, 25.0], C: [25.1, 25.7], D: [25.8, 26.3] },
-  39: { A: [24.4, 25.0], B: [25.1, 25.7], C: [25.8, 26.3], D: [26.4, 27.0] },
-  40: { A: [25.1, 25.7], B: [25.8, 26.3], C: [26.4, 27.0], D: [27.1, 27.7] },
-  41: { A: [25.8, 26.3], B: [26.4, 27.0], C: [27.1, 27.7], D: [27.8, 28.3] },
-  42: { A: [26.4, 27.0], B: [27.1, 27.7], C: [27.8, 28.3], D: [28.4, 29.0] },
-});
+function round1(n) {
+  return Math.round(Number(n) * 10) / 10;
+}
+
+function round2(n) {
+  return Math.round(Number(n) * 100) / 100;
+}
+
+function profileCodes() {
+  return ["A", "B", "C", "D"];
+}
+
+function offsetToProfile(offset) {
+  if (offset === -2) return "A";
+  if (offset === -1) return "B";
+  if (offset === 0) return "C";
+  if (offset === 1) return "D";
+  return null;
+}
+
+/** C(t) exacto en cm: 22 + (t − 35) · (2/3). */
+export function referenceFootCm(factorySize) {
+  const size = Number(factorySize);
+  if (!Number.isFinite(size)) return null;
+  return FIT_V2.base_foot_cm + (size - FIT_V2.base_size) * FIT_V2.progression_cm;
+}
+
+/** Pie del perfil: P(t,d)=C(t+d), redondeado a 1 decimal para mostrar. */
+export function footLengthCm(factorySize, profileCode = "C") {
+  const offset = PROFILE_OFFSETS[String(profileCode || "C").toUpperCase()];
+  if (offset == null) return null;
+  const exact = referenceFootCm(Number(factorySize) + offset);
+  return exact == null ? null : round1(exact);
+}
+
+export function allowanceMmForShoeType(shoeType) {
+  return shoeType === "abierto" ? FIT_V2.allowance_open_mm : FIT_V2.allowance_closed_mm;
+}
+
+export function allowanceForShoeType(shoeType) {
+  return shoeType === "abierto" ? FIT_V2.allowance_open_cm : FIT_V2.allowance_closed_cm;
+}
 
 /**
- * Bandas relativas a la base C (compat). V2 clasifica por rangos absolutos por talle.
- * A ≤ -1,0 | B (-1,0,-0,35] approx | C ±0,3333 | D ≥ +0,35
+ * Valida precisión de 1 mm y convierte a milímetros enteros.
+ * @returns {{ ok:true, mm:number } | { ok:false, error:string }}
  */
-export const DEFAULT_PROFILES = Object.freeze([
-  { code: "A", ...PROFILE_META.A, dev_min_cm: null, dev_max_cm: -1.0 },
-  { code: "B", ...PROFILE_META.B, dev_min_cm: -1.0, dev_max_cm: -0.35 },
-  { code: "C", ...PROFILE_META.C, dev_min_cm: -0.35, dev_max_cm: 0.35 },
-  { code: "D", ...PROFILE_META.D, dev_min_cm: 0.35, dev_max_cm: null },
-]);
+export function measureToMm(baseCm) {
+  const n = Number(baseCm);
+  if (!Number.isFinite(n)) return { ok: false, error: "medida_no_numerica" };
+  const scaled = n * 10;
+  const mm = Math.round(scaled);
+  if (Math.abs(scaled - mm) > 1e-8) return { ok: false, error: "precision_invalida" };
+  return { ok: true, mm };
+}
+
+/**
+ * Desvío dimensional en talles (enteros) con aritmética racional en mm.
+ * offset −2…+1 → A…D; fuera → revisión.
+ *
+ * numerator = 3*(baseMm − allowanceMm − 220) − 20*(factorySize − 35)
+ * offset = floor((numerator + 10) / 20)
+ */
+export function dimensionalOffset(factorySize, baseCm, shoeType = "cerrado") {
+  const size = Number(factorySize);
+  if (!Number.isInteger(size)) return { ok: false, error: "talle_invalido" };
+  const measured = measureToMm(baseCm);
+  if (!measured.ok) return measured;
+  const allowanceMm = allowanceMmForShoeType(shoeType);
+  const numerator =
+    3 * (measured.mm - allowanceMm - FIT_V2.base_foot_mm) - 20 * (size - FIT_V2.base_size);
+  const offset = Math.floor((numerator + 10) / 20);
+  return { ok: true, offset, base_mm: measured.mm, allowance_mm: allowanceMm, numerator };
+}
+
+function classifyMm(factorySize, baseMm, shoeType = "cerrado") {
+  const allowanceMm = allowanceMmForShoeType(shoeType);
+  const numerator =
+    3 * (baseMm - allowanceMm - FIT_V2.base_foot_mm) - 20 * (factorySize - FIT_V2.base_size);
+  const offset = Math.floor((numerator + 10) / 20);
+  return { offset, code: offsetToProfile(offset) };
+}
+
+function buildFootLengthByProfile() {
+  const out = {};
+  for (const code of profileCodes()) {
+    const row = {};
+    for (let size = FIT_V2.size_min; size <= FIT_V2.size_max; size++) {
+      row[size] = footLengthCm(size, code);
+    }
+    out[code] = Object.freeze(row);
+  }
+  return Object.freeze(out);
+}
+
+/**
+ * Rangos discretos inclusivos (1 mm) generados con el mismo clasificador.
+ * Representan mediciones admitidas; el modelo continuo es [min, max+0.1).
+ */
+function buildUsefulRanges(shoeType) {
+  const out = {};
+  for (let size = FIT_V2.size_min; size <= FIT_V2.size_max; size++) {
+    const bands = { A: [], B: [], C: [], D: [] };
+    for (let mm = 150; mm <= 320; mm++) {
+      const { code } = classifyMm(size, mm, shoeType);
+      if (code) bands[code].push(mm);
+    }
+    const row = {};
+    for (const code of profileCodes()) {
+      const list = bands[code];
+      if (!list.length) {
+        row[code] = [null, null];
+        continue;
+      }
+      row[code] = [round1(list[0] / 10), round1(list[list.length - 1] / 10)];
+    }
+    out[size] = Object.freeze(row);
+  }
+  return Object.freeze(out);
+}
+
+function seedFromUseful(map) {
+  return Object.freeze(
+    Object.entries(map).map(([size_label, measure_cm]) => ({
+      size_label: String(size_label),
+      measure_cm,
+      // Semilla V2.2: valores matemáticos, no mediciones físicas registradas.
+      origin: "calculado",
+    }))
+  );
+}
+
+function buildNormalUsefulSeed(shoeType) {
+  const allow = allowanceForShoeType(shoeType);
+  const map = {};
+  for (let size = FIT_V2.size_min; size <= FIT_V2.size_max; size++) {
+    map[size] = round1(footLengthCm(size, "C") + allow);
+  }
+  return seedFromUseful(map);
+}
+
+/** Largo de pie (cm) por talle de fábrica y perfil — generado desde FIT_V2. */
+export const FOOT_LENGTH_BY_PROFILE = buildFootLengthByProfile();
+
+/** Rangos de base útil medida (1 decimal, inclusivos discretos) — generados. */
+export const USEFUL_RANGES_CLOSED = buildUsefulRanges("cerrado");
+export const USEFUL_RANGES_OPEN = buildUsefulRanges("abierto");
+
+/** Perfiles A–D con bandas continuas generadas desde PROFILE_DEV_BANDS_CM (única fuente). */
+export const DEFAULT_PROFILES = Object.freeze(
+  profileCodes().map((code) => {
+    const band = PROFILE_DEV_BANDS_CM[code];
+    return Object.freeze({
+      code,
+      ...PROFILE_META[code],
+      dev_min_cm: band.min_cm,
+      dev_max_cm: band.max_cm,
+      min_inclusive: band.min_inclusive,
+      max_inclusive: band.max_inclusive,
+      interval_label: `[${round2(band.min_cm)}, ${round2(band.max_cm)})`,
+    });
+  })
+);
+
+/** Etiqueta de origen para UI (medido = evidencia física real). */
+export function formatOriginLabel(origin) {
+  const key = String(origin || "").toLowerCase();
+  if (key === "medido") return "Medido";
+  if (key === "calculado" || key === "referencia_teorica") return "Calculado";
+  if (key === "extrapolado") return "Extrapolado";
+  return origin || "—";
+}
 
 /** Desvíos ≤ -1,75 cm exigen revisión adicional (magnitud extrema). */
 export const EXTREME_NEG_DEV_CM = -1.75;
@@ -78,69 +292,158 @@ export const EXTREME_NEG_DEV_CM = -1.75;
 export const DEFAULT_CONSISTENCY_TOL_CM = 0.8;
 export const DEFAULT_PROGRESSION_CM = FIT_V2.progression_cm;
 
-function seedFromUseful(map, measuredSize = 37) {
-  return Object.freeze(
-    Object.entries(map).map(([size_label, measure_cm]) => ({
-      size_label: String(size_label),
-      measure_cm,
-      origin: Number(size_label) === measuredSize ? "medido" : "extrapolado",
-    }))
-  );
-}
-
-/** Base útil esperada calce normal C — cerrado (pie C + 0,7). */
-export const FEMALE_SHOE_SEED = seedFromUseful({
-  33: 21.4, 34: 22.0, 35: 22.7, 36: 23.4, 37: 24.0, 38: 24.7, 39: 25.4, 40: 26.0, 41: 26.7, 42: 27.4,
-});
+/** Base útil esperada calce normal C — cerrado (pie C + 1,0). */
+export const FEMALE_SHOE_SEED = buildNormalUsefulSeed("cerrado");
 
 /** Base útil esperada calce normal C — abierto (pie C + 1,4). */
-export const FEMALE_SHOE_SEED_OPEN = seedFromUseful({
-  33: 22.1, 34: 22.7, 35: 23.4, 36: 24.1, 37: 24.7, 38: 25.4, 39: 26.1, 40: 26.7, 41: 27.4, 42: 28.1,
-});
-
-export function allowanceForShoeType(shoeType) {
-  return shoeType === "abierto" ? FIT_V2.allowance_open_cm : FIT_V2.allowance_closed_cm;
-}
+export const FEMALE_SHOE_SEED_OPEN = buildNormalUsefulSeed("abierto");
 
 export function usefulRangesFor(shoeType) {
   return shoeType === "abierto" ? USEFUL_RANGES_OPEN : USEFUL_RANGES_CLOSED;
 }
 
-/** Clasifica una medida de base útil (cm) según talle de fábrica y abierto/cerrado. */
+function nearLimitFor(factorySize, baseMm, shoeType, code) {
+  if (!code) return false;
+  const left = classifyMm(factorySize, baseMm - FIT_V2.near_limit_mm, shoeType).code;
+  const right = classifyMm(factorySize, baseMm + FIT_V2.near_limit_mm, shoeType).code;
+  return left !== code || right !== code;
+}
+
+function exteriorCandidate(factorySize, baseMm, shoeType, offset) {
+  if (offset > 1) {
+    const near = classifyMm(factorySize, baseMm - FIT_V2.near_limit_mm, shoeType).code;
+    if (near === "D") return "D";
+    return null;
+  }
+  if (offset < -2) {
+    const near = classifyMm(factorySize, baseMm + FIT_V2.near_limit_mm, shoeType).code;
+    if (near === "A") return "A";
+    return null;
+  }
+  return null;
+}
+
+/**
+ * Clasifica una medida de base útil (cm) según talle de fábrica y abierto/cerrado.
+ * Usa el clasificador racional; los rangos visuales se generan con la misma regla.
+ */
 export function classifyUsefulMeasure(sizeLabel, measureCm, shoeType = "cerrado") {
   const parsed = parseSizeToken(sizeLabel);
   if (!parsed.ok || !Number.isFinite(measureCm) || parsed.isDouble) return null;
   const size = Math.round(parsed.primary);
-  const ranges = usefulRangesFor(shoeType)[size];
-  if (!ranges) return null;
-  const value = round2(measureCm);
-  for (const code of ["A", "B", "C", "D"]) {
-    const [min, max] = ranges[code];
-    if (value >= min && value <= max) return { code, ...PROFILE_META[code], size, range: [min, max] };
+  if (size < FIT_V2.size_min || size > FIT_V2.size_max) return null;
+
+  const dim = dimensionalOffset(size, measureCm, shoeType);
+  if (!dim.ok) {
+    return {
+      code: null,
+      size,
+      out_of_range: true,
+      precision_error: dim.error,
+      near_limit: false,
+      candidate_profile: null,
+    };
   }
-  // Fuera de tabla: A si queda chico, D si queda grande.
-  if (value < ranges.A[0]) return { code: "A", ...PROFILE_META.A, size, range: ranges.A, out_of_range: true };
-  if (value > ranges.D[1]) return { code: "D", ...PROFILE_META.D, size, range: ranges.D, out_of_range: true };
-  return null;
+
+  const code = offsetToProfile(dim.offset);
+  const ranges = usefulRangesFor(shoeType)[size];
+  const range = code && ranges ? ranges[code] : null;
+  const near_limit = code ? nearLimitFor(size, dim.base_mm, shoeType, code) : false;
+  const candidate_profile = code
+    ? null
+    : exteriorCandidate(size, dim.base_mm, shoeType, dim.offset);
+
+  if (!code) {
+    return {
+      code: null,
+      size,
+      out_of_range: true,
+      offset: dim.offset,
+      near_limit: !!candidate_profile,
+      candidate_profile,
+      range: dim.offset < -2 ? ranges?.A : ranges?.D,
+    };
+  }
+
+  return {
+    code,
+    ...PROFILE_META[code],
+    size,
+    range,
+    offset: dim.offset,
+    near_limit,
+    candidate_profile: null,
+  };
+}
+
+/**
+ * Equivalencia nominal orientativa (no altera el perfil dimensional).
+ * @param {number|string} factorySize
+ * @param {string} systemCode ARG|EUR|BRA|USA|UNKNOWN
+ * @param {{ manufacturerChart?: Record<string,string|number>|null }} [opts]
+ */
+export function evaluateNominalReference(factorySize, systemCode = "UNKNOWN", opts = {}) {
+  const parsed = parseSizeToken(factorySize);
+  const system =
+    NOMINAL_SYSTEMS[String(systemCode || "UNKNOWN").toUpperCase()] || NOMINAL_SYSTEMS.UNKNOWN;
+  const chart = opts.manufacturerChart || null;
+
+  let factoryLabel = parsed.ok ? parsed.label : String(factorySize ?? "");
+  let nominalProbable = null;
+  let orientativeProfile = null;
+  let source = "none";
+
+  if (chart && factoryLabel && chart[factoryLabel] != null) {
+    nominalProbable = String(chart[factoryLabel]);
+    source = "manufacturer_chart";
+  } else if (parsed.ok && !parsed.isDouble && system.orientative_shift_to_fyl != null) {
+    const shift = system.orientative_shift_to_fyl;
+    // Impreso del sistema → equivalente FYL habitual: factory + shift.
+    nominalProbable = String(parsed.primary + shift);
+    source = "orientative_pattern";
+    if (shift === -1) orientativeProfile = "B";
+    else if (shift === 1) orientativeProfile = "D";
+    else if (shift === 0) orientativeProfile = "C";
+  } else if (parsed.ok && system.code === "ARG") {
+    nominalProbable = parsed.label;
+    source = "orientative_pattern";
+    orientativeProfile = "C";
+  }
+
+  return {
+    system: system.code,
+    system_label: system.label,
+    factory_size: factoryLabel,
+    nominal_probable: nominalProbable,
+    orientative_profile: orientativeProfile,
+    orientative_shift_to_fyl: system.orientative_shift_to_fyl,
+    source,
+    note:
+      system.code === "USA"
+        ? "USA no tiene desplazamiento fijo en V2.2; no se infiere automáticamente."
+        : system.code === "UNKNOWN"
+          ? "Numeración internacional desconocida: solo resultado dimensional."
+          : null,
+  };
 }
 
 function expectedNormalUsefulCm(parsed, shoeType) {
   const allow = allowanceForShoeType(shoeType);
   if (!parsed?.ok) return null;
   if (parsed.isDouble) {
-    const a = FOOT_LENGTH_BY_PROFILE.C[parsed.parts[0]];
-    const b = FOOT_LENGTH_BY_PROFILE.C[parsed.parts[1]];
+    const a = footLengthCm(parsed.parts[0], "C");
+    const b = footLengthCm(parsed.parts[1], "C");
     if (a == null || b == null) return null;
     return {
       ref_cm: round2((a + b) / 2 + allow),
-      origin: "extrapolado",
+      origin: "calculado",
     };
   }
-  const foot = FOOT_LENGTH_BY_PROFILE.C[Math.round(parsed.primary)];
+  const foot = footLengthCm(Math.round(parsed.primary), "C");
   if (foot == null) return null;
   return {
     ref_cm: round2(foot + allow),
-    origin: Math.round(parsed.primary) === FIT_V2.reference_size ? "medido" : "extrapolado",
+    origin: "calculado",
   };
 }
 
@@ -201,6 +504,7 @@ export function shiftSizeLabel(label, shift) {
 /**
  * Construye la equivalencia fábrica → comercial. Una corrección no confirmada
  * se muestra en preview, pero no queda habilitada para persistir.
+ * V2.2: flag comercial off; no ampliar esta ruta.
  */
 export function buildCommercialCurve({
   factorySizes = [],
@@ -240,10 +544,6 @@ export function buildCommercialCurve({
     suggested_shift: effectiveShift,
     numbering_policy: validPolicy,
   };
-}
-
-function round2(n) {
-  return Math.round(Number(n) * 100) / 100;
 }
 
 function median(values) {
@@ -291,7 +591,6 @@ function lookupShoeRef(index, parsed) {
         derived_from: [a.size_label, b.size_label],
       };
     }
-    // punto medio numérico entre talles vecinos si faltan exactos
     if (Number.isFinite(parsed.midpoint)) {
       const lower = [...index.byNum.keys()].filter((n) => n <= parsed.midpoint).sort((x, y) => y - x)[0];
       const upper = [...index.byNum.keys()].filter((n) => n >= parsed.midpoint).sort((x, y) => x - y)[0];
@@ -313,26 +612,21 @@ function lookupShoeRef(index, parsed) {
   return null;
 }
 
+/**
+ * Clasifica desvío continuo (cm vs base C) con intervalos [min, max).
+ * Fuente: PROFILE_DEV_BANDS_CM. Preferir classifyUsefulMeasure (mm) en el flujo V2.2.
+ */
 export function classifyDeviation(devCm, profiles = DEFAULT_PROFILES) {
   if (devCm == null || !Number.isFinite(devCm)) return null;
-  const byCode = Object.fromEntries((profiles || []).map((p) => [p.code, p]));
-  const A = byCode.A || DEFAULT_PROFILES[0];
-  const B = byCode.B || DEFAULT_PROFILES[1];
-  const C = byCode.C || DEFAULT_PROFILES[2];
-  const D = byCode.D || DEFAULT_PROFILES[3];
-
-  // Compat V2 relativa a base C (±0,3333 aprox. en bordes de perfil).
-  if (devCm <= (A.dev_max_cm ?? -1.0)) {
-    return { code: "A", ...PROFILE_META.A, band: A };
-  }
-  if (devCm > (B.dev_min_cm ?? -1.0) && devCm <= (B.dev_max_cm ?? -0.35)) {
-    return { code: "B", ...PROFILE_META.B, band: B };
-  }
-  if (devCm > (C.dev_min_cm ?? -0.35) && devCm < (C.dev_max_cm ?? 0.35)) {
-    return { code: "C", ...PROFILE_META.C, band: C };
-  }
-  if (devCm >= (D.dev_min_cm ?? 0.35)) {
-    return { code: "D", ...PROFILE_META.D, band: D };
+  const list = Array.isArray(profiles) && profiles.length ? profiles : DEFAULT_PROFILES;
+  for (const band of list) {
+    const min = band.dev_min_cm;
+    const max = band.dev_max_cm;
+    const minOk = min == null || (band.min_inclusive === false ? devCm > min : devCm >= min);
+    const maxOk = max == null || (band.max_inclusive === false ? devCm < max : devCm <= max);
+    if (minOk && maxOk) {
+      return { code: band.code, ...PROFILE_META[band.code], band };
+    }
   }
   return null;
 }
@@ -349,14 +643,10 @@ function majorityProfileCode(codes) {
  * @param {'abierto'|'cerrado'} input.shoeType
  * @param {'individual'|'compartida'} input.baseType
  * @param {string} [input.methodCode]
+ * @param {string} [input.nominalSystem] ARG|EUR|BRA|USA|UNKNOWN
+ * @param {object} [input.manufacturerChart] mapa talle fábrica → nominal fabricante
  * @param {Array<{size_label:string, measure_cm:number}>} input.measurements
  * @param {object} catalog
- * @param {Array} catalog.shoeRows - filas de referencia shoe compatibles
- * @param {Array} [catalog.profiles]
- * @param {number} [catalog.consistencyTolCm]
- * @param {number} [catalog.progressionCm]
- * @param {boolean} [catalog.familyHasEnoughRefs]
- * @param {string} [catalog.referenceStatus] provisional|calibrated
  */
 export function analyzeFit(input, catalog = {}) {
   const warnings = [];
@@ -364,6 +654,8 @@ export function analyzeFit(input, catalog = {}) {
   const shoeType = input.shoeType || "cerrado";
   const baseType = input.baseType || "individual";
   const methodCode = input.methodCode || "plantilla_interna";
+  const nominalSystem = input.nominalSystem || "UNKNOWN";
+  const manufacturerChart = input.manufacturerChart || null;
   const measurements = Array.isArray(input.measurements) ? input.measurements : [];
   const profiles = catalog.profiles || DEFAULT_PROFILES;
   const consistencyTolCm = catalog.consistencyTolCm ?? DEFAULT_CONSISTENCY_TOL_CM;
@@ -383,6 +675,7 @@ export function analyzeFit(input, catalog = {}) {
       error: "La indumentaria queda fuera del analizador de calzado.",
       warnings: ["familia_apparel"],
       rows: [],
+      nominal: null,
     };
   }
 
@@ -394,6 +687,7 @@ export function analyzeFit(input, catalog = {}) {
       error: "Ingresá al menos un talle con medida.",
       warnings: ["sin_mediciones"],
       rows: [],
+      nominal: null,
     };
   }
 
@@ -413,6 +707,7 @@ export function analyzeFit(input, catalog = {}) {
   const index = indexReferenceRows(canAutoCompare ? catalog.shoeRows || [] : []);
   const rows = [];
   const validDevs = [];
+  let primaryFactoryLabel = null;
 
   for (let i = 0; i < measurements.length; i++) {
     const m = measurements[i];
@@ -429,7 +724,12 @@ export function analyzeFit(input, catalog = {}) {
       dev_cm: null,
       row_status: "ok",
       profile_code: null,
+      near_limit: false,
+      candidate_profile: null,
+      dimensional_offset: null,
     };
+
+    if (!primaryFactoryLabel && parsed.ok) primaryFactoryLabel = parsed.label;
 
     if (!parsed.ok) {
       row.row_status = "talle_invalido";
@@ -482,10 +782,30 @@ export function analyzeFit(input, catalog = {}) {
     } else {
       row.row_status = "ok";
     }
-    const profile = classifyUsefulMeasure(parsed.label, measureCm, shoeType) || classifyDeviation(row.dev_cm, profiles);
-    row.profile_code = profile?.code || null;
-    if (profile?.out_of_range) {
+
+    const ranged = classifyUsefulMeasure(parsed.label, measureCm, shoeType);
+    if (ranged?.precision_error) {
+      warnings.push(`precision_invalida:${parsed.label}`);
+      row.row_status = "medida_invalida";
+      row.profile_code = null;
+    } else if (ranged?.out_of_range) {
       warnings.push(`fuera_de_rango_v2:${parsed.label}`);
+      row.profile_code = null;
+      row.row_status = "fuera_de_rango";
+      row.dimensional_offset = ranged.offset ?? null;
+      row.candidate_profile = ranged.candidate_profile || null;
+      row.near_limit = !!ranged.near_limit;
+      if (ranged.candidate_profile) {
+        warnings.push(`candidato_exterior:${parsed.label}:${ranged.candidate_profile}`);
+      }
+    } else {
+      const profile = ranged || classifyDeviation(row.dev_cm, profiles);
+      row.profile_code = profile?.code || null;
+      row.dimensional_offset = ranged?.offset ?? null;
+      row.near_limit = !!ranged?.near_limit;
+      if (row.near_limit) {
+        warnings.push(`cerca_limite:${parsed.label}:${row.profile_code}`);
+      }
     }
     validDevs.push(row.dev_cm);
     rows.push(row);
@@ -505,11 +825,15 @@ export function analyzeFit(input, catalog = {}) {
 
   const rowProfiles = rows.map((r) => r.profile_code).filter(Boolean);
   const majority = majorityProfileCode(rowProfiles);
-  let autoProfile = majority
-    ? { code: majority, ...PROFILE_META[majority] }
-    : aggregateDev != null
-      ? classifyDeviation(aggregateDev, profiles)
-      : null;
+  const hasOutOfRange = rows.some((r) => r.row_status === "fuera_de_rango");
+  // Fuera de rango V2.2: sin perfil automático (revisión manual).
+  let autoProfile = hasOutOfRange
+    ? null
+    : majority
+      ? { code: majority, ...PROFILE_META[majority] }
+      : aggregateDev != null
+        ? classifyDeviation(aggregateDev, profiles)
+        : null;
   const autoRecommend =
     !sharedBase &&
     canAutoCompare &&
@@ -517,7 +841,6 @@ export function analyzeFit(input, catalog = {}) {
     autoProfile != null &&
     !warnings.some((w) => w.startsWith("inconsistencia_medidas"));
 
-  // Inconsistencias, extremos, refs extrapoladas o método incompatible → revisión
   const requiresReview =
     sharedBase ||
     !canAutoCompare ||
@@ -526,10 +849,19 @@ export function analyzeFit(input, catalog = {}) {
       (w) =>
         w.startsWith("inconsistencia_medidas") ||
         w.startsWith("desvio_extremo") ||
+        w.startsWith("fuera_de_rango_v2") ||
+        w.startsWith("precision_invalida") ||
         w === "metodo_incompatible"
     ) ||
-    rows.some((r) => r.row_status === "provisional" || r.row_status === "sin_referencia") ||
-    referenceStatus === "provisional";
+    rows.some(
+      (r) =>
+        r.row_status === "provisional" ||
+        r.row_status === "sin_referencia" ||
+        r.row_status === "fuera_de_rango" ||
+        r.row_status === "medida_invalida"
+    );
+  // «provisional» del catálogo ya no fuerza revisión: las refs V2.2 teóricas son «calculado».
+  // Cerca de límite = advertencia, no REVIEW manual (salvo fuera_de_rango).
 
   if (sharedBase || !canAutoCompare || validDevs.length === 0) {
     autoProfile = null;
@@ -557,11 +889,31 @@ export function analyzeFit(input, catalog = {}) {
           })
       : [];
 
+  const nominal = evaluateNominalReference(primaryFactoryLabel || "", nominalSystem, {
+    manufacturerChart,
+  });
+
+  // Discrepancia nominal vs dimensional (p. ej. sandalia EUR 37 / 22,5 abierto).
+  const dimensionalCodes = [...new Set(rows.map((r) => r.profile_code).filter(Boolean))];
+  const hasDimensionalReview = rows.some((r) => r.row_status === "fuera_de_rango");
+  let nominalDimensionalDiscrepancy = false;
+  if (
+    nominal.source !== "none" &&
+    nominal.orientative_profile &&
+    (hasDimensionalReview ||
+      (dimensionalCodes.length > 0 && !dimensionalCodes.includes(nominal.orientative_profile)))
+  ) {
+    nominalDimensionalDiscrepancy = true;
+    warnings.push(
+      `discrepancia_nominal_dimensional:${nominal.orientative_profile}:${autoProfile?.code || "REVIEW"}`
+    );
+  }
+
   return {
     engine_id: ENGINE_ID,
     ok: true,
     auto_recommend: autoRecommend && !requiresReview ? true : !!autoProfile && !sharedBase,
-    requires_review: requiresReview,
+    requires_review: requiresReview || nominalDimensionalDiscrepancy,
     family_code: familyCode,
     shoe_type: shoeType,
     base_type: baseType,
@@ -578,47 +930,61 @@ export function analyzeFit(input, catalog = {}) {
     warnings: [...new Set(warnings)],
     rows,
     numbering_preview: numberingPreview,
+    nominal,
+    nominal_dimensional_discrepancy: nominalDimensionalDiscrepancy,
   };
 }
 
 /**
- * Casos de negocio V2 (base útil cerrada vs C). Holguras pendientes de más productos.
+ * Casos de negocio V2.2 (base útil vs C). Holguras experimentales.
  */
 export const BUSINESS_CASES = Object.freeze([
   {
     id: "case-36-chico",
     size_label: "36",
-    measure_cm: 22.0,
-    note: "Calce muy chico (rango A cerrado)",
+    measure_cm: 22.3,
+    note: "Calce muy chico (rango A cerrado V2.2)",
     base_type: "individual",
     expect_profile_in: ["A"],
     expect_dev_cm: -1.4,
   },
   {
-    id: "case-39-chico",
+    id: "case-39-limite-inferior-a",
     size_label: "39",
     measure_cm: 24.0,
-    note: "Calce muy chico (rango A cerrado)",
+    note: "A en límite inferior cerrado (−2,5 talles exactos)",
     base_type: "individual",
     expect_profile_in: ["A"],
-    expect_dev_cm: -1.4,
+    expect_near_limit: true,
+    expect_dev_cm: -1.7,
   },
   {
-    id: "case-41-chico-prov",
-    size_label: "41",
-    measure_cm: 24.5,
-    note: "Calce muy chico bajo el rango A (ref extrapolada)",
+    id: "case-36-limite-inferior-a",
+    size_label: "36",
+    measure_cm: 22.0,
+    note: "A en límite inferior cerrado (−2,5 talles exactos)",
     base_type: "individual",
     expect_profile_in: ["A"],
+    expect_near_limit: true,
+    expect_dev_cm: -1.7,
+  },
+  {
+    id: "case-41-fuera-rango",
+    size_label: "41",
+    measure_cm: 24.5,
+    note: "Bajo el rango A cerrado → revisión manual (V2.2)",
+    base_type: "individual",
+    expect_profile_in: [null],
     expect_provisional: true,
     expect_extreme_review: true,
-    expect_dev_cm: -2.2,
+    expect_out_of_range: true,
+    expect_dev_cm: -2.5,
   },
   {
     id: "case-37-normal",
     size_label: "37",
-    measure_cm: 24.0,
-    note: "Calce normal cerrado",
+    measure_cm: 24.3,
+    note: "Calce normal cerrado (C, holgura 1,0)",
     base_type: "individual",
     expect_profile_in: ["C"],
     expect_dev_cm: 0,
@@ -636,11 +1002,21 @@ export const BUSINESS_CASES = Object.freeze([
   {
     id: "case-37-grande",
     size_label: "37",
-    measure_cm: 24.7,
+    measure_cm: 25.0,
     note: "Calce grande cerrado → D (+1 FYL)",
     base_type: "individual",
     expect_profile_in: ["D"],
     expect_dev_cm: 0.7,
+  },
+  {
+    id: "case-37-abierto-225-review",
+    size_label: "37",
+    measure_cm: 22.5,
+    note: "Sandalia abierta 22,5 → REVIEW dimensional",
+    base_type: "individual",
+    shoe_type: "abierto",
+    expect_profile_in: [null],
+    expect_out_of_range: true,
   },
   {
     id: "case-36-sandalia-shared",
@@ -665,4 +1041,60 @@ export function catalogFromFemaleSeed(overrides = {}) {
     referenceStatus: "provisional",
     ...rest,
   };
+}
+
+/**
+ * Materializa las cuatro tablas dimensionales FYL (pie + bases + rangos) desde V2.2.
+ * No escribe en size_charts; es la fuente para docs y Tablas maestras del admin.
+ */
+export function buildDimensionalMasterTables() {
+  const sizes = [];
+  for (let size = FIT_V2.size_min; size <= FIT_V2.size_max; size++) sizes.push(size);
+
+  const foot = {};
+  const usefulCenter = { cerrado: {}, abierto: {} };
+  const ranges = { cerrado: {}, abierto: {} };
+  const equivalenceVsC = {};
+
+  for (const code of profileCodes()) {
+    foot[code] = {};
+    usefulCenter.cerrado[code] = {};
+    usefulCenter.abierto[code] = {};
+    equivalenceVsC[code] = PROFILE_OFFSETS[code];
+    for (const size of sizes) {
+      const pie = footLengthCm(size, code);
+      foot[code][size] = pie;
+      usefulCenter.cerrado[code][size] = round1(pie + FIT_V2.allowance_closed_cm);
+      usefulCenter.abierto[code][size] = round1(pie + FIT_V2.allowance_open_cm);
+    }
+  }
+
+  for (const shoeType of ["cerrado", "abierto"]) {
+    const src = usefulRangesFor(shoeType);
+    for (const size of sizes) {
+      ranges[shoeType][size] = src[size];
+    }
+  }
+
+  return Object.freeze({
+    engine_id: ENGINE_ID,
+    measure_kind: "largo_pie",
+    keeps_factory_numbering: true,
+    independent_of_ml_size_charts: true,
+    tables: profileCodes().map((code) =>
+      Object.freeze({
+        code,
+        ...PROFILE_META[code],
+        dimensional_offset_vs_c: PROFILE_OFFSETS[code],
+        foot_cm_by_size: foot[code],
+        useful_center_closed_cm: usefulCenter.cerrado[code],
+        useful_center_open_cm: usefulCenter.abierto[code],
+      })
+    ),
+    foot_cm: Object.freeze(foot),
+    useful_center_cm: Object.freeze(usefulCenter),
+    classification_ranges_cm: Object.freeze(ranges),
+    equivalence_vs_c: Object.freeze(equivalenceVsC),
+    config: FIT_V2,
+  });
 }

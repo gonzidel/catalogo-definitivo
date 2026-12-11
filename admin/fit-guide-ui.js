@@ -101,7 +101,7 @@ function profileShift(code) {
 function profileLabel(code) {
   const meta = PROFILE_META[code];
   if (!meta) return code || "—";
-  return `Perfil ${code} · ${meta.label}`;
+  return meta.table_name || `Perfil ${code} · ${meta.label}`;
 }
 
 export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {}) {
@@ -739,7 +739,7 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
       ...["A", "B", "C", "D"].map((code) =>
         el("option", {
           value: code,
-          text: `${code} — ${PROFILE_META[code].label} (shift ${PROFILE_META[code].suggested_shift})`,
+          text: PROFILE_META[code].table_name || `${code} — ${PROFILE_META[code].label}`,
           selected: code === profile,
         })
       )
@@ -1163,7 +1163,7 @@ export function mountFitGuidePanel(root, { catalog, showMessage = () => {} } = {
     el("h3", { text: "Medición" }),
     el("p", {
       className: "fit-muted",
-      text: "Al cargar talle y medida aparece la misma tabla del analizador (ref, desvío y perfil A-D). Abierto vs cerrado (FYL V2: cerrado 0,7 cm / abierto 1,4 cm; ML no cambia todavia).",
+      text: "Al cargar talle y medida aparece la misma tabla del analizador (ref, desvío y perfil A-D). Abierto vs cerrado (FYL V2.2: cerrado 1,0 cm / abierto 1,4 cm; clasificador racional en mm; ML no cambia todavía).",
     }),
     el("div", { className: "fit-grid" }, [
       el("label", {}, [el("span", { text: "Familia" }), family]),

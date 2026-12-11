@@ -1,5 +1,6 @@
 // admin/fit-assign-ui.js — Asignación FYL de calce a uno o más productos.
 // No lee ni modifica products.size_chart_id: la guía ML sigue siendo independiente.
+import { PROFILE_META } from "./fit-analyzer-engine.js?v=m260607";
 import { commercialCorrectionAllowed } from "./fit-rollout-flags.js?v=m260607";
 import {
   assignProductFit,
@@ -97,7 +98,11 @@ export function mountFitAssignPanel(
   profile.append(
     el("option", { value: "", text: analysisId ? "Según el análisis" : "Elegí perfil A–D" }),
     ...["A", "B", "C", "D"].map((code) =>
-      el("option", { value: code, text: `Perfil ${code}`, selected: code === state.profileCode })
+      el("option", {
+        value: code,
+        text: PROFILE_META[code]?.table_name || `Perfil ${code}`,
+        selected: code === state.profileCode,
+      })
     )
   );
   const policy = el("select");

@@ -296,16 +296,58 @@
       border-radius: 8px;
       font-weight: 400 !important;
       cursor: pointer;
+      text-align: left;
+      width: 100%;
+      background: #fff;
     }
     .fit-product-option input { width: auto; margin-top: 3px; }
     .fit-product-option span { display: flex; flex-direction: column; gap: 3px; }
     .fit-product-option small { color: #666; line-height: 1.35; }
+    .fit-product-row {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+    }
+    .fit-product-meta { flex: 1 1 auto; min-width: 0; }
+    .fit-thumb {
+      width: 88px;
+      height: 110px;
+      object-fit: cover;
+      border-radius: 8px;
+      border: 1px solid #e5e5e5;
+      background: #f7f7f7;
+      flex: 0 0 auto;
+    }
+    .fit-thumb-empty {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      color: #888;
+      text-align: center;
+      padding: 8px;
+      box-sizing: border-box;
+    }
+    .fit-type-select .fit-inline button { min-width: 120px; min-height: 44px; }
+    .fit-search .list-toolbar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+    .fit-search .list-toolbar input {
+      flex: 1 1 200px;
+      min-width: 0;
+    }
     .fit-card {
       border: 1px solid #eee;
       border-radius: 10px;
       padding: 12px;
       margin-bottom: 12px;
       background: #fff;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
     }
     .fit-card-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 6px; }
     .fit-history-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }

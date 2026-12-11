@@ -161,6 +161,20 @@ const MARKERS = [
     expect: "applyLabelsPrintedLocally",
     admin: true,
   },
+  {
+    name: "Admin: Publicaciones actualiza check sin re-buscar la lista",
+    path: "/admin/publications.js",
+    kind: "html",
+    expect: "refreshProductCardSelectionUI",
+    admin: true,
+  },
+  {
+    name: "Admin: Publicaciones pestaña Promociones para Sheet",
+    path: "/admin/publications.js",
+    kind: "html",
+    expect: "buildPromoExportRows",
+    admin: true,
+  },
 ];
 
 async function check(marker) {

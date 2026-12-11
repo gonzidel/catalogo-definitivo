@@ -67,9 +67,21 @@ export const FIT_V2 = Object.freeze({
   input_precision_mm: 1,
   size_min: 33,
   size_max: 42,
-  /** Talle sugerido de medición (origen «medido» en seeds). */
+  /** Talle ancla de la semilla teórica (no implica medición física registrada). */
   reference_size: 37,
   foot_35_cm: 22.0,
+});
+
+/**
+ * Bandas continuas de desvío (cm) respecto de la base útil C.
+ * Intervalos [min, max). Fuera → REVIEW. Derivadas de offset ±½ talle · (2/3) cm.
+ * Clasificación operativa: clasificador racional en mm (misma config).
+ */
+export const PROFILE_DEV_BANDS_CM = Object.freeze({
+  A: Object.freeze({ min_cm: -5 / 3, max_cm: -1, min_inclusive: true, max_inclusive: false }),
+  B: Object.freeze({ min_cm: -1, max_cm: -1 / 3, min_inclusive: true, max_inclusive: false }),
+  C: Object.freeze({ min_cm: -1 / 3, max_cm: 1 / 3, min_inclusive: true, max_inclusive: false }),
+  D: Object.freeze({ min_cm: 1 / 3, max_cm: 1, min_inclusive: true, max_inclusive: false }),
 });
 
 /** Sistemas nominales orientativos (no convierten automáticamente el perfil dimensional). */
@@ -222,12 +234,13 @@ function buildUsefulRanges(shoeType) {
   return Object.freeze(out);
 }
 
-function seedFromUseful(map, measuredSize = FIT_V2.reference_size) {
+function seedFromUseful(map) {
   return Object.freeze(
     Object.entries(map).map(([size_label, measure_cm]) => ({
       size_label: String(size_label),
       measure_cm,
-      origin: Number(size_label) === measuredSize ? "medido" : "extrapolado",
+      // Semilla V2.2: valores matemáticos, no mediciones físicas registradas.
+      origin: "calculado",
     }))
   );
 }
@@ -248,16 +261,30 @@ export const FOOT_LENGTH_BY_PROFILE = buildFootLengthByProfile();
 export const USEFUL_RANGES_CLOSED = buildUsefulRanges("cerrado");
 export const USEFUL_RANGES_OPEN = buildUsefulRanges("abierto");
 
-/**
- * Bandas relativas a la base C (compat). V2 clasifica por offset racional.
- * A ≤ -1,0 | B (-1,0,-0,35] approx | C ±0,3333 | D ≥ +0,35
- */
-export const DEFAULT_PROFILES = Object.freeze([
-  { code: "A", ...PROFILE_META.A, dev_min_cm: null, dev_max_cm: -1.0 },
-  { code: "B", ...PROFILE_META.B, dev_min_cm: -1.0, dev_max_cm: -0.35 },
-  { code: "C", ...PROFILE_META.C, dev_min_cm: -0.35, dev_max_cm: 0.35 },
-  { code: "D", ...PROFILE_META.D, dev_min_cm: 0.35, dev_max_cm: null },
-]);
+/** Perfiles A–D con bandas continuas generadas desde PROFILE_DEV_BANDS_CM (única fuente). */
+export const DEFAULT_PROFILES = Object.freeze(
+  profileCodes().map((code) => {
+    const band = PROFILE_DEV_BANDS_CM[code];
+    return Object.freeze({
+      code,
+      ...PROFILE_META[code],
+      dev_min_cm: band.min_cm,
+      dev_max_cm: band.max_cm,
+      min_inclusive: band.min_inclusive,
+      max_inclusive: band.max_inclusive,
+      interval_label: `[${round2(band.min_cm)}, ${round2(band.max_cm)})`,
+    });
+  })
+);
+
+/** Etiqueta de origen para UI (medido = evidencia física real). */
+export function formatOriginLabel(origin) {
+  const key = String(origin || "").toLowerCase();
+  if (key === "medido") return "Medido";
+  if (key === "calculado" || key === "referencia_teorica") return "Calculado";
+  if (key === "extrapolado") return "Extrapolado";
+  return origin || "—";
+}
 
 /** Desvíos ≤ -1,75 cm exigen revisión adicional (magnitud extrema). */
 export const EXTREME_NEG_DEV_CM = -1.75;
@@ -409,14 +436,14 @@ function expectedNormalUsefulCm(parsed, shoeType) {
     if (a == null || b == null) return null;
     return {
       ref_cm: round2((a + b) / 2 + allow),
-      origin: "extrapolado",
+      origin: "calculado",
     };
   }
   const foot = footLengthCm(Math.round(parsed.primary), "C");
   if (foot == null) return null;
   return {
     ref_cm: round2(foot + allow),
-    origin: Math.round(parsed.primary) === FIT_V2.reference_size ? "medido" : "extrapolado",
+    origin: "calculado",
   };
 }
 
@@ -585,25 +612,21 @@ function lookupShoeRef(index, parsed) {
   return null;
 }
 
+/**
+ * Clasifica desvío continuo (cm vs base C) con intervalos [min, max).
+ * Fuente: PROFILE_DEV_BANDS_CM. Preferir classifyUsefulMeasure (mm) en el flujo V2.2.
+ */
 export function classifyDeviation(devCm, profiles = DEFAULT_PROFILES) {
   if (devCm == null || !Number.isFinite(devCm)) return null;
-  const byCode = Object.fromEntries((profiles || []).map((p) => [p.code, p]));
-  const A = byCode.A || DEFAULT_PROFILES[0];
-  const B = byCode.B || DEFAULT_PROFILES[1];
-  const C = byCode.C || DEFAULT_PROFILES[2];
-  const D = byCode.D || DEFAULT_PROFILES[3];
-
-  if (devCm <= (A.dev_max_cm ?? -1.0)) {
-    return { code: "A", ...PROFILE_META.A, band: A };
-  }
-  if (devCm > (B.dev_min_cm ?? -1.0) && devCm <= (B.dev_max_cm ?? -0.35)) {
-    return { code: "B", ...PROFILE_META.B, band: B };
-  }
-  if (devCm > (C.dev_min_cm ?? -0.35) && devCm < (C.dev_max_cm ?? 0.35)) {
-    return { code: "C", ...PROFILE_META.C, band: C };
-  }
-  if (devCm >= (D.dev_min_cm ?? 0.35)) {
-    return { code: "D", ...PROFILE_META.D, band: D };
+  const list = Array.isArray(profiles) && profiles.length ? profiles : DEFAULT_PROFILES;
+  for (const band of list) {
+    const min = band.dev_min_cm;
+    const max = band.dev_max_cm;
+    const minOk = min == null || (band.min_inclusive === false ? devCm > min : devCm >= min);
+    const maxOk = max == null || (band.max_inclusive === false ? devCm < max : devCm <= max);
+    if (minOk && maxOk) {
+      return { code: band.code, ...PROFILE_META[band.code], band };
+    }
   }
   return null;
 }
@@ -836,8 +859,9 @@ export function analyzeFit(input, catalog = {}) {
         r.row_status === "sin_referencia" ||
         r.row_status === "fuera_de_rango" ||
         r.row_status === "medida_invalida"
-    ) ||
-    referenceStatus === "provisional";
+    );
+  // «provisional» del catálogo ya no fuerza revisión: las refs V2.2 teóricas son «calculado».
+  // Cerca de límite = advertencia, no REVIEW manual (salvo fuera_de_rango).
 
   if (sharedBase || !canAutoCompare || validDevs.length === 0) {
     autoProfile = null;

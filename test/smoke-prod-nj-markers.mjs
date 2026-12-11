@@ -148,10 +148,17 @@ const MARKERS = [
     admin: true,
   },
   {
-    name: "Admin: motor FYL V2 fitAnalyze",
+    name: "Admin: motor FYL V2.2 fitAnalyze",
     path: "/admin/fit-analyzer-engine.js",
     kind: "html",
-    expect: "fitAnalyze@v2.1",
+    expect: "fitAnalyze@v2.2",
+    admin: true,
+  },
+  {
+    name: "Admin: analizador operativo centrado en producto",
+    path: "/admin/fit-analyzer-ui.js",
+    kind: "html",
+    expect: "Asignar tabla al producto",
     admin: true,
   },
   {

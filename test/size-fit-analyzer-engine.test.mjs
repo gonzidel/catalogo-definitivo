@@ -9,6 +9,7 @@ import {
   FIT_V2,
   FOOT_LENGTH_BY_PROFILE,
   NOMINAL_SYSTEMS,
+  PROFILE_DEV_BANDS_CM,
   PROFILE_META,
   USEFUL_RANGES_CLOSED,
   USEFUL_RANGES_OPEN,
@@ -18,6 +19,7 @@ import {
   catalogFromFemaleSeed,
   classifyDeviation,
   classifyUsefulMeasure,
+  formatOriginLabel,
   dimensionalOffset,
   evaluateNominalReference,
   footLengthCm,
@@ -50,6 +52,38 @@ test("tablas maestras dimensionales A–D generadas y nombradas", () => {
   assert.equal(masters.useful_center_cm.cerrado.C[37], 24.3);
   assert.equal(masters.useful_center_cm.abierto.C[37], 24.7);
   assert.deepEqual(masters.classification_ranges_cm.cerrado[37].C, [24.0, 24.6]);
+  assert.equal(PROFILE_DEV_BANDS_CM.A.min_cm, -5 / 3);
+  assert.equal(PROFILE_DEV_BANDS_CM.D.max_cm, 1);
+  assert.equal(formatOriginLabel("calculado"), "Calculado");
+  assert.equal(formatOriginLabel("medido"), "Medido");
+});
+
+test("cerca de límite no fuerza REVIEW; fuera de rango sí", () => {
+  const near = analyzeFit(
+    {
+      familyCode: "femenino",
+      shoeType: "cerrado",
+      baseType: "individual",
+      measurements: [{ size_label: "37", measure_cm: 24.0 }],
+    },
+    catalogFromFemaleSeed()
+  );
+  assert.equal(near.auto_profile_code, "C");
+  assert.equal(near.rows[0].near_limit, true);
+  assert.equal(near.requires_review, false);
+
+  const review = analyzeFit(
+    {
+      familyCode: "femenino",
+      shoeType: "abierto",
+      baseType: "individual",
+      measurements: [{ size_label: "37", measure_cm: 22.5 }],
+    },
+    catalogFromFemaleSeed({ shoeType: "abierto" })
+  );
+  assert.equal(review.auto_profile_code, null);
+  assert.equal(review.rows[0].row_status, "fuera_de_rango");
+  assert.equal(review.requires_review, true);
 });
 
 test("config V2.2 única: holguras, pie base y engine id", () => {
@@ -61,9 +95,10 @@ test("config V2.2 única: holguras, pie base y engine id", () => {
   assert.equal(FIT_V2.progression_cm, 2 / 3);
   const row37 = FEMALE_SHOE_SEED.find((r) => r.size_label === "37");
   assert.equal(row37.measure_cm, 24.3);
-  assert.equal(row37.origin, "medido");
+  assert.equal(row37.origin, "calculado");
   const row36 = FEMALE_SHOE_SEED.find((r) => r.size_label === "36");
   assert.equal(row36.measure_cm, 23.7);
+  assert.equal(row36.origin, "calculado");
   assert.equal(FEMALE_SHOE_SEED_OPEN.find((r) => r.size_label === "37").measure_cm, 24.7);
   assert.equal(PROFILE_META.D.suggested_shift, 1);
   assert.equal(footLengthCm(35, "C"), 22.0);
@@ -71,15 +106,18 @@ test("config V2.2 única: holguras, pie base y engine id", () => {
   assert.equal(FOOT_LENGTH_BY_PROFILE.C[37], 23.3);
 });
 
-test("bandas relativas A/B/C/D (compat) y clasificador racional V2.2", () => {
+test("bandas continuas V2.2 [min,max) y clasificador racional", () => {
   assert.equal(classifyDeviation(-1.05).code, "A");
-  assert.equal(classifyDeviation(-1.0).code, "A");
+  assert.equal(classifyDeviation(-1.0).code, "B");
   assert.equal(classifyDeviation(-0.99).code, "B");
   assert.equal(classifyDeviation(-0.35).code, "B");
-  assert.equal(classifyDeviation(-0.34).code, "C");
+  assert.equal(classifyDeviation(-1 / 3).code, "C");
   assert.equal(classifyDeviation(0).code, "C");
-  assert.equal(classifyDeviation(0.34).code, "C");
+  assert.equal(classifyDeviation(0.33).code, "C");
+  assert.equal(classifyDeviation(1 / 3).code, "D");
   assert.equal(classifyDeviation(0.35).code, "D");
+  assert.equal(classifyDeviation(1.0), null);
+  assert.equal(classifyDeviation(-5 / 3 - 0.01), null);
   assert.equal(classifyUsefulMeasure("37", 24.3, "cerrado").code, "C");
   assert.equal(classifyUsefulMeasure("37", 25.0, "cerrado").code, "D");
   assert.equal(classifyUsefulMeasure("37", 24.7, "abierto").code, "C");

@@ -24,20 +24,20 @@ function localMethods() {
     {
       id: "local-plantilla",
       code: "plantilla_interna",
-      name: "Plantilla interna",
+      name: "Base útil (cerrado / abierto)",
       status: "provisional",
       sort_order: 10,
       instructions:
-        "Sacá la plantilla (si es removible) o medí por dentro del calzado, desde el talón hasta la punta más larga, en cm. Apoyá la regla sobre una superficie plana. No midas el pie del cliente para clasificar el calzado.",
+        "Cerrado: longitud interna útil (talón → punta por dentro), en cm. Abierto: superficie útil de apoyo, en cm. No midas el pie del cliente para clasificar el calzado. Compatible con referencias V2.2.",
     },
     {
       id: "local-horma",
       code: "largo_horma_fisica",
-      name: "Largo físico del calzado (exterior)",
+      name: "Largo exterior del calzado",
       status: "provisional",
       sort_order: 20,
       instructions:
-        "Medí el largo externo de la suela/horma de talón a punta, en cm. Usá el mismo método en todas las mediciones del análisis. El método exacto de la referencia experimental femenina aún debe confirmarse.",
+        "Medí el largo externo de la suela/horma de talón a punta, en cm. Método distinto: no se compara automáticamente con las referencias V2.2 de base útil.",
     },
   ];
 }
@@ -67,7 +67,7 @@ function localCatalog() {
     position: i + 1,
     size_label: String(size_label),
     measure_cm,
-    origin: Number(size_label) === 37 ? "medido" : "extrapolado",
+    origin: "calculado",
     is_double: false,
   }));
   return {
@@ -87,7 +87,7 @@ function localCatalog() {
         status: "provisional",
         version: 3,
         name: "Femenino cerrado — base útil V2.2 (pie C + 1,0)",
-        notes: "FYL V2.2: ancla 37=24,3 cm; holgura cerrada 1,0; clasificador racional en mm. Pendiente validar con más productos.",
+        notes: "FYL V2.2: centro calculado 37=24,3 cm (pie C + 1,0); clasificador racional en mm. No es medición física registrada.",
         rows: shoeRows,
       },
       {
@@ -101,7 +101,7 @@ function localCatalog() {
         status: "provisional",
         version: 3,
         name: "Femenino abierto — base útil V2.2 (pie C + 1,4)",
-        notes: "FYL V2.2: holgura abierta 1,4 cm; clasificador racional en mm. Pendiente validar con más productos.",
+        notes: "FYL V2.2: centro calculado 37=24,7 cm (pie C + 1,4); clasificador racional en mm. No es medición física registrada.",
         rows: shoeRowsOpen,
       },
       {
@@ -125,18 +125,22 @@ function localCatalog() {
         family_id: fem.id,
         family_code: "femenino",
         code: "default_bands",
-        name: "Rangos A–D FYL V2 (femenino)",
+        name: "Bandas A–D FYL V2.2 (femenino)",
         status: "active",
         version: 3,
         consistency_tol_cm: DEFAULT_CONSISTENCY_TOL_CM,
         progression_cm: DEFAULT_PROGRESSION_CM,
-        notes: "V2.2: holgura cerrado 1,0 / abierto 1,4; offset racional en mm; shifts orientativos A−2 B−1 C0 D+1 (FYL, no renumeran). ML no adopta D+1 todavía.",
+        notes: "V2.2: bandas [min,max) vs C desde PROFILE_DEV_BANDS_CM; clasificador operativo en mm. Shifts A−2 B−1 C0 D+1 orientativos (no renumeran).",
         profiles: DEFAULT_PROFILES.map((p) => ({
           code: p.code,
           label: p.label,
+          table_name: p.table_name,
           classification: p.classification,
           dev_min_cm: p.dev_min_cm,
           dev_max_cm: p.dev_max_cm,
+          min_inclusive: p.min_inclusive,
+          max_inclusive: p.max_inclusive,
+          interval_label: p.interval_label,
           suggested_shift: p.suggested_shift,
         })),
       },

@@ -151,7 +151,7 @@ const MARKERS = [
     name: "Admin: motor FYL V2 fitAnalyze",
     path: "/admin/fit-analyzer-engine.js",
     kind: "html",
-    expect: "fitAnalyze@v2",
+    expect: "fitAnalyze@v2.1",
     admin: true,
   },
   {

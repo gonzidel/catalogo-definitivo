@@ -86,8 +86,8 @@ function localCatalog() {
         shoe_type: "cerrado",
         status: "provisional",
         version: 2,
-        name: "Femenino cerrado — base útil V2 (pie C + 0,7)",
-        notes: "FYL V2: ancla 37=24,0 cm; holgura cerrada 0,7. Pendiente validar con más productos.",
+        name: "Femenino cerrado — base útil V2.1 (pie C + 1,0)",
+        notes: "FYL V2.1: ancla 37=24,3 cm; holgura cerrada 1,0. Pendiente validar con más productos.",
         rows: shoeRows,
       },
       {
@@ -130,7 +130,7 @@ function localCatalog() {
         version: 2,
         consistency_tol_cm: DEFAULT_CONSISTENCY_TOL_CM,
         progression_cm: DEFAULT_PROGRESSION_CM,
-        notes: "V2: rangos por talle ±0,3333; shifts A−2 B−1 C0 D+1 (FYL). ML no adopta D+1 todavía.",
+        notes: "V2.1: holgura cerrado 1,0; rangos por talle ±0,3333; shifts A−2 B−1 C0 D+1 (FYL). ML no adopta D+1 todavía.",
         profiles: DEFAULT_PROFILES.map((p) => ({
           code: p.code,
           label: p.label,

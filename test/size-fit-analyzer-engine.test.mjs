@@ -24,19 +24,19 @@ test("parseSizeToken distingue simple y doble", () => {
   assert.notEqual(sizeKey("37"), sizeKey("37/38"));
 });
 
-test("referencia V2 cerrado 37 = 24,0 y abierto 37 = 24,7", () => {
-  assert.equal(FIT_V2.allowance_closed_cm, 0.7);
+test("referencia V2.1 cerrado 37 = 24,3 y abierto 37 = 24,7", () => {
+  assert.equal(FIT_V2.allowance_closed_cm, 1.0);
   assert.equal(FIT_V2.allowance_open_cm, 1.4);
   const row37 = FEMALE_SHOE_SEED.find((r) => r.size_label === "37");
-  assert.equal(row37.measure_cm, 24.0);
+  assert.equal(row37.measure_cm, 24.3);
   assert.equal(row37.origin, "medido");
   const row36 = FEMALE_SHOE_SEED.find((r) => r.size_label === "36");
-  assert.equal(row36.measure_cm, 23.4);
+  assert.equal(row36.measure_cm, 23.7);
   assert.equal(FEMALE_SHOE_SEED_OPEN.find((r) => r.size_label === "37").measure_cm, 24.7);
   assert.equal(PROFILE_META.D.suggested_shift, 1);
 });
 
-test("bandas relativas A/B/C/D (compat) y rangos absolutos V2", () => {
+test("bandas relativas A/B/C/D (compat) y rangos absolutos V2.1", () => {
   assert.equal(classifyDeviation(-1.05).code, "A");
   assert.equal(classifyDeviation(-1.0).code, "A");
   assert.equal(classifyDeviation(-0.99).code, "B");
@@ -45,13 +45,14 @@ test("bandas relativas A/B/C/D (compat) y rangos absolutos V2", () => {
   assert.equal(classifyDeviation(0).code, "C");
   assert.equal(classifyDeviation(0.34).code, "C");
   assert.equal(classifyDeviation(0.35).code, "D");
-  assert.equal(classifyUsefulMeasure("37", 24.0, "cerrado").code, "C");
-  assert.equal(classifyUsefulMeasure("37", 24.7, "cerrado").code, "D");
+  assert.equal(classifyUsefulMeasure("37", 24.3, "cerrado").code, "C");
+  assert.equal(classifyUsefulMeasure("37", 25.0, "cerrado").code, "D");
   assert.equal(classifyUsefulMeasure("37", 24.7, "abierto").code, "C");
-  assert.equal(classifyUsefulMeasure("37", 22.7, "cerrado").code, "A");
+  assert.equal(classifyUsefulMeasure("37", 23.0, "cerrado").code, "A");
+  assert.equal(classifyUsefulMeasure("37", 22.0, "cerrado").out_of_range, true);
 });
 
-test("casos de negocio V2", () => {
+test("casos de negocio V2.1", () => {
   for (const c of BUSINESS_CASES) {
     const shoeType = c.shoe_type || "cerrado";
     const result = analyzeFit(
@@ -75,7 +76,12 @@ test("casos de negocio V2", () => {
     if (c.expect_dev_cm != null) {
       assert.equal(result.rows[0].dev_cm, c.expect_dev_cm, c.id);
     }
-    if (c.expect_provisional) {
+    if (c.expect_out_of_range) {
+      assert.equal(result.rows[0].row_status, "fuera_de_rango", c.id);
+      assert.ok(result.warnings.some((w) => w.startsWith("fuera_de_rango_v2")), c.id);
+      assert.equal(result.requires_review, true, c.id);
+    }
+    if (c.expect_provisional && !c.expect_out_of_range) {
       assert.equal(result.rows[0].row_status, "provisional");
       assert.equal(result.requires_review, true);
     }
@@ -95,8 +101,8 @@ test("múltiples mediciones: mayoría de perfiles e inconsistencia", () => {
       shoeType: "cerrado",
       baseType: "individual",
       measurements: [
-        { size_label: "36", measure_cm: 22.0 },
-        { size_label: "37", measure_cm: 22.7 },
+        { size_label: "36", measure_cm: 22.3 },
+        { size_label: "37", measure_cm: 23.0 },
       ],
     },
     catalog
@@ -110,8 +116,8 @@ test("múltiples mediciones: mayoría de perfiles e inconsistencia", () => {
       shoeType: "cerrado",
       baseType: "individual",
       measurements: [
-        { size_label: "36", measure_cm: 22.0 },
-        { size_label: "37", measure_cm: 24.0 },
+        { size_label: "36", measure_cm: 22.3 },
+        { size_label: "37", measure_cm: 24.3 },
       ],
     },
     catalog
@@ -157,12 +163,12 @@ test("talle doble usa punto medio de referencias", () => {
       familyCode: "femenino",
       shoeType: "cerrado",
       baseType: "individual",
-      measurements: [{ size_label: "37/38", measure_cm: 24.35 }],
+      measurements: [{ size_label: "37/38", measure_cm: 24.65 }],
     },
     catalogFromFemaleSeed()
   );
   assert.equal(result.rows[0].is_double, true);
-  assert.equal(result.rows[0].ref_cm, 24.35);
+  assert.equal(result.rows[0].ref_cm, 24.65);
   assert.equal(result.rows[0].dev_cm, 0);
   assert.equal(result.auto_profile_code, "C");
 });
@@ -181,7 +187,7 @@ test("clasificación: preview de corrección no se aplica sola", () => {
       familyCode: "femenino",
       shoeType: "cerrado",
       baseType: "individual",
-      measurements: [{ size_label: "36", measure_cm: 22.0 }],
+      measurements: [{ size_label: "36", measure_cm: 22.3 }],
     },
     catalogFromFemaleSeed()
   );

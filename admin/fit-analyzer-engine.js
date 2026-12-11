@@ -3,7 +3,7 @@
 // Estándar comercial interno FYL V2 (2026-12-11): pie + holgura abierta/cerrada + rangos A–D.
 // ML sigue con su propia regla (corrimiento solo hacia abajo; D = 0) hasta adopción explícita.
 
-export const ENGINE_ID = "fitAnalyze@v2";
+export const ENGINE_ID = "fitAnalyze@v2.1";
 
 export const PROFILE_META = Object.freeze({
   A: { label: "Muy chico", classification: "muy_chico", suggested_shift: -2 },
@@ -12,12 +12,12 @@ export const PROFILE_META = Object.freeze({
   D: { label: "Grande", classification: "grande", suggested_shift: 1 },
 });
 
-/** Estándar FYL V2 (propuesto; holguras pendientes de más validación). */
+/** Estándar FYL V2.1: holgura cerrado 1,0 cm (antes 0,7). Pie y abierto sin cambio. */
 export const FIT_V2 = Object.freeze({
   reference_size: 37,
   progression_cm: 0.6667,
   foot_35_cm: 22.0,
-  allowance_closed_cm: 0.7,
+  allowance_closed_cm: 1.0,
   allowance_open_cm: 1.4,
   classification_tol_cm: 0.3333,
   input_precision_cm: 0.1,
@@ -36,18 +36,18 @@ export const FOOT_LENGTH_BY_PROFILE = Object.freeze({
   D: Object.freeze({ 33: 21.3, 34: 22.0, 35: 22.7, 36: 23.3, 37: 24.0, 38: 24.7, 39: 25.3, 40: 26.0, 41: 26.7, 42: 27.3 }),
 });
 
-/** Rangos de base útil medida (1 decimal, sin solapes) para clasificar A–D. */
+/** Rangos de base útil medida (1 decimal, sin solapes) para clasificar A–D. V2.1 cerrado. */
 export const USEFUL_RANGES_CLOSED = Object.freeze({
-  33: { A: [19.7, 20.3], B: [20.4, 21.0], C: [21.1, 21.6], D: [21.7, 22.3] },
-  34: { A: [20.4, 21.0], B: [21.1, 21.6], C: [21.7, 22.3], D: [22.4, 23.0] },
-  35: { A: [21.1, 21.6], B: [21.7, 22.3], C: [22.4, 23.0], D: [23.1, 23.6] },
-  36: { A: [21.7, 22.3], B: [22.4, 23.0], C: [23.1, 23.6], D: [23.7, 24.3] },
-  37: { A: [22.4, 23.0], B: [23.1, 23.6], C: [23.7, 24.3], D: [24.4, 25.0] },
-  38: { A: [23.1, 23.6], B: [23.7, 24.3], C: [24.4, 25.0], D: [25.1, 25.6] },
-  39: { A: [23.7, 24.3], B: [24.4, 25.0], C: [25.1, 25.6], D: [25.7, 26.3] },
-  40: { A: [24.4, 25.0], B: [25.1, 25.6], C: [25.7, 26.3], D: [26.4, 27.0] },
-  41: { A: [25.1, 25.6], B: [25.7, 26.3], C: [26.4, 27.0], D: [27.1, 27.6] },
-  42: { A: [25.7, 26.3], B: [26.4, 27.0], C: [27.1, 27.6], D: [27.7, 28.3] },
+  33: { A: [20.0, 20.6], B: [20.7, 21.3], C: [21.4, 21.9], D: [22.0, 22.6] },
+  34: { A: [20.7, 21.3], B: [21.4, 21.9], C: [22.0, 22.6], D: [22.7, 23.3] },
+  35: { A: [21.4, 21.9], B: [22.0, 22.6], C: [22.7, 23.3], D: [23.4, 23.9] },
+  36: { A: [22.0, 22.6], B: [22.7, 23.3], C: [23.4, 23.9], D: [24.0, 24.6] },
+  37: { A: [22.7, 23.3], B: [23.4, 23.9], C: [24.0, 24.6], D: [24.7, 25.3] },
+  38: { A: [23.4, 23.9], B: [24.0, 24.6], C: [24.7, 25.3], D: [25.4, 25.9] },
+  39: { A: [24.0, 24.6], B: [24.7, 25.3], C: [25.4, 25.9], D: [26.0, 26.6] },
+  40: { A: [24.7, 25.3], B: [25.4, 25.9], C: [26.0, 26.6], D: [26.7, 27.3] },
+  41: { A: [25.4, 25.9], B: [26.0, 26.6], C: [26.7, 27.3], D: [27.4, 27.9] },
+  42: { A: [26.0, 26.6], B: [26.7, 27.3], C: [27.4, 27.9], D: [28.0, 28.6] },
 });
 
 export const USEFUL_RANGES_OPEN = Object.freeze({
@@ -90,9 +90,9 @@ function seedFromUseful(map, measuredSize = 37) {
   );
 }
 
-/** Base útil esperada calce normal C — cerrado (pie C + 0,7). */
+/** Base útil esperada calce normal C — cerrado (pie C + 1,0). V2.1 */
 export const FEMALE_SHOE_SEED = seedFromUseful({
-  33: 21.4, 34: 22.0, 35: 22.7, 36: 23.4, 37: 24.0, 38: 24.7, 39: 25.4, 40: 26.0, 41: 26.7, 42: 27.4,
+  33: 21.7, 34: 22.3, 35: 23.0, 36: 23.7, 37: 24.3, 38: 25.0, 39: 25.7, 40: 26.3, 41: 27.0, 42: 27.7,
 });
 
 /** Base útil esperada calce normal C — abierto (pie C + 1,4). */
@@ -120,9 +120,10 @@ export function classifyUsefulMeasure(sizeLabel, measureCm, shoeType = "cerrado"
     const [min, max] = ranges[code];
     if (value >= min && value <= max) return { code, ...PROFILE_META[code], size, range: [min, max] };
   }
-  // Fuera de tabla: A si queda chico, D si queda grande.
-  if (value < ranges.A[0]) return { code: "A", ...PROFILE_META.A, size, range: ranges.A, out_of_range: true };
-  if (value > ranges.D[1]) return { code: "D", ...PROFILE_META.D, size, range: ranges.D, out_of_range: true };
+  // Fuera de rangos: sin perfil automático (revisión manual). V2.1.
+  if (value < ranges.A[0] || value > ranges.D[1]) {
+    return { code: null, size, out_of_range: true, range: value < ranges.A[0] ? ranges.A : ranges.D };
+  }
   return null;
 }
 
@@ -484,10 +485,14 @@ export function analyzeFit(input, catalog = {}) {
     } else {
       row.row_status = "ok";
     }
-    const profile = classifyUsefulMeasure(parsed.label, measureCm, shoeType) || classifyDeviation(row.dev_cm, profiles);
-    row.profile_code = profile?.code || null;
-    if (profile?.out_of_range) {
+    const ranged = classifyUsefulMeasure(parsed.label, measureCm, shoeType);
+    if (ranged?.out_of_range) {
       warnings.push(`fuera_de_rango_v2:${parsed.label}`);
+      row.profile_code = null;
+      row.row_status = "fuera_de_rango";
+    } else {
+      const profile = ranged || classifyDeviation(row.dev_cm, profiles);
+      row.profile_code = profile?.code || null;
     }
     validDevs.push(row.dev_cm);
     rows.push(row);
@@ -507,11 +512,15 @@ export function analyzeFit(input, catalog = {}) {
 
   const rowProfiles = rows.map((r) => r.profile_code).filter(Boolean);
   const majority = majorityProfileCode(rowProfiles);
-  let autoProfile = majority
-    ? { code: majority, ...PROFILE_META[majority] }
-    : aggregateDev != null
-      ? classifyDeviation(aggregateDev, profiles)
-      : null;
+  const hasOutOfRange = rows.some((r) => r.row_status === "fuera_de_rango");
+  // Fuera de rango V2.1: sin perfil automático (revisión manual).
+  let autoProfile = hasOutOfRange
+    ? null
+    : majority
+      ? { code: majority, ...PROFILE_META[majority] }
+      : aggregateDev != null
+        ? classifyDeviation(aggregateDev, profiles)
+        : null;
   const autoRecommend =
     !sharedBase &&
     canAutoCompare &&
@@ -528,9 +537,15 @@ export function analyzeFit(input, catalog = {}) {
       (w) =>
         w.startsWith("inconsistencia_medidas") ||
         w.startsWith("desvio_extremo") ||
+        w.startsWith("fuera_de_rango_v2") ||
         w === "metodo_incompatible"
     ) ||
-    rows.some((r) => r.row_status === "provisional" || r.row_status === "sin_referencia") ||
+    rows.some(
+      (r) =>
+        r.row_status === "provisional" ||
+        r.row_status === "sin_referencia" ||
+        r.row_status === "fuera_de_rango"
+    ) ||
     referenceStatus === "provisional";
 
   if (sharedBase || !canAutoCompare || validDevs.length === 0) {
@@ -590,8 +605,8 @@ export const BUSINESS_CASES = Object.freeze([
   {
     id: "case-36-chico",
     size_label: "36",
-    measure_cm: 22.0,
-    note: "Calce muy chico (rango A cerrado)",
+    measure_cm: 22.3,
+    note: "Calce muy chico (rango A cerrado V2.1)",
     base_type: "individual",
     expect_profile_in: ["A"],
     expect_dev_cm: -1.4,
@@ -599,28 +614,29 @@ export const BUSINESS_CASES = Object.freeze([
   {
     id: "case-39-chico",
     size_label: "39",
-    measure_cm: 24.0,
-    note: "Calce muy chico (rango A cerrado)",
+    measure_cm: 24.3,
+    note: "Calce muy chico (rango A cerrado V2.1)",
     base_type: "individual",
     expect_profile_in: ["A"],
     expect_dev_cm: -1.4,
   },
   {
-    id: "case-41-chico-prov",
+    id: "case-41-fuera-rango",
     size_label: "41",
     measure_cm: 24.5,
-    note: "Calce muy chico bajo el rango A (ref extrapolada)",
+    note: "Bajo el rango A cerrado → revisión manual (V2.1)",
     base_type: "individual",
-    expect_profile_in: ["A"],
+    expect_profile_in: [null],
     expect_provisional: true,
     expect_extreme_review: true,
-    expect_dev_cm: -2.2,
+    expect_out_of_range: true,
+    expect_dev_cm: -2.5,
   },
   {
     id: "case-37-normal",
     size_label: "37",
-    measure_cm: 24.0,
-    note: "Calce normal cerrado",
+    measure_cm: 24.3,
+    note: "Calce normal cerrado (C, holgura 1,0)",
     base_type: "individual",
     expect_profile_in: ["C"],
     expect_dev_cm: 0,
@@ -638,7 +654,7 @@ export const BUSINESS_CASES = Object.freeze([
   {
     id: "case-37-grande",
     size_label: "37",
-    measure_cm: 24.7,
+    measure_cm: 25.0,
     note: "Calce grande cerrado → D (+1 FYL)",
     base_type: "individual",
     expect_profile_in: ["D"],

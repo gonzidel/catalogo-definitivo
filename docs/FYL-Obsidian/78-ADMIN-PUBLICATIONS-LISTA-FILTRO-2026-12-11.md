@@ -1,0 +1,27 @@
+# Admin Publicaciones: lista filtrada que desaparecía
+
+**Fecha:** 2026-12-11  
+**Clasificación:** TÉCNICA VERIFICADA (código)  
+**Archivos:** `admin/publications.js`, `admin/publications.html`
+
+## Problema
+
+En `/admin/publications.html` (pestaña Todo), al filtrar (ej. proveedor FyL) o buscar:
+
+- cargaban una tanda de productos y después desaparecían;
+- al marcar el check de publicación también se vaciaba la lista;
+- no se podía recorrer la lista completa con scroll.
+
+## Causas
+
+1. **Check de publicación** (`togglePublication`) llamaba `refreshAllTabsRespectingFilter` → `searchAllProductsDirect`, que abortaba la búsqueda y volvía a pedir todo a Supabase (primera página de 12).
+2. **Scroll infinito desactivado** con filtros activos, con el comentario erróneo de que la búsqueda ya pintaba todos los resultados.
+3. **La búsqueda** mostraba el primer batch y, al terminar el agrupado en background, **reemplazaba toda la grilla**; si otra acción abortaba esa tanda (`isLatest()`), quedaba solo lo primero o vacío. Además, al paginar, `loadAllProducts(false)` llamaba `applyFilters("all")`, que re-disparaba la búsqueda.
+
+## Fix
+
+- `refreshProductCardSelectionUI`: al tildar/destildar solo se actualiza esa tarjeta (mismo criterio que `toggleOffer`).
+- Con filtros: la búsqueda deja los resultados en `state.allLoaded` y pinta la primera página; el scroll agrega lotes desde memoria (`enriching` mientras corre el background).
+- `loadAllProducts(false)` en Todo renderiza el siguiente lote sin llamar `applyFilters`.
+
+Rollback: revertir el commit de `fix/admin-publications-lista` y republicar el admin.

@@ -283,6 +283,32 @@ function renderCardCheckboxes(productId, color, item = null) {
   `;
 }
 
+/**
+ * Actualiza solo la tarjeta del color (check + clase selected) sin re-buscar ni
+ * re-renderizar las grillas. Evita que al tildar un producto desaparezca la lista.
+ */
+function refreshProductCardSelectionUI(productId, color) {
+  const pid = String(productId);
+  const col = String(color ?? "");
+  const card = document.querySelector(
+    `.product-color-card[data-product-id="${CSS.escape(pid)}"][data-color="${CSS.escape(col)}"]`
+  );
+  if (!card) return;
+
+  const item =
+    getFullProductsList().find(
+      (p) => String(p.productId) === pid && String(p.color ?? "") === col
+    ) || null;
+
+  const selected = isPublicationSelected(pid, col);
+  card.classList.toggle("selected", selected);
+
+  const checkboxHost = card.querySelector(".card-checkboxes");
+  if (checkboxHost) {
+    checkboxHost.outerHTML = renderCardCheckboxes(pid, col, item);
+  }
+}
+
 /** Catálogo público en producción. PDP: …/catalogo#/pdp/<SKU> */
 const FYL_CATALOG_PUBLIC_WEB_BASE = "https://fylmoda.com.ar/catalogo#";
 
@@ -326,7 +352,8 @@ const paginationState = {
   new: { offset: 0, limit: 10, loading: false, hasMore: true, allLoaded: [] },
   recommended: { offset: 0, limit: 10, loading: false, hasMore: true, allLoaded: [] },
   lowStock: { offset: 0, limit: 10, loading: false, hasMore: true, allLoaded: [] },
-  all: { offset: 0, limit: 10, loading: false, hasMore: true, allLoaded: [] }
+  // enriching: agrupando el resto de una búsqueda filtrada en segundo plano
+  all: { offset: 0, limit: 10, loading: false, hasMore: true, allLoaded: [], enriching: false }
 };
 
 // Elementos DOM
@@ -550,11 +577,12 @@ function setupInfiniteScroll(containerId, tabName, loadFunction) {
   const scrollHandler = () => {
     const state = paginationState[tabName];
     if (state.loading || !state.hasMore) return;
-    
-    // Para la pestaña "all", NO cargar más productos cuando hay búsqueda activa
-    // porque la búsqueda directa ya devuelve todos los resultados filtrados
-    if (tabName === "all") {
-      if (hasActiveAllTabFilters()) return; // Búsqueda directa ya trae todos los resultados filtrados
+
+    // Pestaña "all" con filtros: paginar lo ya agrupado en memoria (no re-consultar
+    // Supabase). Si todavía se está enriqueciendo el resto y no hay más filas listas,
+    // esperar a la próxima tanda.
+    if (tabName === "all" && hasActiveAllTabFilters()) {
+      if (state.enriching && state.offset >= state.allLoaded.length) return;
     }
     
     // Calcular si estamos cerca del final (100px antes del final)
@@ -1802,9 +1830,20 @@ function isSafeServerSearchQuery(value) {
   return /^[\p{L}\p{N}\s\-_]+$/u.test(String(value ?? "").trim());
 }
 
-// Búsqueda directa en la base de datos sin cargar todos los productos
+function filterGroupedAllTabItems(grouped, filterState) {
+  const { searchQuery } = filterState;
+  let filtered = grouped;
+  if (searchQuery && searchQuery.trim()) {
+    const searchLower = normalizeSearchText(searchQuery);
+    filtered = filtered.filter((item) => matchesProductSearch(item, searchLower));
+  }
+  filtered = applyAllTabClientFilters(filtered, filterState);
+  return applySupplierPublicationSort(filtered, filterState);
+}
+
+// Búsqueda directa en la base de datos. Muestra la primera página al toque y deja el
+// resto en state.allLoaded para el scroll infinito (sin volver a pegarle a Supabase).
 async function searchAllProductsDirect(filterState = getAllTabFilterState()) {
-  const { searchQuery, categoryValue } = filterState;
   const state = paginationState.all;
   
   // Cancelar búsqueda anterior si existe
@@ -1818,6 +1857,11 @@ async function searchAllProductsDirect(filterState = getAllTabFilterState()) {
   
   try {
     state.loading = true;
+    state.enriching = false;
+    state.offset = 0;
+    state.allLoaded = [];
+    state.hasMore = true;
+    allProducts = [];
     if (isLatest()) showLoadingIndicator('all');
 
     const products = await fetchAllTabProductsRaw(filterState, {
@@ -1830,6 +1874,8 @@ async function searchAllProductsDirect(filterState = getAllTabFilterState()) {
     
     if ((products || []).length === 0) {
       state.loading = false;
+      state.hasMore = false;
+      state.enriching = false;
       if (isLatest()) hideLoadingIndicator('all');
       renderAllProducts([]);
       return;
@@ -1841,54 +1887,58 @@ async function searchAllProductsDirect(filterState = getAllTabFilterState()) {
     
     const initialGrouped = await groupProductsByColor(initialBatch, 4);
     if (!isLatest()) return;
+
+    const filtered = filterGroupedAllTabItems(initialGrouped, filterState);
+
+    // allLoaded = resultados filtrados listos para paginar en el cliente
+    state.allLoaded = filtered;
+    allProducts = filtered.slice(0, state.limit);
+    state.offset = allProducts.length;
+    const moreRawPending = (products || []).length > INITIAL_BATCH_SIZE;
+    state.enriching = moreRawPending;
+    state.hasMore = state.offset < state.allLoaded.length || moreRawPending;
     
-    // Filtrar resultados por búsqueda de texto (por color también) en el batch inicial
-    let filtered = initialGrouped;
-    if (searchQuery && searchQuery.trim()) {
-      const searchLower = normalizeSearchText(searchQuery);
-      filtered = initialGrouped.filter(item => matchesProductSearch(item, searchLower));
-    }
-    filtered = applyAllTabClientFilters(filtered, filterState);
-    filtered = applySupplierPublicationSort(filtered, filterState);
-    
-    // Guardar productos en el estado para que estén disponibles cuando se seleccionen
-    state.allLoaded = initialGrouped; // Guardar todos los productos agrupados (sin filtrar)
-    allProducts = filtered; // Guardar productos filtrados para mostrar
-    
-    // Mostrar primeros resultados inmediatamente
+    // Mostrar primera página inmediatamente
     state.loading = false;
     if (isLatest()) {
       hideLoadingIndicator('all');
-      renderAllProducts(filtered);
+      renderAllProducts(allProducts);
     }
     
-    // Continuar procesando el resto en segundo plano si hay más productos
-    if ((products || []).length > INITIAL_BATCH_SIZE) {
+    // Continuar procesando el resto en segundo plano: solo amplía allLoaded.
+    // No reemplaza la grilla entera (eso hacía “desaparecer” lo ya visto).
+    if (moreRawPending) {
       console.log(`🔄 Continuando con el resto de productos en segundo plano...`);
       if (isLatest()) showLoadingIndicator('all');
       const remainingProducts = (products || []).slice(INITIAL_BATCH_SIZE);
-      groupProductsByColor(remainingProducts, 5).then(remainingGrouped => {
+      groupProductsByColor(remainingProducts, 5).then((remainingGrouped) => {
         if (!isLatest()) return;
-        // Filtrar el resto también
-        let remainingFiltered = remainingGrouped;
-        if (searchQuery && searchQuery.trim()) {
-          const searchLower = normalizeSearchText(searchQuery);
-          remainingFiltered = remainingGrouped.filter(item => matchesProductSearch(item, searchLower));
+
+        const remainingFiltered = filterGroupedAllTabItems(remainingGrouped, filterState);
+        const allFiltered = applySupplierPublicationSort(
+          [...filtered, ...remainingFiltered],
+          filterState
+        );
+        state.allLoaded = allFiltered;
+        state.enriching = false;
+        state.hasMore = state.offset < state.allLoaded.length;
+
+        // Si el usuario sigue en la primera página, reordenar esa página con el sort final.
+        // Si ya scrolleó, no tocar allProducts: el scroll sigue desde offset.
+        if (state.offset <= state.limit) {
+          allProducts = state.allLoaded.slice(0, state.limit);
+          state.offset = allProducts.length;
+          state.hasMore = state.offset < state.allLoaded.length;
+          renderAllProducts(allProducts);
         }
-        remainingFiltered = applyAllTabClientFilters(remainingFiltered, filterState);
-        // Combinar y guardar todos los resultados en el estado
-        const allGrouped = [...initialGrouped, ...remainingGrouped];
-        let allFiltered = [...filtered, ...remainingFiltered];
-        allFiltered = applySupplierPublicationSort(allFiltered, filterState);
-        state.allLoaded = allGrouped; // Guardar todos los productos agrupados (sin filtrar)
-        allProducts = allFiltered; // Guardar productos filtrados para mostrar
-        if (isLatest()) {
-          renderAllProducts(allFiltered);
-          hideLoadingIndicator('all');
-        }
-      }).catch(err => {
+
+        hideLoadingIndicator('all');
+        console.log(`✅ Resultados filtrados listos para scroll: ${state.allLoaded.length}`);
+      }).catch((err) => {
         if (!isLatest()) return;
         console.error("Error procesando productos restantes:", err);
+        state.enriching = false;
+        state.hasMore = state.offset < state.allLoaded.length;
         hideLoadingIndicator('all');
       });
     }
@@ -1899,13 +1949,16 @@ async function searchAllProductsDirect(filterState = getAllTabFilterState()) {
     console.error("❌ Error en búsqueda directa:", error);
     showMessage(`Error buscando productos: ${error.message}`, "err");
     state.loading = false;
+    state.enriching = false;
+    state.hasMore = false;
     hideLoadingIndicator('all');
     renderAllProducts([]);
   } finally {
-    // Solo el request más reciente debe “apagar” el loading
+    // Solo el request más reciente debe “apagar” el loading de la fase de red.
+    // El enriching en background maneja su propio indicador.
     if (isLatest()) {
       state.loading = false;
-      hideLoadingIndicator('all');
+      if (!state.enriching) hideLoadingIndicator('all');
     }
   }
 }
@@ -2000,7 +2053,9 @@ async function loadAllProducts(reset = false) {
         console.log(`✅ Todos los productos agrupados: ${state.allLoaded.length}`);
       }
     } else {
-      // Cargar siguiente lote desde productos ya agrupados
+      // Cargar siguiente lote desde productos ya agrupados/filtrados en memoria.
+      // No llamar applyFilters acá: en "all" eso re-dispara searchAllProductsDirect y
+      // borra la lista (era la causa de “cargan y desaparecen” al scrollear).
       const start = state.offset;
       const end = start + state.limit;
       const batch = state.allLoaded.slice(start, end);
@@ -2008,8 +2063,12 @@ async function loadAllProducts(reset = false) {
       if (batch.length > 0) {
         allProducts = [...allProducts, ...batch];
         state.offset = end;
-        state.hasMore = end < state.allLoaded.length;
-        applyFilters("all", searchAll, categoryFilterAll, renderAllProducts);
+        state.hasMore = end < state.allLoaded.length || !!state.enriching;
+        renderAllProducts(allProducts);
+      } else if (state.enriching) {
+        state.hasMore = true;
+      } else {
+        state.hasMore = false;
       }
       hideLoadingIndicator('all');
     }
@@ -2767,9 +2826,9 @@ window.togglePublication = function(productId, color) {
   } else {
     selectedForPublication.push({ productId: pid, color: col });
   }
-  
-  // Actualizar UI respetando el filtro de categoría actual
-  refreshAllTabsRespectingFilter();
+
+  // Solo esta tarjeta: no re-buscar ni re-renderizar las grillas (eso vaciaba la lista).
+  refreshProductCardSelectionUI(pid, col);
   
   // Renderizar tabla de publicación (async, no bloquear)
   renderPublicationTable().catch(err => {
@@ -2839,7 +2898,7 @@ window.removeFromPublication = function(productId, color) {
     selectedForPublication.splice(index, 1);
     removeOfferSelection(pid, col);
     syncNuevosIngresosHighlightForProduct(pid);
-    refreshAllTabsRespectingFilter();
+    refreshProductCardSelectionUI(pid, col);
     
     // Renderizar tabla de publicación (async, no bloquear)
     renderPublicationTable().catch(err => {

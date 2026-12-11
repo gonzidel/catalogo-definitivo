@@ -24,7 +24,9 @@ export const FIT_V2 = Object.freeze({
 });
 
 /**
- * Largo de pie (cm) por talle de fábrica y perfil. C es el centro; A/B/D se desplazan.
+ * Largo de pie (cm) por talle de fábrica y perfil.
+ * C = calce normal (conserva talles de fábrica) = «Referencia orientativa FYL de largo de pie femenino».
+ * No llamar a C «Tabla A»: en el admin A = Muy chico (−2). A/B/D se desplazan desde C.
  * Independiente de abierto/cerrado.
  */
 export const FOOT_LENGTH_BY_PROFILE = Object.freeze({

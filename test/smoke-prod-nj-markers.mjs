@@ -148,6 +148,13 @@ const MARKERS = [
     admin: true,
   },
   {
+    name: "Admin: motor FYL V2 fitAnalyze",
+    path: "/admin/fit-analyzer-engine.js",
+    kind: "html",
+    expect: "fitAnalyze@v2",
+    admin: true,
+  },
+  {
     name: "Admin: Calce FYL compacto en productos (estado rojo/verde)",
     path: "/admin/product-fit-control.js",
     kind: "html",

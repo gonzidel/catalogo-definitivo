@@ -24,7 +24,7 @@ const base = (process.argv[2] || "https://www.fylmoda.com.ar").replace(/\/+$/, "
 /** Admin legacy (Firebase Hosting). Segundo argumento opcional. */
 const adminBase = (process.argv[3] || "https://app.fylmoda.com.ar").replace(/\/+$/, "");
 
-/** @type {{ name: string, path: string, kind: "html" | "redirect", expect: string, admin?: boolean }[]} */
+/** @type {{ name: string, path: string, kind: "html" | "redirect" | "image", expect: string, admin?: boolean }[]} */
 const MARKERS = [
   {
     name: "Banner de ofertas en el inicio (76-BANNER-OFERTAS)",
@@ -55,6 +55,18 @@ const MARKERS = [
     path: "/catalogo?sku=B6180",
     kind: "redirect",
     expect: "/producto/B6180",
+  },
+  {
+    name: "App Android: manifest con el nombre FyL Moda",
+    path: "/manifest.webmanifest",
+    kind: "html",
+    expect: '"name":"FyL Moda"',
+  },
+  {
+    name: "App Android: icono servido como imagen (/app-icons/)",
+    path: "/app-icons/icon-512.png",
+    kind: "image",
+    expect: "image/png",
   },
   {
     name: "Admin: Peso y medidas del producto (alto/ancho/largo/peso)",
@@ -242,6 +254,10 @@ async function check(marker) {
       return { ok: location.includes(marker.expect), detail: `${res.status} -> ${location || "(sin Location)"}` };
     }
     const res = await fetch(url, { headers: { "cache-control": "no-cache" } });
+    if (marker.kind === "image") {
+      const type = res.headers.get("content-type") || "";
+      return { ok: res.ok && type.includes(marker.expect), detail: `HTTP ${res.status} ${type}` };
+    }
     const body = await res.text();
     return { ok: res.ok && body.includes(marker.expect), detail: `HTTP ${res.status}` };
   } catch (err) {

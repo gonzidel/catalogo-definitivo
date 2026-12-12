@@ -2,7 +2,8 @@
   "hosting": {
     "predeploy": [
       "npm run build",
-      "npm run bundle:supabase"
+      "npm run bundle:supabase",
+      "node --use-system-ca test/check-live-vs-branch.mjs"
     ],
     "public": ".",
     "ignore": [

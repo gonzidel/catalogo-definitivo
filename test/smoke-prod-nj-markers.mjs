@@ -196,6 +196,41 @@ const MARKERS = [
     expect: "buildPromoExportRows",
     admin: true,
   },
+  {
+    name: "Admin: PAU campana espera depósito Retiro (landing)",
+    path: "/admin/pau.html",
+    kind: "html",
+    expect: "pau-retiro-bell-btn",
+    admin: true,
+  },
+  {
+    name: "Admin: PAU filtro inversa public-sales (retiro deposit waiting)",
+    path: "/admin/pau-retiro-bell.js",
+    kind: "html",
+    expect: "isRetiroDepositWaitingItem",
+    admin: true,
+  },
+  {
+    name: "Admin: PAU búsqueda manual sin N+1 de talles",
+    path: "/admin/orders-ops.js",
+    kind: "html",
+    expect: "productNameMatchesManualTerm",
+    admin: true,
+  },
+  {
+    name: "Admin: Banner especial con colores editables",
+    path: "/admin/curated-banner-admin.js",
+    kind: "html",
+    expect: "accentColor",
+    admin: true,
+  },
+  {
+    name: "Admin: Banner especial no cierra al clic fuera",
+    path: "/admin/curated-banner-admin.js",
+    kind: "html",
+    expect: "No cerrar al clic fuera",
+    admin: true,
+  },
 ];
 
 async function check(marker) {

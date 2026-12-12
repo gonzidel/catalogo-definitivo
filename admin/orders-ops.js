@@ -605,16 +605,124 @@ async function loadWarehouses() {
 }
 
 /** Productos agrupados para picker manual PAU (nombre → colores → talles). */
+function escapeIlikeTerm(raw) {
+  return String(raw || "").replace(/[%_]/g, "");
+}
+
+function escapeRegExp(raw) {
+  return String(raw || "").replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Match de código corto (ej. "53") sin arrastrar "353"/"553"/"R2553".
+ * - Exacto o prefijo sin más dígitos a continuación.
+ * - O el término aparece como token (borde no alfanumérico) sin dígito después.
+ */
+export function productNameMatchesManualTerm(name, term) {
+  const n = String(name || "").trim().toLowerCase();
+  const t = String(term || "").trim().toLowerCase();
+  if (!n || !t) return false;
+  if (n === t) return true;
+
+  if (n.startsWith(t)) {
+    const next = n[t.length];
+    if (next == null) return true;
+    if (/^\d+$/.test(t) && /\d/.test(next)) return false;
+    return true;
+  }
+
+  // Permite prefijo de letras (Z53, CR53) pero no dígitos previos (353, R2553).
+  const re = new RegExp(`(^|[^0-9])${escapeRegExp(t)}(?![0-9])`, "i");
+  return re.test(n);
+}
+
+function rankManualProductHits(products, term) {
+  const t = String(term || "").trim().toLowerCase();
+  return [...products].sort((a, b) => {
+    const aName = String(a.product_name || a.name || "").trim().toLowerCase();
+    const bName = String(b.product_name || b.name || "").trim().toLowerCase();
+    const aExact = aName === t;
+    const bExact = bName === t;
+    if (aExact !== bExact) return aExact ? -1 : 1;
+    const aStartsClean =
+      aName.startsWith(t) && (aName.length === t.length || !/\d/.test(aName[t.length] || ""));
+    const bStartsClean =
+      bName.startsWith(t) && (bName.length === t.length || !/\d/.test(bName[t.length] || ""));
+    if (aStartsClean !== bStartsClean) return aStartsClean ? -1 : 1;
+    if (aName.length !== bName.length) return aName.length - bName.length;
+    return aName.localeCompare(bName);
+  });
+}
+
+/**
+ * Paso 1 del picker manual PAU: solo id + nombre (rápido).
+ * No carga talles ni stock: eso va en loadManualProductGroup al elegir producto.
+ */
 export async function searchProductsGroupedByPrefix(prefix) {
   const term = String(prefix || "").trim();
   if (term.length < 2) return [];
   const sb = await getSb();
-  const lower = term.toLowerCase();
-  const escaped = term.replace(/[%_]/g, "");
+  const escaped = escapeIlikeTerm(term);
+  if (!escaped) return [];
 
-  const { data: products, error } = await sb
+  const statusFilter = ["active", "pending_stock", "draft"];
+  const { data: prefixRows, error } = await sb
     .from("products")
-    .select(`
+    .select("id, name")
+    .ilike("name", `${escaped}%`)
+    .in("status", statusFilter)
+    .limit(40);
+
+  if (error) throw error;
+
+  const byId = new Map();
+  for (const row of prefixRows || []) {
+    if (!row?.id) continue;
+    if (!productNameMatchesManualTerm(row.name, term)) continue;
+    byId.set(row.id, {
+      product_id: row.id,
+      product_name: row.name,
+      variants: null,
+    });
+  }
+
+  // Códigos tipo Z53 / CR53: el nombre no empieza con el término.
+  // Contains acotado + filtro de borde evita 353/553 y listas enormes.
+  if (term.length <= 6) {
+    const { data: containsRows, error: containsError } = await sb
+      .from("products")
+      .select("id, name")
+      .ilike("name", `%${escaped}%`)
+      .in("status", statusFilter)
+      .limit(60);
+    if (containsError) throw containsError;
+    for (const row of containsRows || []) {
+      if (!row?.id || byId.has(row.id)) continue;
+      if (!productNameMatchesManualTerm(row.name, term)) continue;
+      byId.set(row.id, {
+        product_id: row.id,
+        product_name: row.name,
+        variants: null,
+      });
+    }
+  }
+
+  return rankManualProductHits([...byId.values()], term).slice(0, 15);
+}
+
+/**
+ * Paso 2 del picker manual: colores + talles del producto elegido (1–2 queries).
+ * El stock de depósito se calcula recién al pasar al borrador (enrichDraftItemsWithStock).
+ */
+export async function loadManualProductGroup(productId) {
+  if (!isValidUUID(productId)) {
+    throw new Error("Producto inválido");
+  }
+  const sb = await getSb();
+  const { data: product, error } = await sb
+    .from("products")
+    .select(
+      `
       id,
       name,
       product_variants (
@@ -622,75 +730,53 @@ export async function searchProductsGroupedByPrefix(prefix) {
         color,
         price,
         sku,
-        active
+        active,
+        variant_sizes (
+          size,
+          sku
+        )
       )
-    `)
-    .ilike("name", `${escaped}%`)
-    .in("status", ["active", "pending_stock", "draft"])
-    .limit(12);
+    `
+    )
+    .eq("id", productId)
+    .maybeSingle();
 
   if (error) throw error;
+  if (!product) throw new Error("Producto no encontrado");
 
-  const grouped = [];
-  for (const product of products || []) {
-    const nameMatches = String(product.name || "").toLowerCase().startsWith(lower);
-    const variants = [];
-
-    for (const v of product.product_variants || []) {
-      if (!v?.id) continue;
-
-      const { data: sizesData } = await sb
-        .from("variant_sizes")
-        .select("size, sku")
-        .eq("variant_id", v.id);
-
-      let sizes = (sizesData || [])
-        .map((s) => ({ size: normalizeSize(s.size), sku: s.sku }))
-        .filter((s) => s.size);
-
-      const variantSkuMatch = String(v.sku || "").toLowerCase().startsWith(lower);
-      const matchingSizes = sizes.filter((s) =>
-        String(s.sku || "").toLowerCase().startsWith(lower)
-      );
-
-      if (!nameMatches && !variantSkuMatch && matchingSizes.length === 0) continue;
-
-      if (!nameMatches && !variantSkuMatch) {
-        sizes = matchingSizes;
-      }
-
-      if (!sizes.length) continue;
-
-      variants.push({
-        variant_id: v.id,
-        color: v.color || "—",
-        price_snapshot: v.price,
-        sizes,
-      });
-    }
-
-    if (variants.length > 0) {
-      grouped.push({
-        product_id: product.id,
-        product_name: product.name,
-        variants,
-      });
-    }
+  const variants = [];
+  for (const v of product.product_variants || []) {
+    if (!v?.id) continue;
+    if (v.active === false) continue;
+    const sizes = (v.variant_sizes || [])
+      .map((s) => ({ size: normalizeSize(s.size), sku: s.sku }))
+      .filter((s) => s.size);
+    if (!sizes.length) continue;
+    variants.push({
+      variant_id: v.id,
+      color: v.color || "—",
+      price_snapshot: v.price,
+      sizes,
+    });
   }
 
-  // Aplicar precio efectivo (ofertas por color) a las variantes encontradas.
-  const allVariantIds = grouped.flatMap((g) =>
-    g.variants.map((v) => v.variant_id)
+  if (!variants.length) {
+    throw new Error("El producto no tiene colores/talles cargados");
+  }
+
+  const effectiveMap = await getEffectivePricesMap(
+    variants.map((v) => v.variant_id)
   );
-  const effectiveMap = await getEffectivePricesMap(allVariantIds);
-  for (const g of grouped) {
-    for (const v of g.variants) {
-      const effective = effectiveMap.get(v.variant_id);
-      if (effective != null) v.price_snapshot = effective;
-    }
+  for (const v of variants) {
+    const effective = effectiveMap.get(v.variant_id);
+    if (effective != null) v.price_snapshot = effective;
   }
 
-  return grouped;
+  return {
+    product_id: product.id,
+    product_name: product.name,
+    variants,
+  };
 }
 
 /** Búsqueda manual por prefijo de nombre (no contains en medio). */

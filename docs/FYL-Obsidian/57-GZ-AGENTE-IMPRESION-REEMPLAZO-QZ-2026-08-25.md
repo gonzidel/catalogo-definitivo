@@ -80,6 +80,12 @@ Sin cambios en `gz-agent` (no hay que recompilar ni reinstalar el .exe). QR del 
 
 Rollback: revertir el commit de la rama `fix/closed-orders-print-rapido` y volver `closed-orders.js?v=` al valor anterior (`m260607`).
 
+## Fix 2026-12-12: ticket Correo Argentino sin costo de envío
+
+**Causa (TÉCNICA VERIFICADA):** el botón Correo guarda el monto con `rpc_set_correo_shipping_cost` en `orders.correo_shipping_cost`. El ticket/tarjeta/detalle/rótulo de `closed-orders.js` solo leían `notes.shipping` (y a veces `shipping_amount`), así que el envío no aparecía y el TOTAL salía sin ese costo.
+
+**Fix:** `parseClosedOrderPricingExtras` en `orders-domain.js` unifica `notes.shipping` + `correo_shipping_cost` (+ `shipping_amount`). Lo usan ticket, tarjeta, detalle, rótulo y lista de envíos. Test: `test/orders-domain-correo-shipping.test.mjs`. Rama `fix/closed-orders-correo-ticket-shipping`.
+
 ## Deuda / pendiente
 
 - **Drift de calibración física en la Zebra**: el usuario detectó que la impresión se va corriendo levemente etiqueta a etiqueta hasta que la impresora salta una para recalibrarse contra el sensor de gap. Es un tema de calibración física de la impresora (o del valor `^LL` en el ZPL vs el largo real de la etiqueta), no de software — pendiente decidir si se ataca con `~JC` (auto-calibración ZPL) o calibración manual en la impresora. El usuario decidió no tocarlo por ahora.

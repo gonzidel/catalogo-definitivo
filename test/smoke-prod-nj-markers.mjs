@@ -243,6 +243,13 @@ const MARKERS = [
     expect: "No cerrar al clic fuera",
     admin: true,
   },
+  {
+    name: "Admin: ticket Correo incluye correo_shipping_cost",
+    path: "/admin/orders-domain.js",
+    kind: "html",
+    expect: "parseClosedOrderPricingExtras",
+    admin: true,
+  },
 ];
 
 async function check(marker) {

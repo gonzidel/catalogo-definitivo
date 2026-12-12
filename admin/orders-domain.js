@@ -140,6 +140,32 @@ export function parseOrderNotesObject(rawNotes) {
   return {};
 }
 
+function nonNegNumber(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+/**
+ * Extras de precio de un pedido cerrado (envío, descuento, extras).
+ *
+ * El costo de Correo Argentino se guarda en `orders.correo_shipping_cost`
+ * (`rpc_set_correo_shipping_cost`), no en `notes.shipping`. Ticket, tarjeta,
+ * detalle y rótulo deben usar esta lectura unificada.
+ */
+export function parseClosedOrderPricingExtras(order) {
+  const notes = parseOrderNotesObject(order?.notes);
+  const fromNotesShipping = nonNegNumber(notes.shipping ?? notes.shipping_cost);
+  const fromColumnShipping = nonNegNumber(order?.shipping_amount);
+  const fromCorreoShipping = nonNegNumber(order?.correo_shipping_cost);
+
+  return {
+    shippingAmount: Math.max(fromNotesShipping, fromColumnShipping, fromCorreoShipping),
+    discountAmount: nonNegNumber(notes.discount ?? order?.discount_amount),
+    extrasAmount: nonNegNumber(notes.extras_amount ?? order?.extras_amount),
+    extrasPercentage: nonNegNumber(notes.extras_percentage ?? order?.extras_percentage),
+  };
+}
+
 const LEGACY_PEDIDOS_RETIRO_ORIGINS = new Set(["public_sales", "retiro", "admin_local"]);
 
 /**

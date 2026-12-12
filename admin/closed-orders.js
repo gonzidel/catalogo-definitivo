@@ -19,8 +19,9 @@ import {
 import {
   getActiveOrderItems,
   isRetiroBoardOrderForLegacyPedidos,
+  parseClosedOrderPricingExtras,
   sumOrderItemQuantities,
-} from "./orders-domain.js?v=m260607";
+} from "./orders-domain.js?v=m261212";
 
 const TIMEZONE_BUENOS_AIRES = "America/Argentina/Buenos_Aires";
 
@@ -713,22 +714,13 @@ async function prepareShippingLabelFromOrder(order) {
   const activeItems = getActiveOrderItems(order);
   const itemsCount = sumOrderItemQuantities(activeItems);
 
-  // Parsear valores extra desde notes (mismo criterio que ticket/detalle)
-  let shippingAmount = 0;
-  let discountAmount = 0;
-  let extrasAmount = 0;
-  let extrasPercentage = 0;
-  if (order.notes) {
-    try {
-      const extraValues = JSON.parse(order.notes);
-      shippingAmount = parseFloat(extraValues.shipping) || 0;
-      discountAmount = parseFloat(extraValues.discount) || 0;
-      extrasAmount = parseFloat(extraValues.extras_amount) || 0;
-      extrasPercentage = parseFloat(extraValues.extras_percentage) || 0;
-    } catch (e) {
-      console.warn('Error parseando valores extra del pedido (rótulo):', e);
-    }
-  }
+  // Extras: notes.shipping y/o correo_shipping_cost (Correo Argentino)
+  const {
+    shippingAmount,
+    discountAmount,
+    extrasAmount,
+    extrasPercentage,
+  } = parseClosedOrderPricingExtras(order);
 
   // Monto a cobrar en el rótulo (contra reembolso): SIEMPRE recalculado en vivo, igual que en
   // el ticket y el detalle del pedido. No usar order.total_amount directo: puede no tener
@@ -1526,23 +1518,12 @@ async function renderOrderCard(order) {
   const activeItems = getActiveOrderItems(order);
   const totalProducts = sumOrderItemQuantities(activeItems);
 
-  // Parsear valores extra desde notes
-  let shippingAmount = 0;
-  let discountAmount = 0;
-  let extrasAmount = 0;
-  let extrasPercentage = 0;
-
-  if (order.notes) {
-    try {
-      const extraValues = JSON.parse(order.notes);
-      shippingAmount = parseFloat(extraValues.shipping) || 0;
-      discountAmount = parseFloat(extraValues.discount) || 0;
-      extrasAmount = parseFloat(extraValues.extras_amount) || 0;
-      extrasPercentage = parseFloat(extraValues.extras_percentage) || 0;
-    } catch (e) {
-      console.warn('Error parseando valores extra del pedido:', e);
-    }
-  }
+  const {
+    shippingAmount,
+    discountAmount,
+    extrasAmount,
+    extrasPercentage,
+  } = parseClosedOrderPricingExtras(order);
 
   // Total SIEMPRE recalculado en vivo (bruto + extras - descuento de ofertas/promos).
   // NO usar order.total_amount directamente: puede haber quedado sin el descuento de
@@ -2539,23 +2520,12 @@ async function showOrderDetail(orderId) {
   const offersData = await getOffersAndPromotionsForOrder(order);
   const activeItems = getActiveOrderItems(order);
 
-  // Parsear valores extra
-  let shippingAmount = 0;
-  let discountAmount = 0;
-  let extrasAmount = 0;
-  let extrasPercentage = 0;
-
-  if (order.notes) {
-    try {
-      const extraValues = JSON.parse(order.notes);
-      shippingAmount = parseFloat(extraValues.shipping) || 0;
-      discountAmount = parseFloat(extraValues.discount) || 0;
-      extrasAmount = parseFloat(extraValues.extras_amount) || 0;
-      extrasPercentage = parseFloat(extraValues.extras_percentage) || 0;
-    } catch (e) {
-      console.warn('Error parseando valores extra:', e);
-    }
-  }
+  const {
+    shippingAmount,
+    discountAmount,
+    extrasAmount,
+    extrasPercentage,
+  } = parseClosedOrderPricingExtras(order);
 
   const productsSubtotal = activeItems.reduce((sum, item) => {
     return sum + (getClosedOrderUnitPrice(item) * (item.quantity || 0));
@@ -2697,23 +2667,13 @@ async function buildEscposTicketOrder(order) {
     customer = order.customers;
   }
 
-  // Parsear valores extra desde order.notes (igual que en showOrderDetail)
-  let shippingAmount = parseFloat(order.shipping_amount || 0);
-  let discountAmount = parseFloat(order.discount_amount || 0);
-  let extrasAmount = parseFloat(order.extras_amount || 0);
-  let extrasPercentage = parseFloat(order.extras_percentage || 0);
-
-  if (order.notes) {
-    try {
-      const extraValues = JSON.parse(order.notes);
-      shippingAmount = parseFloat(extraValues.shipping) || shippingAmount;
-      discountAmount = parseFloat(extraValues.discount) || discountAmount;
-      extrasAmount = parseFloat(extraValues.extras_amount) || extrasAmount;
-      extrasPercentage = parseFloat(extraValues.extras_percentage) || extrasPercentage;
-    } catch (e) {
-      console.warn('Error parseando valores extra del pedido:', e);
-    }
-  }
+  // notes.shipping y/o correo_shipping_cost (Correo Argentino vía rpc_set_correo_shipping_cost)
+  const {
+    shippingAmount,
+    discountAmount,
+    extrasAmount,
+    extrasPercentage,
+  } = parseClosedOrderPricingExtras(order);
 
   // Obtener descuentos de ofertas/promociones
   let offersData = { totalDiscount: 0 };
@@ -4073,7 +4033,7 @@ async function enrichShippingListOrdersWithCorrectedTotal(list, referenceDate) {
 
   const [{ data: itemsData, error: itemsError }, { data: notesData, error: notesError }] = await Promise.all([
     supabase.from("order_items").select("order_id, variant_id, quantity, price_snapshot, status").in("order_id", orderIds),
-    supabase.from("orders").select("id, notes").in("id", orderIds),
+    supabase.from("orders").select("id, notes, correo_shipping_cost, shipping_amount").in("id", orderIds),
   ]);
 
   if (itemsError || notesError) {
@@ -4086,7 +4046,7 @@ async function enrichShippingListOrdersWithCorrectedTotal(list, referenceDate) {
     if (!itemsByOrder.has(item.order_id)) itemsByOrder.set(item.order_id, []);
     itemsByOrder.get(item.order_id).push(item);
   }
-  const notesByOrder = new Map((notesData || []).map((o) => [o.id, o.notes]));
+  const extrasByOrder = new Map((notesData || []).map((o) => [o.id, o]));
 
   return Promise.all(
     list.map(async (order) => {
@@ -4097,22 +4057,17 @@ async function enrichShippingListOrdersWithCorrectedTotal(list, referenceDate) {
         0
       );
 
-      let shippingAmount = 0;
-      let discountAmount = 0;
-      let extrasAmount = 0;
-      let extrasPercentage = 0;
-      const notes = notesByOrder.get(order.id);
-      if (notes) {
-        try {
-          const extraValues = JSON.parse(notes);
-          shippingAmount = parseFloat(extraValues.shipping) || 0;
-          discountAmount = parseFloat(extraValues.discount) || 0;
-          extrasAmount = parseFloat(extraValues.extras_amount) || 0;
-          extrasPercentage = parseFloat(extraValues.extras_percentage) || 0;
-        } catch (e) {
-          console.warn("Error parseando valores extra del pedido (lista de envíos):", e);
-        }
-      }
+      const extrasRow = extrasByOrder.get(order.id) || {};
+      const {
+        shippingAmount,
+        discountAmount,
+        extrasAmount,
+        extrasPercentage,
+      } = parseClosedOrderPricingExtras({
+        notes: extrasRow.notes ?? order.notes,
+        correo_shipping_cost: extrasRow.correo_shipping_cost ?? order.correo_shipping_cost,
+        shipping_amount: extrasRow.shipping_amount ?? order.shipping_amount,
+      });
 
       const extrasPercentAmount = extrasPercentage > 0 ? (productsSubtotal * extrasPercentage / 100) : 0;
       const correctedTotal =

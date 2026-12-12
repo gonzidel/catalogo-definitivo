@@ -2,10 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-
-const DISMISS_KEY = "fyl-nj-launch-onboarding-dismissed-v1";
-const VIEW_COUNT_KEY = "fyl-nj-launch-onboarding-view-count-v1";
-const MAX_AUTO_VIEWS = 3;
+import {
+  canAutoOpenLaunchOnboarding,
+  incrementLaunchOnboardingViews,
+  markLaunchOnboardingDismissed,
+} from "@/lib/guide/launch-onboarding";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 const SLIDES = [
   {
@@ -41,36 +43,49 @@ export default function HomeLaunchOnboarding() {
 
   useEffect(() => {
     setMounted(true);
+    let cancelled = false;
+    let timer: number | null = null;
 
-    try {
-      const dismissed = window.localStorage.getItem(DISMISS_KEY) === "1";
-      const viewCount = Number(window.localStorage.getItem(VIEW_COUNT_KEY) ?? "0");
-      if (!shouldForceOpen && (dismissed || viewCount >= MAX_AUTO_VIEWS)) return;
-    } catch {
-      // If storage is unavailable, still show it once in this session.
+    async function maybeOpen() {
+      if (!shouldForceOpen) {
+        try {
+          const supabase = getSupabaseBrowserClient();
+          const { data } = await supabase.auth.getSession();
+          if (cancelled) return;
+          // Clienta registrada: ya usa el catálogo; el aviso no aporta.
+          if (data.session?.user) {
+            markLaunchOnboardingDismissed();
+            return;
+          }
+          if (!canAutoOpenLaunchOnboarding()) return;
+        } catch {
+          // Sin storage/sesión: mostrar una vez en esta visita como máximo.
+          if (!canAutoOpenLaunchOnboarding()) return;
+        }
+      }
+
+      timer = window.setTimeout(() => {
+        if (cancelled) return;
+        setOpen(true);
+        if (shouldForceOpen) return;
+        incrementLaunchOnboardingViews();
+      }, shouldForceOpen ? 0 : 1200);
     }
 
-    const timer = window.setTimeout(() => {
-      setOpen(true);
-      if (shouldForceOpen) return;
-
-      try {
-        const current = Number(window.localStorage.getItem(VIEW_COUNT_KEY) ?? "0");
-        window.localStorage.setItem(VIEW_COUNT_KEY, String(Math.max(0, current) + 1));
-      } catch {
-        // ignore storage failures
-      }
-    }, shouldForceOpen ? 0 : 1200);
-    return () => window.clearTimeout(timer);
+    void maybeOpen();
+    return () => {
+      cancelled = true;
+      if (timer != null) window.clearTimeout(timer);
+    };
   }, [shouldForceOpen]);
 
   // Solo al abrir: diapositiva activa; como máximo la siguiente (no las 3 al montar).
   useEffect(() => {
     if (!open) return;
-    const active = SLIDES[activeIndex];
-    if (active) {
+    const activeSlide = SLIDES[activeIndex];
+    if (activeSlide) {
       const current = new window.Image();
-      current.src = active.image;
+      current.src = activeSlide.image;
     }
     const nextSlide = SLIDES[activeIndex + 1];
     if (nextSlide) {
@@ -94,26 +109,22 @@ export default function HomeLaunchOnboarding() {
       document.body.classList.remove("modal-open");
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [open, activeIndex]);
+  }, [open, activeIndex, neverShowAgain]);
 
-  function markDismissedIfNeeded() {
-    if (!neverShowAgain) return;
-
-    try {
-      window.localStorage.setItem(DISMISS_KEY, "1");
-    } catch {
-      // ignore storage failures
-    }
+  function markDismissedIfNeeded(force = false) {
+    if (!force && !neverShowAgain) return;
+    markLaunchOnboardingDismissed();
   }
 
-  function close() {
-    markDismissedIfNeeded();
+  function close(options?: { permanent?: boolean }) {
+    markDismissedIfNeeded(Boolean(options?.permanent));
     setOpen(false);
   }
 
   function next() {
     if (activeIndex >= SLIDES.length - 1) {
-      close();
+      // Terminó el recorrido: no hace falta volver a molestar.
+      close({ permanent: true });
       return;
     }
     setActiveIndex((index) => Math.min(SLIDES.length - 1, index + 1));
@@ -126,7 +137,7 @@ export default function HomeLaunchOnboarding() {
   if (!mounted || !open) return null;
 
   return createPortal(
-    <div className="home-launch-onboarding" role="presentation" onClick={close}>
+    <div className="home-launch-onboarding" role="presentation" onClick={() => close()}>
       <div
         className="home-launch-onboarding__sheet"
         role="dialog"
@@ -138,7 +149,7 @@ export default function HomeLaunchOnboarding() {
           <button
             type="button"
             className="home-launch-onboarding__back"
-            onClick={isFirst ? close : prev}
+            onClick={isFirst ? () => close() : prev}
             aria-label={isFirst ? "Cerrar novedades" : "Volver al paso anterior"}
           >
             <span aria-hidden="true">‹</span>
@@ -158,7 +169,7 @@ export default function HomeLaunchOnboarding() {
             ))}
           </div>
 
-          <button type="button" className="home-launch-onboarding__skip" onClick={close}>
+          <button type="button" className="home-launch-onboarding__skip" onClick={() => close()}>
             Saltar
           </button>
         </div>

@@ -8386,6 +8386,8 @@ body.modal-open {
 }
 
 .curated-special-banner {
+  --csb-bg: #3d2b1f;
+  --csb-accent: #d4a373;
   display: flex;
   align-items: stretch;
   gap: 12px;
@@ -8393,7 +8395,11 @@ body.modal-open {
   min-height: 132px;
   padding: 14px 14px 14px 12px;
   border-radius: 20px;
-  background: linear-gradient(135deg, #3d2b1f 0%, #2f2118 100%);
+  background: linear-gradient(
+    135deg,
+    var(--csb-bg) 0%,
+    color-mix(in srgb, var(--csb-bg) 78%, #000) 100%
+  );
   color: #fff;
   text-decoration: none;
   box-shadow: 0 8px 24px rgba(38, 26, 14, 0.22);
@@ -8476,7 +8482,7 @@ body.modal-open {
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: #d4a373;
+  color: var(--csb-accent);
   line-height: 1.2;
 }
 
@@ -8493,7 +8499,7 @@ body.modal-open {
   margin: 0;
   font-size: 12px;
   font-weight: 600;
-  color: #d4a373;
+  color: var(--csb-accent);
   line-height: 1.25;
 }
 
@@ -8505,7 +8511,7 @@ body.modal-open {
   margin-top: 8px;
   padding: 8px 14px;
   border-radius: 999px;
-  background: #b07d4d;
+  background: var(--csb-accent);
   color: #fff;
   font-size: 12px;
   font-weight: 800;

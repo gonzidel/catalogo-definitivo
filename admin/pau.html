@@ -160,6 +160,25 @@
 
     <!-- Landing: solo búsqueda clienta -->
     <section class="pau-landing" id="pau-landing">
+      <span class="pau-retiro-bell-wrap" id="pau-retiro-bell-wrap">
+        <span class="pau-retiro-bell-rings" aria-hidden="true">
+          <span class="pau-retiro-bell-ring"></span>
+          <span class="pau-retiro-bell-ring"></span>
+        </span>
+        <button
+          type="button"
+          class="pau-retiro-bell-btn"
+          id="pau-retiro-bell-btn"
+          aria-label="Pendientes en depósito (Retiro)"
+          title="Pendientes en depósito (Retiro)"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+          </svg>
+          <span class="pau-retiro-bell-badge" id="pau-retiro-bell-badge">0</span>
+        </button>
+      </span>
       <div class="pau-float-card">
         <h1 class="pau-title">PAU</h1>
         <p class="pau-subtitle">Buscar clienta por nombre, teléfono o DNI</p>
@@ -400,11 +419,35 @@
     <div class="pau-toast" id="pau-toast" hidden></div>
   </div>
 
+  <!-- Modal campana: espera depósito (Retiro) -->
+  <div class="pau-modal" id="pau-retiro-bell-modal" role="dialog" aria-modal="true" aria-labelledby="pau-retiro-bell-title" aria-hidden="true">
+    <div class="pau-modal-content pau-retiro-bell-modal-content">
+      <button type="button" class="pau-modal-close" id="pau-retiro-bell-close" aria-label="Cerrar">&times;</button>
+      <div class="pau-retiro-bell-modal__head">
+        <h2 id="pau-retiro-bell-title">Espera — pendientes en depósito</h2>
+        <button type="button" class="pau-btn pau-btn-ghost pau-retiro-bell-refresh" id="pau-retiro-bell-refresh">Refrescar</button>
+      </div>
+      <div class="pau-retiro-bell-modal__body">
+        <div id="pau-retiro-bell-list" aria-live="polite"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Preview imagen producto (campana Retiro) -->
+  <div class="pau-modal" id="pau-retiro-image-modal" role="dialog" aria-modal="true" aria-label="Imagen del producto" aria-hidden="true">
+    <div class="pau-modal-content pau-retiro-image-modal-content">
+      <button type="button" class="pau-modal-close" id="pau-retiro-image-modal-x" aria-label="Cerrar">&times;</button>
+      <p class="pau-retiro-image-modal__status" id="pau-retiro-image-modal-status" style="display:none;"></p>
+      <img class="pau-retiro-image-modal__img" id="pau-retiro-image-modal-img" alt="" style="display:none;" />
+      <button type="button" class="pau-btn pau-btn-ghost pau-retiro-image-modal__close" id="pau-retiro-image-modal-close">Cerrar</button>
+    </div>
+  </div>
+
   <script src="./suppress-extension-errors.js"></script>
   <script type="module" src="../scripts/config.js"></script>
   <script defer src="../scripts/vendor/supabase-js.bundle.min.js?v=m260607"></script>
   <script type="module" src="../scripts/supabase-client.js?v=m260607"></script>
   <script type="module" src="./admin-auth.js?v=m260607"></script>
-  <script type="module" src="./pau.js?v=m260607"></script>
+  <script type="module" src="./pau.js?v=m261211b"></script>
 </body>
 </html>

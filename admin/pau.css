@@ -50,6 +50,463 @@
   align-items: center;
   justify-content: center;
   padding: 16px 0;
+  position: relative;
+}
+
+/* Campana espera depósito (Retiro) — esquina landing */
+.pau-retiro-bell-wrap {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 38px;
+  flex-shrink: 0;
+}
+
+.pau-retiro-bell-rings {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  display: none;
+}
+
+.pau-retiro-bell-wrap--active .pau-retiro-bell-rings {
+  display: block;
+}
+
+.pau-retiro-bell-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 38px;
+  height: 34px;
+  margin: -17px 0 0 -19px;
+  border-radius: 10px;
+  border: 2px solid #7c3aed;
+  opacity: 0;
+  animation: pau-retiro-bell-ring-in 2.5s cubic-bezier(0.22, 0.61, 0.36, 1) infinite;
+}
+
+.pau-retiro-bell-ring:nth-child(2) {
+  animation-delay: 1.25s;
+}
+
+@keyframes pau-retiro-bell-ring-in {
+  0% {
+    transform: scale(2.2);
+    opacity: 0.7;
+  }
+  70% {
+    opacity: 0.15;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+.pau-retiro-bell-btn {
+  position: relative;
+  z-index: 1;
+  width: 38px;
+  height: 34px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  border: 1px solid #ddd;
+  background: #fff;
+  cursor: pointer;
+  transition: border-color 0.2s, background 0.2s, box-shadow 0.2s;
+}
+
+.pau-retiro-bell-btn svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: #666;
+}
+
+.pau-retiro-bell-btn:hover {
+  background: #f5f3ff;
+  border-color: #7c3aed;
+}
+
+.pau-retiro-bell-btn:hover svg {
+  color: #7c3aed;
+}
+
+.pau-retiro-bell-wrap--active .pau-retiro-bell-btn {
+  border-color: #7c3aed;
+  background: #f5f3ff;
+  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.25);
+  animation: pau-retiro-bell-glow 2.5s ease-in-out infinite;
+}
+
+.pau-retiro-bell-wrap--active .pau-retiro-bell-btn svg {
+  color: #6d28d9;
+  animation: pau-retiro-bell-shake 2.5s ease-in-out infinite;
+  transform-origin: top center;
+}
+
+@keyframes pau-retiro-bell-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.2);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgba(124, 58, 237, 0.45), 0 2px 12px rgba(124, 58, 237, 0.35);
+  }
+}
+
+@keyframes pau-retiro-bell-shake {
+  0%,
+  45%,
+  100% {
+    transform: rotate(0deg);
+  }
+  48% {
+    transform: rotate(-12deg);
+  }
+  51% {
+    transform: rotate(12deg);
+  }
+  54% {
+    transform: rotate(-8deg);
+  }
+  57% {
+    transform: rotate(8deg);
+  }
+  60% {
+    transform: rotate(0deg);
+  }
+}
+
+.pau-retiro-bell-badge {
+  position: absolute;
+  top: -7px;
+  right: -8px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #dc3545;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(220, 53, 69, 0.45);
+  border: 2px solid #fff;
+  z-index: 2;
+}
+
+.pau-retiro-bell-wrap--active .pau-retiro-bell-badge {
+  animation: pau-retiro-bell-badge-pop 2.5s ease-in-out infinite;
+}
+
+@keyframes pau-retiro-bell-badge-pop {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.12);
+  }
+}
+
+.pau-modal {
+  display: none;
+  position: fixed;
+  z-index: 10000;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  background: rgba(0, 0, 0, 0.5);
+  justify-content: center;
+  align-items: center;
+  padding: 12px;
+  box-sizing: border-box;
+}
+
+.pau-modal.active {
+  display: flex;
+}
+
+.pau-modal-content {
+  background: #fff;
+  border-radius: 12px;
+  padding: 24px;
+  max-width: 800px;
+  width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  position: relative;
+}
+
+.pau-modal-close {
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  border: none;
+  background: transparent;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  color: #666;
+  z-index: 2;
+  padding: 4px 8px;
+}
+
+.pau-retiro-bell-modal-content {
+  max-width: min(420px, 96vw);
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  max-height: min(88vh, 720px);
+}
+
+.pau-retiro-bell-modal__head {
+  padding: 10px 36px 10px 12px;
+  border-bottom: 1px solid #eee;
+  background: linear-gradient(180deg, #fff, #f5f3ff);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.pau-retiro-bell-modal__head h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: #333;
+  line-height: 1.2;
+  flex: 1;
+  min-width: 0;
+}
+
+.pau-retiro-bell-refresh {
+  padding: 4px 10px;
+  font-size: 11px;
+  line-height: 1.2;
+  flex-shrink: 0;
+}
+
+.pau-retiro-bell-modal__body {
+  padding: 8px 10px 12px;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  -webkit-overflow-scrolling: touch;
+}
+
+.pau-retiro-bell-empty {
+  color: #666;
+  font-size: 13px;
+  padding: 8px 0;
+}
+
+.pau-retiro-order {
+  border: 1px solid #ddd6fe;
+  border-radius: 8px;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  background: #f5f3ff;
+}
+
+.pau-retiro-order:last-child {
+  margin-bottom: 0;
+}
+
+.pau-retiro-order__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin-bottom: 4px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #ddd6fe;
+}
+
+.pau-retiro-order__meta-main {
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+
+.pau-retiro-order__customer {
+  font-size: 12px;
+  font-weight: 700;
+  color: #111;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pau-retiro-order__number {
+  font-size: 10px;
+  color: #666;
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.pau-retiro-order__chip {
+  flex-shrink: 0;
+  font-size: 9px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #5b21b6;
+  background: #ede9fe;
+  border: 1px solid #c4b5fd;
+  border-radius: 999px;
+  padding: 2px 6px;
+  line-height: 1.1;
+}
+
+.pau-retiro-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.pau-retiro-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 28px auto;
+  gap: 4px 6px;
+  align-items: center;
+  padding: 5px 0;
+  border-top: 1px dashed #ddd6fe;
+}
+
+.pau-retiro-item:first-child {
+  border-top: none;
+  padding-top: 2px;
+}
+
+.pau-retiro-item__text {
+  font-size: 14px;
+  font-weight: 700;
+  color: #111;
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+.pau-retiro-item__unit-tag {
+  font-size: 10px;
+  font-weight: 600;
+  color: #6b7280;
+}
+
+.pau-retiro-image-btn {
+  width: 26px;
+  height: 26px;
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #fff;
+  color: #374151;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.pau-retiro-image-btn:hover {
+  background: #f3f4f6;
+  border-color: #9ca3af;
+}
+
+.pau-retiro-item__actions {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.pau-retiro-icon-btn {
+  width: 26px;
+  height: 26px;
+  border: none;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.pau-retiro-icon-btn--ok {
+  background: #dcfce7;
+  color: #15803d;
+}
+
+.pau-retiro-icon-btn--no {
+  background: #fee2e2;
+  color: #b42318;
+}
+
+.pau-retiro-icon-btn--wait {
+  background: #fef9c3;
+  color: #a16207;
+}
+
+.pau-retiro-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+#pau-retiro-image-modal {
+  z-index: 10050;
+}
+
+.pau-retiro-image-modal-content {
+  max-width: min(420px, 94vw);
+  width: 100%;
+  padding: 14px;
+  text-align: center;
+}
+
+.pau-retiro-image-modal__status {
+  margin: 24px 8px;
+  font-size: 14px;
+  color: #666;
+}
+
+.pau-retiro-image-modal__img {
+  display: block;
+  max-width: 100%;
+  max-height: min(70vh, 520px);
+  margin: 0 auto;
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.pau-retiro-image-modal__close {
+  margin-top: 12px;
+  width: 100%;
 }
 
 .pau-landing[hidden],

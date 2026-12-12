@@ -251,6 +251,9 @@ export default function QuienesSomosPage() {
         <Link href="/como-comprar" className={`btn btn-ghost btn-wide ${EXP_CATALOG_ONLY}`}>
           Ver cómo usar el catálogo
         </Link>
+        <Link href="/privacidad" className="muted">
+          Política de privacidad
+        </Link>
       </section>
     </main>
   );

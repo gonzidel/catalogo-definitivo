@@ -81,6 +81,12 @@ const MARKERS = [
     expect: "19:A9:BF:F9:76:7B:27:46",
   },
   {
+    name: "Privacidad: página vigente con eliminación de cuenta",
+    path: "/privacidad",
+    kind: "html",
+    expect: "eliminar-cuenta",
+  },
+  {
     name: "Admin: Peso y medidas del producto (alto/ancho/largo/peso)",
     path: "/admin/products.html",
     kind: "html",

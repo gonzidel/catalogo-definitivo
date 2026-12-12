@@ -601,6 +601,14 @@ export default function ProfileTab({ customer, userEmail, userId, onLogout, logg
         {loggingOut ? "Saliendo..." : "Cerrar sesión"}
       </button>
 
+      {/* Google Play exige poder pedir la baja de la cuenta desde la app. */}
+      <a
+        href="/privacidad#eliminar-cuenta"
+        style={{ textAlign: "center", fontSize: 12, color: "#888" }}
+      >
+        Privacidad y eliminar mi cuenta
+      </a>
+
     </div>
   );
 }

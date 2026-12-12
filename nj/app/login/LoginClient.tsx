@@ -118,6 +118,11 @@ export default function LoginClient() {
             ← Volver al catálogo
           </a>
         </div>
+        <div style={{ marginTop: 10 }}>
+          <a href="/privacidad" style={{ fontSize: 12, color: "#888" }}>
+            Política de privacidad
+          </a>
+        </div>
       </div>
     </div>
   );

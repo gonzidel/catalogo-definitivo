@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="es-AR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Prueba de notificación | FyL Moda</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 26rem; margin: 0 auto; padding: 2rem 1.25rem; text-align: center; color: #222; background: #fff; }
+    img { width: 72px; height: 72px; border-radius: 16px; }
+    button { font: inherit; font-weight: 600; width: 100%; padding: 0.9rem; border: 0; border-radius: 10px; background: #222; color: #fff; }
+    button:disabled { opacity: 0.5; }
+    #estado { min-height: 3rem; }
+    small { color: #666; }
+  </style>
+</head>
+<body>
+  <img src="/app-icons/icon-192.png" alt="">
+  <h1>Prueba de notificación</h1>
+  <p>Tocá el botón y aceptá el permiso. La notificación llega a los 5 segundos: podés salir de la app para verla.</p>
+  <button id="probar" type="button">Probar notificación</button>
+  <p id="estado" role="status"></p>
+  <small id="donde"></small>
+  <script>
+    (function () {
+      var boton = document.getElementById("probar");
+      var estado = document.getElementById("estado");
+      document.getElementById("donde").textContent = window.matchMedia("(display-mode: standalone)").matches
+        ? "Página abierta dentro de la app."
+        : "Página abierta en el navegador: la notificación va a figurar como del navegador.";
+
+      function decir(texto) { estado.textContent = texto; }
+
+      function esperarActivo(registro) {
+        if (registro.active) return Promise.resolve(registro);
+        return new Promise(function (listo) {
+          var sw = registro.installing || registro.waiting;
+          sw.addEventListener("statechange", function () { if (sw.state === "activated") listo(registro); });
+        });
+      }
+
+      boton.addEventListener("click", function () {
+        if (!("serviceWorker" in navigator) || !("Notification" in window)) {
+          decir("Este navegador no permite notificaciones.");
+          return;
+        }
+        boton.disabled = true;
+        Notification.requestPermission().then(function (permiso) {
+          if (permiso !== "granted") {
+            boton.disabled = false;
+            decir("No hay permiso. Activalo en Ajustes > Apps > FyL Moda > Notificaciones y volvé a probar.");
+            return;
+          }
+          return navigator.serviceWorker.register("sw.js").then(esperarActivo).then(function (registro) {
+            decir("Listo. La notificación llega en 5 segundos.");
+            setTimeout(function () {
+              registro.showNotification("FyL Moda", {
+                body: "Notificación de prueba. Así se van a ver los avisos en tu celular.",
+                icon: "/app-icons/icon-192.png",
+                tag: "prueba-fyl"
+              }).then(function () { decir("Notificación enviada."); boton.disabled = false; });
+            }, 5000);
+          });
+        }).catch(function (error) {
+          boton.disabled = false;
+          decir("No se pudo: " + error.message);
+        });
+      });
+    })();
+  </script>
+</body>
+</html>

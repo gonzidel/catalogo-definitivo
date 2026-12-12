@@ -16,6 +16,8 @@ const nextConfig: NextConfig = {
       { source: "/catalogo.html", destination: "/", permanent: false },
       { source: "/index.html", destination: "/", permanent: false },
       { source: "/client/:path*", destination: "/", permanent: false },
+      // La política vigente vive en nj; la de Firebase quedó sin completar.
+      { source: "/privacy-policy", destination: "/privacidad", permanent: false },
     ];
   },
 

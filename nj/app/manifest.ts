@@ -8,8 +8,8 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "FYL Moda",
-    short_name: "FYL Moda",
+    name: "FyL Moda",
+    short_name: "FyL Moda",
     description:
       "Mayorista de calzado e indumentaria femenina. Catálogo con stock visible y pedidos por mayor.",
     lang: "es-AR",

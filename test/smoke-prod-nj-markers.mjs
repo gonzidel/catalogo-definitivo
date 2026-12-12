@@ -69,6 +69,18 @@ const MARKERS = [
     expect: "image/png",
   },
   {
+    name: "App Android: assetlinks.json con la firma de Google Play",
+    path: "/.well-known/assetlinks.json",
+    kind: "html",
+    expect: "09:8F:2E:CA:E7:BF:CC:6F",
+  },
+  {
+    name: "App Android: assetlinks.json con la clave de carga",
+    path: "/.well-known/assetlinks.json",
+    kind: "html",
+    expect: "19:A9:BF:F9:76:7B:27:46",
+  },
+  {
     name: "Admin: Peso y medidas del producto (alto/ancho/largo/peso)",
     path: "/admin/products.html",
     kind: "html",

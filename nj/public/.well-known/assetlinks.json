@@ -1,0 +1,13 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "ar.com.fylmoda.app",
+      "sha256_cert_fingerprints": [
+        "09:8F:2E:CA:E7:BF:CC:6F:C0:ED:C4:D5:1A:76:AC:B3:21:FD:4B:4C:B3:02:30:2F:D2:F4:C3:2B:E0:DB:EE:D7",
+        "19:A9:BF:F9:76:7B:27:46:A9:0D:D1:E3:BB:A3:1B:86:26:B8:F7:D9:0E:9D:1F:E0:4D:F7:3E:4B:9F:FF:DC:21"
+      ]
+    }
+  }
+]

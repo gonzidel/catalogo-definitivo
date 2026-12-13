@@ -50,6 +50,7 @@ export default function PrivacidadPage() {
             <li>Gestionar pedidos, reservas y envíos.</li>
             <li>Atenderte y avisarte sobre tu pedido y novedades comerciales.</li>
             <li>Mejorar el catálogo.</li>
+            <li>Medir nuestra publicidad y mostrarte anuncios de FyL Moda.</li>
           </ul>
 
           <h2>Con quién los compartimos</h2>
@@ -60,11 +61,18 @@ export default function PrivacidadPage() {
             los envíos, la empresa de transporte. También los entregamos si una
             obligación legal lo exige.
           </p>
+          <p>
+            Usamos el Pixel de Meta: comparte con Meta (Facebook e Instagram)
+            las páginas que visitás, los toques en los banners y datos del
+            navegador y del dispositivo, para medir la publicidad y mostrarte
+            anuncios. Meta los trata según su propia política; podés limitar
+            los anuncios personalizados desde tu cuenta de Facebook o Instagram.
+          </p>
 
           <h2>Cookies</h2>
           <p>
             Usamos cookies y tecnologías similares para mantener tu sesión,
-            recordar preferencias y medir el uso.
+            recordar preferencias, medir el uso y medir la publicidad.
           </p>
 
           <h2>Cuánto tiempo los guardamos</h2>

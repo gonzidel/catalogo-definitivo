@@ -87,6 +87,12 @@ const MARKERS = [
     expect: "eliminar-cuenta",
   },
   {
+    name: "Privacidad: informa el Pixel de Meta",
+    path: "/privacidad",
+    kind: "html",
+    expect: "Pixel de Meta",
+  },
+  {
     name: "Admin: Peso y medidas del producto (alto/ancho/largo/peso)",
     path: "/admin/products.html",
     kind: "html",

@@ -34,6 +34,13 @@ Migración **425**: `ADD COLUMN deferred_stock_pending`, backfill de `awaiting_a
 
 Reintentar en `/orders` marcar espera / pregunta al local en un pedido Activos: no debe aparecer el toast de `v_row`.
 
+## Prevención (para que no vuelva a pasar)
+
+1. Contrato vivo: `supabase/schema-contract.json` + `npm run check:prod-schema`.
+2. Regla de agentes: `.cursor/rules/FYL-Supabase-Production-Safety.mdc` (sección Schema contract).
+3. Runbook: pre-deploy SQL exige el check si hay `CREATE OR REPLACE FUNCTION`.
+4. Regla de migraciones: si una función nueva depende de una columna, el DDL de esa columna va en la **misma** migración (`ADD COLUMN IF NOT EXISTS`), no “confiar” en que la migración anterior ya se aplicó en prod.
+
 ## Rollback
 
 `425_ROLLBACK_order_items_deferred_stock_pending.sql` (vuelve a romper la RPC 423 si se aplica).

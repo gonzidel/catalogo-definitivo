@@ -12,6 +12,28 @@ function closeOptions(province: string, city: string, current?: string | null) {
   );
 }
 
+test("Posadas (Misiones) es SEDE y queda primera", () => {
+  const { options, recommended } = closeOptions("Misiones", "Posadas");
+  assert.deepEqual(options, ["SEDE"]);
+  assert.equal(recommended, "SEDE");
+});
+
+test("aliases / normalización SEDE (Castelli, El Dorado, Alem sin punto, Juárez largo)", () => {
+  for (const [province, city] of [
+    ["Chaco", "Castelli"],
+    ["Chaco", "CASTELLI"],
+    ["Misiones", "El Dorado"],
+    ["Misiones", "EL DORADO"],
+    ["Misiones", "LEANDRO N ALEM"],
+    ["Corrientes", "MARIANO I LOZA"],
+    ["Formosa", "Ingeniero Guillermo N. Juarez"],
+  ] as const) {
+    const { options, recommended } = closeOptions(province, city);
+    assert.deepEqual(options, ["SEDE"], `${province}/${city}`);
+    assert.equal(recommended, "SEDE", `${province}/${city}`);
+  }
+});
+
 test("Tacuarendí (Santa Fe) ofrece Snaider además de Correo Argentino", () => {
   for (const city of ["Tacuarendi (Emb. Kilometro 421)", "Tacuarendí"]) {
     const { options, recommended } = closeOptions("Santa Fe", city);

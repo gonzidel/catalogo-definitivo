@@ -16,17 +16,30 @@ BEGIN
   RAISE NOTICE '360 OK: fn_transportes_disponibles no es ejecutable por authenticated/anon';
 END $$;
 
--- Conteo de filas (mismo total que transportes-data.js: 86+6+17+328+475+94+1).
--- 1005 del seed de 360 + 2 de Snaider Tacuarendí (364).
+-- Conteo de filas (mismo total que transportes-data.js: 87+6+17+328+475+94+1).
+-- 1005 del seed de 360 + 2 de Snaider Tacuarendí (364) + 6 de SEDE Posadas/aliases (424).
+-- Tras aplicar 424: 1011. Sin 424 (solo Posadas histórica): 1008.
 DO $$
 DECLARE
   v_count int;
 BEGIN
   SELECT count(*) INTO v_count FROM public.transport_coverage;
-  IF v_count <> 1007 THEN
-    RAISE EXCEPTION '360 FAIL: se esperaban 1007 filas en transport_coverage, hay %', v_count;
+  IF v_count NOT IN (1008, 1011) THEN
+    RAISE EXCEPTION '360 FAIL: se esperaban 1008 (Posadas) o 1011 (+aliases 424), hay %', v_count;
   END IF;
-  RAISE NOTICE '360 OK: transport_coverage tiene 1007 filas';
+  RAISE NOTICE '360 OK: transport_coverage tiene % filas', v_count;
+END $$;
+
+-- Posadas (Misiones): SEDE override (424). Aunque Credifin/Snaider/Via listen la ciudad.
+DO $$
+DECLARE
+  v_result text[];
+BEGIN
+  v_result := public.fn_transportes_disponibles('Misiones', 'Posadas');
+  IF v_result <> ARRAY['SEDE'] THEN
+    RAISE EXCEPTION '360 FAIL: Posadas (Misiones) esperaba {SEDE}, dio %', v_result;
+  END IF;
+  RAISE NOTICE '360 OK: Posadas (Misiones) -> SEDE';
 END $$;
 
 -- SEDE override: Charata (Chaco) está en destinos_transporte -> solo SEDE.

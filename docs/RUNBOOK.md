@@ -12,6 +12,7 @@ Ver `docs/STOCK_GOVERNANCE.md` para el detalle conceptual.
   - Numerados consecutivamente.
   - Para cambios de columnas en views existentes: `DROP VIEW IF EXISTS ... CASCADE` antes de `CREATE VIEW`.
   - Probados en SQL editor de Supabase (staging o rama de DB).
+  - Si el SQL hace `CREATE OR REPLACE FUNCTION` que lee columnas: `npm run check:prod-schema` **antes** (contrato en `supabase/schema-contract.json`). Si falta una columna, incluir `ADD COLUMN IF NOT EXISTS` en la **misma** migración; no asumir que migraciones viejas del repo ya están en prod. Incidente 2026-12-15: nota `docs/FYL-Obsidian/82-FIX-DEFERRED-STOCK-PENDING-COLUMNA-2026-12-15.md`.
 - Gate en verde **antes** de tocar nada:
   ```sql
   SELECT go_live_ready, health_score

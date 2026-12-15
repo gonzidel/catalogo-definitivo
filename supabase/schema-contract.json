@@ -1,0 +1,39 @@
+{
+  "$comment": "Columnas/funciones que DEBEN existir en fyl-core. Incidente 2026-12-15: RPC 423 usaba deferred_stock_pending sin la columna 312. Ampliar esta lista cuando una migración nueva dependa de columnas/RPC críticas. Verificar con: npm run check:prod-schema",
+  "columns": [
+    {
+      "schema": "public",
+      "table": "order_items",
+      "column": "deferred_stock_pending",
+      "why": "rpc_mark_order_item_waiting_source (espera /orders → local). Incidente 2026-12-15."
+    },
+    {
+      "schema": "public",
+      "table": "orders",
+      "column": "local_deferred_pickup",
+      "why": "Retiro diferido / plazo 36h / espera depósito."
+    },
+    {
+      "schema": "public",
+      "table": "orders",
+      "column": "pickup_timer_started_at",
+      "why": "Timer de retiro local (423)."
+    },
+    {
+      "schema": "public",
+      "table": "transport_coverage",
+      "column": "source",
+      "why": "Bot / fn_transportes_disponibles (360)."
+    }
+  ],
+  "functions": [
+    {
+      "signature": "public.rpc_mark_order_item_waiting_source(uuid,text,uuid)",
+      "why": "Marcar espera / pregunta al local desde /orders."
+    },
+    {
+      "signature": "public.fn_transportes_disponibles(text,text)",
+      "why": "Cobertura de transportes (bot)."
+    }
+  ]
+}

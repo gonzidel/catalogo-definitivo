@@ -37,6 +37,17 @@ For proposed production changes, include:
 
 Never run destructive or stock/checkout-affecting SQL in production without explicit approval and a staging/fixture plan.
 
+# Schema contract (desde 2026-12-15 — incidente `deferred_stock_pending`)
+
+Postgres **no valida** al `CREATE OR REPLACE FUNCTION` que las columnas de un `record` existan; falla en runtime (toast tipo `record "v_row" has no field "..."`).
+
+Antes de proponer/aplicar en prod un `CREATE OR REPLACE FUNCTION` / migración que lea columnas de tablas:
+
+1. Correr `npm run check:prod-schema` (lee `supabase/schema-contract.json` contra fyl-core).
+2. Si la función depende de una columna nueva: la **misma** migración debe incluir `ADD COLUMN IF NOT EXISTS` (o aplicar antes la migración DDL que la crea). No asumir que una migración anterior “ya está” en prod solo porque está en el repo.
+3. Si agregás una dependencia crítica nueva, sumarla al contrato (`supabase/schema-contract.json`) en el mismo PR.
+4. Tras aplicar SQL de funciones/columnas: volver a correr `npm run check:prod-schema` y anotar el resultado en la nota Obsidian del cambio.
+
 # Data API grants (desde 2026-10-30)
 
 Supabase dejó de auto-otorgar acceso Data API a tablas **nuevas** en `public` (proyectos existentes). Las tablas ya creadas no cambian.

@@ -564,7 +564,20 @@ export default function OrderCard({ order }: OrderCardProps) {
       order
     );
     try {
-      for (const [itemId, change] of Object.entries(draftSnapshot)) {
+      // Esperas antes que ✓: evita que el timer de 36 h arranque y luego quede
+      // un ítem en Depósito (plazo prematuro). SQL 423 también limpia/bloquea.
+      const draftEntries = Object.entries(draftSnapshot).sort(([, a], [, b]) => {
+        const rank = (kind: string) =>
+          kind === "waiting-local" || kind === "waiting-fabrica"
+            ? 0
+            : kind === "missing"
+              ? 1
+              : kind === "split"
+                ? 2
+                : 3;
+        return rank(a.kind) - rank(b.kind);
+      });
+      for (const [itemId, change] of draftEntries) {
         if (change.kind === "picked") await markItemPicked(order.id, itemId);
         else if (change.kind === "waiting-fabrica") await markItemWaiting(order.id, itemId, "fabrica");
         else if (change.kind === "waiting-local") await markItemWaiting(order.id, itemId, "local");

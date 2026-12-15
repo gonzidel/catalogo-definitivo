@@ -115,6 +115,8 @@ const mym_cobertura = [
 const destinos_transporte = [
   { provincia: "Chaco", localidad: "Presidencia Roque Sáenz Peña", transporte: "SEDE" },
   { provincia: "Chaco", localidad: "Juan José Castelli", transporte: "SEDE" },
+  // Alias del selector de ciudades (argentina-cities): misma plaza que Juan José Castelli.
+  { provincia: "Chaco", localidad: "Castelli", transporte: "SEDE" },
   { provincia: "Chaco", localidad: "Miraflores", transporte: "SEDE" },
   { provincia: "Chaco", localidad: "Río Bermejo", transporte: "SEDE" },
   { provincia: "Chaco", localidad: "Hermoso Campo", transporte: "SEDE" },
@@ -148,6 +150,8 @@ const destinos_transporte = [
   { provincia: "Formosa", localidad: "Clorinda", transporte: "SEDE" },
   { provincia: "Formosa", localidad: "Niclis", transporte: "SEDE" },
   { provincia: "Formosa", localidad: "Ingeniero Juárez", transporte: "SEDE" },
+  // Variante frecuente en perfiles (nombre completo del distrito).
+  { provincia: "Formosa", localidad: "Ingeniero Guillermo N. Juarez", transporte: "SEDE" },
   { provincia: "Formosa", localidad: "Pozo del Tigre", transporte: "SEDE" },
   { provincia: "Formosa", localidad: "Pirané", transporte: "SEDE" },
   { provincia: "Formosa", localidad: "Las Lomitas", transporte: "SEDE" },
@@ -186,6 +190,8 @@ const destinos_transporte = [
   { provincia: "Misiones", localidad: "Wanda", transporte: "SEDE" },
   { provincia: "Misiones", localidad: "Comandante Andresito", transporte: "SEDE" },
   { provincia: "Misiones", localidad: "Eldorado", transporte: "SEDE" },
+  // Variante con espacio (perfiles / listados).
+  { provincia: "Misiones", localidad: "El Dorado", transporte: "SEDE" },
   { provincia: "Misiones", localidad: "San Pedro", transporte: "SEDE" },
   { provincia: "Misiones", localidad: "Puerto Esperanza", transporte: "SEDE" },
   { provincia: "Misiones", localidad: "Capioví", transporte: "SEDE" },
@@ -199,6 +205,7 @@ const destinos_transporte = [
   { provincia: "Misiones", localidad: "San Antonio", transporte: "SEDE" },
   { provincia: "Misiones", localidad: "Campo Viera", transporte: "SEDE" },
   { provincia: "Misiones", localidad: "Campo Grande", transporte: "SEDE" },
+  { provincia: "Misiones", localidad: "Posadas", transporte: "SEDE" },
 ];
 
 function normalize(str) {
@@ -209,7 +216,10 @@ function normalize(str) {
     .normalize("NFD")
     .replace(/\u0301/g, "")
     .replace(/\u0300/g, "")
-    .replace(/[\u0300-\u036f]/g, "");
+    .replace(/[\u0300-\u036f]/g, "")
+    // "Leandro N. Alem" / "Mariano I. Loza" en perfiles suelen venir sin punto.
+    .replace(/\./g, "")
+    .replace(/\s+/g, " ");
 }
 
 function matchTransporte(lista, p, l) {

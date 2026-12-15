@@ -59,3 +59,11 @@ Aunque Credifin / Snaider / Via Cargo listan la ciudad en sus coberturas Excel, 
 2. `MyM`
 
 Implementado en `getTransportesDisponibles` (exclusivo) y reforzado en `resolveShippingOptions`. El copy de MyM habla de envío a domicilio (no “sede más cercana”).
+
+## SEDE Posadas (2026-10-26)
+
+Posadas (Misiones) entra en `destinos_transporte`. `getTransportesDisponibles` devuelve solo `SEDE`, igual que el resto de localidades de esa lista. La copia del bot se sincronizó con `424_transport_coverage_sede_posadas.sql` (Posadas aplicada en fyl-core el 2026-10-26; el archivo en repo evita el número 383 repetido). `fn_transportes_disponibles('Misiones', 'Posadas')` devuelve `{SEDE}`.
+
+**Desfase web (2026-12-15):** la fila SEDE y el bot ya estaban en prod; `www` seguía sin Posadas en `destinos_transporte`, así que la clienta veía Credifin/Snaider/Via/Correo. Caso Soledad Palacios (cliente 2786, pedido A60114).
+
+**Auditoría de impacto (2026-12-15):** listas SEDE web↔BD quedaron 1:1 tras Posadas (87 canónicas). No había otra localidad “faltante” del mismo tipo. Sí había **variantes de nombre** que rompían el match SEDE en web (y a veces en el bot): `Castelli` vs `Juan José Castelli` (~39 clientas), `El Dorado`/`EL DORADO` vs `Eldorado`, `LEANDRO N ALEM` / `MARIANO I LOZA` (punto), `Ingeniero Guillermo N. Juarez` vs `Ingeniero Juárez`. Hay además ~46 clientas con `transport_id=SEDE` en ciudades que **no** son destino SEDE (override admin); eso no se cambia acá. Fix `feat/sede-posadas`: Posadas + aliases + `normalize` sin puntos; SQL `424` idempotente (aliases pendientes de aplicar en prod si el bot debe alinearlos).

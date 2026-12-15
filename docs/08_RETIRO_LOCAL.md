@@ -64,7 +64,8 @@ Fuente: Contexto confirmado por responsable del negocio; coincidencia parcial co
 ### Implementación actual a distinguir
 
 - **TÉCNICA VERIFICADA:** el plazo corto se implementa como 36 horas ajustadas a las 15:00 según zona/fecha para el flujo diferido identificado por el código.
-- **CONTRADICCIÓN:** en la migración 309, `fn_start_local_pickup_timer_if_needed` inicia el contador cuando aparece el primer ítem `picked`, no necesariamente cuando todo el pedido está preparado y se comunica como listo. La regla comercial exige que las 36 horas comiencen con esa confirmación/comunicación final.
+- **TÉCNICA VERIFICADA (423, 2026-12-15):** el timer ya no arranca mientras queden ítems `awaiting_apartado` / `waiting`; al marcar espera se limpia un plazo prematuro; al armar el mensaje de campana «listo para retirar» (`rpc_record_admin_local_wait_resolution`) se refresca `dismantle_at` con `fn_compute_local_pickup_deadline(now())`. Alineado a la regla canónica de 36 h desde la comunicación. Rollback: `423_ROLLBACK_retiro_local_deadline_on_ready_message.sql` + reaplicar 317/322/312 si hace falta.
+- **HISTÓRICA:** antes de 423 (migración 309), el contador arrancaba en el primer `picked` y podía dejar el mensaje de campana con un plazo ya vencido («hoy a las…»). Ver nota Obsidian 81.
 - **CONTRADICCIÓN:** `ActiveOrderTab.tsx` todavía muestra una guía de 24 horas y también contiene un estado final con 48 horas; `shipping-helpers.ts` y el fallback de `customer-status-message.ts` usan 48 horas. Esos textos contradicen la regla canónica de 36 horas. El retiro común también debe alinearse al plazo comercial confirmado cuando se comunique que está listo.
 - **TÉCNICA VERIFICADA:** `getOrderCloseMinimumUnits` devuelve 1 en localidades de retiro corto basándose en provincia/ciudad. La regla comercial depende de `local_deferred_pickup`; el posible acoplamiento queda en `11_PROBLEMAS_Y_FIXES.md`.
 

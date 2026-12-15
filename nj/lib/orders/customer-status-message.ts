@@ -37,15 +37,22 @@ export function formatItemProductLabel(item: {
   return [item.product_name || "Producto", item.color || "-", item.size || "-"].join(" · ");
 }
 
-/** Plazo legible para WhatsApp: "mañana a las 15:00", "el 03/09 a las 15:00". */
-export function formatPickupDeadlineForMessage(deadline: Date, now = Date.now()): string {
+/**
+ * Plazo legible para WhatsApp: "hoy/mañana a las 15:00", "el 03/09 a las 15:00".
+ * Si el plazo ya pasó, null (no decir «hoy» con fecha vencida).
+ */
+export function formatPickupDeadlineForMessage(
+  deadline: Date,
+  now = Date.now()
+): string | null {
   const days = calendarDaysUntil(deadline, now);
+  if (days < 0) return null;
   const time = deadline.toLocaleTimeString("es-AR", {
     hour: "2-digit",
     minute: "2-digit",
     hour12: false,
   });
-  if (days <= 0) return `hoy a las ${time}`;
+  if (days === 0) return `hoy a las ${time}`;
   if (days === 1) return `mañana a las ${time}`;
   const dd = String(deadline.getDate()).padStart(2, "0");
   const mm = String(deadline.getMonth() + 1).padStart(2, "0");
@@ -56,8 +63,9 @@ export function formatPickupDeadlineForMessage(deadline: Date, now = Date.now())
 export function formatPickupDeadlineForRetiroReadyMessage(
   deadline: Date,
   now = Date.now()
-): string {
+): string | null {
   const phrase = formatPickupDeadlineForMessage(deadline, now);
+  if (!phrase) return null;
   return phrase.replace(/(\d{2}:\d{2})$/, "$1 hs");
 }
 

@@ -19,6 +19,12 @@ Documentación viva de **cierre y operación** tras los sprints de saneamiento. 
 
 ---
 
+## Auditorías recientes
+
+| Doc | Contenido |
+|-----|------------|
+| [[81-AUDITORIA-RETIRO-CAMPANA-PLAZO-ESPERA-DEPOSITO-2026-12-15]] | Campana Retiro tras espera Depósito: plazo arranca en el primer `picked` (contradice 36 h desde «listo»); template dice «hoy» si el plazo ya pasó |
+
 ## Navegación (documento del saneamiento)
 
 | Doc | Contenido |

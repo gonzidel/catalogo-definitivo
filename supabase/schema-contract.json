@@ -24,6 +24,12 @@
       "table": "transport_coverage",
       "column": "source",
       "why": "Bot / fn_transportes_disponibles (360)."
+    },
+    {
+      "schema": "public",
+      "table": "cod_manual_settlements",
+      "column": "order_id",
+      "why": "Pedidos COD marcados a mano como rendidos (427). El dashboard los saca de pendientes."
     }
   ],
   "functions": [
@@ -34,6 +40,10 @@
     {
       "signature": "public.fn_transportes_disponibles(text,text)",
       "why": "Cobertura de transportes (bot)."
+    },
+    {
+      "signature": "public.rpc_cod_mark_order_rendido(uuid,uuid,jsonb)",
+      "why": "Marcar un pendiente COD como rendido sin planilla ni stock (427)."
     }
   ]
 }

@@ -1,6 +1,6 @@
 /**
  * Búsqueda manual de pedidos COD para asignación (Fase 5).
- * Universo asignable: sent + Contra Reembolso + desde 2026-05-01 + no local + no confirmed_*.
+ * Universo asignable: sent + Contra Reembolso + desde 2026-05-01 + no local + no confirmed_* + no rendido a mano.
  *
  * Lookup exacto por Nº de pedido: encuentra el pedido aunque esté fuera del universo
  * (p. ej. Pagado) y lo muestra bloqueado con motivo — no lo oculta.
@@ -10,7 +10,7 @@ import {
   COD_PAYMENT_METHOD,
   RECONCILIATION_START_DATE,
 } from "@/lib/reconciliation/constants";
-import { resolveEffectiveSent } from "@/lib/reconciliation/queries";
+import { loadManualSettlementIds, resolveEffectiveSent } from "@/lib/reconciliation/queries";
 import { normalizeMatchName, tokenizeMatchName } from "@/lib/reconciliation/name-normalize";
 import { loadOrderCodOccupancyMap } from "@/lib/reconciliation/already-used-loader";
 
@@ -276,6 +276,7 @@ export async function searchCodOrdersForManualAssign(
       .map((r) => r.matched_order_id)
       .filter((id): id is string => !!id)
   );
+  for (const id of await loadManualSettlementIds(supabase)) confirmed.add(id);
 
   let occupancyByOrderId: OccupancyMap = new Map();
   try {

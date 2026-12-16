@@ -460,6 +460,78 @@
   font-weight: 600;
 }
 
+.btnDanger {
+  border-color: var(--danger);
+  color: var(--danger);
+  background: var(--danger-soft);
+  padding: 6px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.btnDanger:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.btnOk {
+  border-color: var(--ok);
+  color: var(--ok);
+  background: var(--ok-soft);
+  padding: 6px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.btnOk:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.actionBtns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.devolucionCell {
+  min-width: 220px;
+}
+
+.devolucionConfirm {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.35;
+  color: var(--ink-muted);
+}
+
+.devolucionConfirm p {
+  margin: 0;
+}
+
+.devolucionActions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.devolucionError {
+  margin: 0;
+  color: var(--danger);
+}
+
+.devolucionNotice {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--ok-soft);
+  color: var(--ok);
+  font-size: 13px;
+}
+
 .estDate {
   display: block;
   margin-top: 2px;

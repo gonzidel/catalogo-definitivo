@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { useState, useTransition } from "react";
 import { formatPriceAr } from "@/lib/orders/domain";
+import { markCodOrderAsDevolucion } from "@/lib/reconciliation/actions";
 import type { PendingCodRow } from "@/lib/reconciliation/types";
 import styles from "@/app/admin/conciliacion-reembolso/conciliacion.module.css";
 
@@ -23,11 +25,94 @@ type Props = {
   total: number;
   page: number;
   pageSize: number;
+  canMarkDevolucion: boolean;
 };
 
-export default function PendingCodTable({ rows, total, page, pageSize }: Props) {
+function DevolucionCell({
+  row,
+  onDone,
+}: {
+  row: PendingCodRow;
+  onDone: (message: string) => void;
+}) {
+  const router = useRouter();
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  if (row.isApprovedWaiting) {
+    return <span className={styles.muted}>En rendición</span>;
+  }
+
+  function confirm() {
+    setError(null);
+    startTransition(async () => {
+      const res = await markCodOrderAsDevolucion({ orderId: row.id });
+      if (!res.ok) {
+        setError(res.message);
+        return;
+      }
+      setConfirming(false);
+      onDone(res.message);
+      router.refresh();
+    });
+  }
+
+  if (!confirming) {
+    return (
+      <button
+        type="button"
+        className={`${styles.btn} ${styles.btnDanger}`}
+        data-devolucion-order={row.id}
+        onClick={() => {
+          setError(null);
+          setConfirming(true);
+        }}
+      >
+        Devolución
+      </button>
+    );
+  }
+
+  return (
+    <div className={styles.devolucionConfirm}>
+      <p>Devuelve el stock y lo saca de esta lista.</p>
+      <div className={styles.devolucionActions}>
+        <button
+          type="button"
+          className={`${styles.btn} ${styles.btnDanger}`}
+          disabled={pending}
+          onClick={confirm}
+        >
+          {pending ? "Marcando…" : "Confirmar"}
+        </button>
+        <button
+          type="button"
+          className={styles.btn}
+          disabled={pending}
+          onClick={() => {
+            setConfirming(false);
+            setError(null);
+          }}
+        >
+          Cancelar
+        </button>
+      </div>
+      {error ? <p className={styles.devolucionError}>{error}</p> : null}
+    </div>
+  );
+}
+
+export default function PendingCodTable({
+  rows,
+  total,
+  page,
+  pageSize,
+  canMarkDevolucion,
+}: Props) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const [notice, setNotice] = useState<string | null>(null);
 
   const hrefForPage = (p: number) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -44,6 +129,7 @@ export default function PendingCodTable({ rows, total, page, pageSize }: Props) 
   return (
     <section>
       <h2 className={styles.sectionTitle}>Pedidos pendientes de rendir</h2>
+      {notice ? <p className={styles.devolucionNotice}>{notice}</p> : null}
 
       {rows.length === 0 ? (
         <div className={`${styles.tableWrap} ${styles.empty}`}>
@@ -60,6 +146,7 @@ export default function PendingCodTable({ rows, total, page, pageSize }: Props) 
                 <th>Transporte</th>
                 <th className={styles.tdNum}>Monto</th>
                 <th className={styles.tdNum}>Antigüedad</th>
+                {canMarkDevolucion ? <th>Devolución</th> : null}
               </tr>
             </thead>
             <tbody>
@@ -87,6 +174,11 @@ export default function PendingCodTable({ rows, total, page, pageSize }: Props) 
                   <td className={`${styles.tdNum} ${ageClass(r.ageDays)}`}>
                     {r.ageDays} {r.ageDays === 1 ? "día" : "días"}
                   </td>
+                  {canMarkDevolucion ? (
+                    <td className={styles.devolucionCell}>
+                      <DevolucionCell row={r} onDone={setNotice} />
+                    </td>
+                  ) : null}
                 </tr>
               ))}
             </tbody>

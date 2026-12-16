@@ -3,7 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { getAdminContext, hasPermission } from "@/lib/auth/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { RECONCILIATION_PERMISSION_KEY } from "@/lib/reconciliation/constants";
+import {
+  COD_PAYMENT_METHOD,
+  RECONCILIATION_PERMISSION_KEY,
+} from "@/lib/reconciliation/constants";
 import { loadMatchingPools } from "@/lib/reconciliation/candidate-pool";
 import {
   matchRemittanceRows,
@@ -1747,5 +1750,112 @@ export async function compensateTransportDifferences(input: {
       ? `Compensación aplicada: $${applied.toLocaleString("es-AR")}.`
       : "Compensación aplicada.",
     data: payload,
+  };
+}
+
+const ORDER_UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Filas que ya atan el pedido a una rendición viva. `void` y créditos no bloquean. */
+const DEVOLUCION_BLOCKING_ROW_STATUSES = [
+  "pending_analysis",
+  "auto_matched",
+  "needs_review",
+  "approved_pending_confirmation",
+  "confirmed_matched",
+  "confirmed_with_irregularity",
+] as const;
+
+export type MarkDevolucionResult =
+  | { ok: true; message: string }
+  | { ok: false; code: "forbidden" | "validation" | "rpc_error"; message: string };
+
+/**
+ * Misma devolución que el botón de pedidos enviados: status `devolución` y
+ * reingreso de stock vía `rpc_mark_order_as_devolucion`. Solo pedidos COD
+ * enviados que no estén ya en una rendición.
+ */
+export async function markCodOrderAsDevolucion(input: {
+  orderId: string;
+}): Promise<MarkDevolucionResult> {
+  const ctx = await requireEdit();
+  if (!ctx) return { ok: false, code: "forbidden", message: "Sin permiso de edición." };
+
+  const orderId = input.orderId?.trim() ?? "";
+  if (!ORDER_UUID_RE.test(orderId)) {
+    return { ok: false, code: "validation", message: "Pedido inválido." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data: order, error: orderError } = await supabase
+    .from("orders")
+    .select("id, order_number, status, payment_method")
+    .eq("id", orderId)
+    .maybeSingle();
+
+  if (orderError) return { ok: false, code: "rpc_error", message: orderError.message };
+  if (!order) return { ok: false, code: "validation", message: "No se encontró el pedido." };
+
+  const status = String(order.status ?? "");
+  if (status === "devolución" || status === "devolucion") {
+    return { ok: false, code: "validation", message: "Este pedido ya está marcado como devolución." };
+  }
+  if (status !== "sent") {
+    return { ok: false, code: "validation", message: "Solo se puede devolver un pedido enviado." };
+  }
+  if (order.payment_method !== COD_PAYMENT_METHOD) {
+    return { ok: false, code: "validation", message: "Este pedido no es contra reembolso." };
+  }
+
+  const { data: linkedRows, error: linkedError } = await supabase
+    .from("cod_remittance_rows")
+    .select("id, remittance_id, row_status")
+    .eq("matched_order_id", orderId)
+    .in("row_status", [...DEVOLUCION_BLOCKING_ROW_STATUSES]);
+
+  if (linkedError) return { ok: false, code: "rpc_error", message: linkedError.message };
+
+  const remittanceIds = [
+    ...new Set((linkedRows ?? []).map((row) => row.remittance_id).filter(Boolean)),
+  ];
+  if (remittanceIds.length > 0) {
+    const { data: remittances, error: remittanceError } = await supabase
+      .from("cod_remittances")
+      .select("id, status")
+      .in("id", remittanceIds);
+    if (remittanceError) {
+      return { ok: false, code: "rpc_error", message: remittanceError.message };
+    }
+    const statusById = new Map((remittances ?? []).map((remittance) => [remittance.id, remittance.status]));
+    const open = remittanceIds.some((id) => statusById.get(id) !== "voided");
+    if (open) {
+      return {
+        ok: false,
+        code: "validation",
+        message:
+          "Este pedido ya está en una rendición. No se puede marcar como devolución desde acá.",
+      };
+    }
+  }
+
+  const { error: rpcError } = await supabase.rpc("rpc_mark_order_as_devolucion", {
+    p_order_id: orderId,
+    p_operation_id: crypto.randomUUID(),
+    p_request: { source: "nj/conciliacion-reembolso", action: "mark_devolucion" },
+  });
+
+  if (rpcError) {
+    const message = rpcError.message || "No se pudo marcar la devolución.";
+    if (message.includes("ya está marcado como devolución")) {
+      return { ok: false, code: "validation", message: "Este pedido ya está marcado como devolución." };
+    }
+    return { ok: false, code: "rpc_error", message };
+  }
+
+  revalidatePath("/admin/conciliacion-reembolso");
+  const label = order.order_number ? `Pedido ${order.order_number}` : "Pedido";
+  return {
+    ok: true,
+    message: `${label} marcado como devolución. Los productos volvieron al stock y salió de pendientes.`,
   };
 }

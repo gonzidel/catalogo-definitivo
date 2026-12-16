@@ -63,6 +63,7 @@ export default async function ConciliacionReembolsoPage({
           data={data}
           remittances={remittances}
           canCreateRemittance={canCreateRemittance}
+          canMarkDevolucion={canCreateRemittance}
         />
       </Suspense>
     </div>

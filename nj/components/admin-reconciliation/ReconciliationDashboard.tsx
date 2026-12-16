@@ -13,10 +13,12 @@ export default function ReconciliationDashboard({
   data,
   remittances,
   canCreateRemittance,
+  canMarkDevolucion,
 }: {
   data: ReconciliationDashboardData;
   remittances: RemittanceListItem[];
   canCreateRemittance: boolean;
+  canMarkDevolucion: boolean;
 }) {
   const { kpis, filters } = data;
   const identityOk =
@@ -80,6 +82,7 @@ export default function ReconciliationDashboard({
             total={data.pendingTotal}
             page={data.pendingPage}
             pageSize={data.pendingPageSize}
+            canMarkDevolucion={canMarkDevolucion}
           />
         </div>
       ) : (

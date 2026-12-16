@@ -44,4 +44,4 @@ A60172: `local_deferred_pickup=false`, sin `kanban_scope`; 2 ítems waiting con 
 ## Publicación
 
 - Deploy: `dpl_8QN1xLYCeQCyWxCuQCoLUBDJxqvy` → promote a `www` 2026-12-16; smoke OK.
-- PR: https://github.com/gonzidel/catalogo-definitivo/pull/43 (base `nj-main`, 1 commit) — **pendiente merge**.
+- PR: https://github.com/gonzidel/catalogo-definitivo/pull/43 → mergeado a `nj-main` (`12409e3`).

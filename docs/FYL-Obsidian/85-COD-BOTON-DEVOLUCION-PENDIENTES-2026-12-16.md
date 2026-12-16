@@ -1,6 +1,6 @@
 # Conciliación COD — botón Devolución en pendientes (2026-12-16)
 
-**Clasificación:** TÉCNICA VERIFICADA. Las funciones `426` y `427` y la pantalla están en producción desde el 2026-12-16 (`dpl_2yvNQvkwbdBZpLL9dZQLU2QmjkKU`, commit `61055c4`). El código entró a `nj-main` el mismo día.
+**Clasificación:** TÉCNICA VERIFICADA. Las funciones `426` y `427` y la pantalla están en producción desde el 2026-12-16 (`dpl_2yvNQvkwbdBZpLL9dZQLU2QmjkKU`, commit `61055c4`). El código entró a `nj-main` el mismo día (PR #46).
 
 ## Qué cambia
 

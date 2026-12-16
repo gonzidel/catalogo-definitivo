@@ -40,3 +40,8 @@ A60172: `local_deferred_pickup=false`, sin `kanban_scope`; 2 ítems waiting con 
 - Esos 4 solo en `/orders` → Espera (no en `/retiro`).
 - Pedidos con botón Local / `local_deferred_pickup` / espejo caja siguen en `/retiro`.
 - Tests: `npx tsx --test lib/orders/board-scope.test.ts` → 10/10.
+
+## Publicación
+
+- Deploy: `dpl_8QN1xLYCeQCyWxCuQCoLUBDJxqvy` → promote a `www` 2026-12-16; smoke OK.
+- PR: https://github.com/gonzidel/catalogo-definitivo/pull/43 (base `nj-main`, 1 commit) — **pendiente merge**.

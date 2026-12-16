@@ -475,7 +475,7 @@
 }
 
 .devolucionCell {
-  min-width: 168px;
+  min-width: 196px;
 }
 
 .devolucionConfirm {
@@ -493,7 +493,8 @@
 
 .devolucionActions {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  align-items: stretch;
   gap: 6px;
 }
 

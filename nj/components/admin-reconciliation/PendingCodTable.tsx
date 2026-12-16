@@ -44,10 +44,10 @@ function DevolucionCell({
     return <span className={styles.muted}>En rendición</span>;
   }
 
-  function confirm() {
+  function confirm(restoreStock: boolean) {
     setError(null);
     startTransition(async () => {
-      const res = await markCodOrderAsDevolucion({ orderId: row.id });
+      const res = await markCodOrderAsDevolucion({ orderId: row.id, restoreStock });
       if (!res.ok) {
         setError(res.message);
         return;
@@ -76,15 +76,23 @@ function DevolucionCell({
 
   return (
     <div className={styles.devolucionConfirm}>
-      <p>Devuelve el stock y lo saca de esta lista.</p>
+      <p>¿Devolver el stock? Queda como devolución y no se puede deshacer.</p>
       <div className={styles.devolucionActions}>
         <button
           type="button"
           className={`${styles.btn} ${styles.btnDanger}`}
           disabled={pending}
-          onClick={confirm}
+          onClick={() => confirm(true)}
         >
-          {pending ? "Marcando…" : "Confirmar"}
+          {pending ? "Marcando…" : "Sí, reingresar"}
+        </button>
+        <button
+          type="button"
+          className={styles.btn}
+          disabled={pending}
+          onClick={() => confirm(false)}
+        >
+          {pending ? "Marcando…" : "No, solo marcar"}
         </button>
         <button
           type="button"

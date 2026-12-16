@@ -1771,12 +1771,14 @@ export type MarkDevolucionResult =
   | { ok: false; code: "forbidden" | "validation" | "rpc_error"; message: string };
 
 /**
- * Misma devolución que el botón de pedidos enviados: status `devolución` y
- * reingreso de stock vía `rpc_mark_order_as_devolucion`. Solo pedidos COD
- * enviados que no estén ya en una rendición.
+ * Marca un pedido COD enviado como devolución.
+ * restoreStock true usa la RPC de pedidos enviados (reingresa stock).
+ * restoreStock false solo cambia el estado, sin mover stock.
+ * No actúa si el pedido ya está en una rendición viva.
  */
 export async function markCodOrderAsDevolucion(input: {
   orderId: string;
+  restoreStock: boolean;
 }): Promise<MarkDevolucionResult> {
   const ctx = await requireEdit();
   if (!ctx) return { ok: false, code: "forbidden", message: "Sin permiso de edición." };
@@ -1838,16 +1840,33 @@ export async function markCodOrderAsDevolucion(input: {
     }
   }
 
-  const { error: rpcError } = await supabase.rpc("rpc_mark_order_as_devolucion", {
+  const rpcName = input.restoreStock
+    ? "rpc_mark_order_as_devolucion"
+    : "rpc_mark_order_as_devolucion_sin_stock";
+  const { error: rpcError } = await supabase.rpc(rpcName, {
     p_order_id: orderId,
     p_operation_id: crypto.randomUUID(),
-    p_request: { source: "nj/conciliacion-reembolso", action: "mark_devolucion" },
+    p_request: {
+      source: "nj/conciliacion-reembolso",
+      action: input.restoreStock ? "mark_devolucion" : "mark_devolucion_sin_stock",
+      restore_stock: input.restoreStock,
+    },
   });
 
   if (rpcError) {
     const message = rpcError.message || "No se pudo marcar la devolución.";
     if (message.includes("ya está marcado como devolución")) {
       return { ok: false, code: "validation", message: "Este pedido ya está marcado como devolución." };
+    }
+    if (
+      !input.restoreStock &&
+      (rpcError.code === "42883" || message.toLowerCase().includes("does not exist") || message.includes("no existe"))
+    ) {
+      return {
+        ok: false,
+        code: "rpc_error",
+        message: "Marcar sin devolver stock todavía no está habilitado en la base. El pedido no cambió.",
+      };
     }
     return { ok: false, code: "rpc_error", message };
   }
@@ -1856,6 +1875,8 @@ export async function markCodOrderAsDevolucion(input: {
   const label = order.order_number ? `Pedido ${order.order_number}` : "Pedido";
   return {
     ok: true,
-    message: `${label} marcado como devolución. Los productos volvieron al stock y salió de pendientes.`,
+    message: input.restoreStock
+      ? `${label} marcado como devolución. Los productos volvieron al stock y salió de pendientes.`
+      : `${label} marcado como devolución. El stock no se modificó y salió de pendientes.`,
   };
 }

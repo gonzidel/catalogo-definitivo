@@ -1,6 +1,6 @@
 # Conciliación COD — botón Devolución en pendientes (2026-12-16)
 
-**Clasificación:** TÉCNICA VERIFICADA en código. No publicado.
+**Clasificación:** TÉCNICA VERIFICADA. La función `426` está en producción desde el 2026-12-16. La pantalla de conciliación todavía no está publicada.
 
 ## Qué cambia
 
@@ -9,7 +9,7 @@ En `/admin/conciliacion-reembolso`, cada fila de **Pedidos pendientes de rendir*
 Pide confirmación en la misma celda y pregunta si el stock vuelve:
 
 - **Sí, reingresar:** `rpc_mark_order_as_devolucion` (la misma de `admin/sent-orders.js`). El pedido pasa a `devolución` y el stock de las líneas vuelve al depósito.
-- **No, solo marcar:** `rpc_mark_order_as_devolucion_sin_stock` (migración `426`, no aplicada hasta autorización). Solo cambia el estado. No mueve stock, ítems ni `sent_at`. Pensada para pedidos viejos cuya mercadería no tiene que reingresar.
+- **No, solo marcar:** `rpc_mark_order_as_devolucion_sin_stock` (migración `426`, aplicada en producción el 2026-12-16). Solo cambia el estado. No mueve stock, ítems ni `sent_at`. Pensada para pedidos viejos cuya mercadería no tiene que reingresar. Verificado: la función existe, es `security definer`, no menciona tablas de stock, y `rpc_mark_order_as_devolucion` sigue igual. `anon` no tiene `EXECUTE`.
 
 En los dos casos sale de la lista, porque el universo COD solo incluye `status = sent` y pago `Contra Reembolso`. El estado `devolución` sigue siendo irreversible.
 

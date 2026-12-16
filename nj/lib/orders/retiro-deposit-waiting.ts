@@ -27,7 +27,7 @@ export function orderHasRetiroDepositWaiting(
   );
 }
 
-/** Ítem en espera Local (Pedidos / envío): visible también en Retiro → Espera. */
+/** Ítem en espera Local (Pedidos / envío). Ya no espeja a Retiro (A60172 / 2026-12-16). */
 export function isPedidosLocalWaitingItem(
   item: Pick<
     AdminOrderItem,

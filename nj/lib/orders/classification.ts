@@ -11,7 +11,7 @@ import {
   isOrderExpired,
 } from "@/lib/orders/deadline";
 import { isLocalPickupBoardOrder, type BoardScope } from "@/lib/orders/board-scope";
-import { orderHasRetiroDepositWaiting, orderHasPedidosLocalWaiting } from "@/lib/orders/retiro-deposit-waiting";
+import { orderHasRetiroDepositWaiting } from "@/lib/orders/retiro-deposit-waiting";
 import type { AdminOrder, KanbanColumnId, WarehouseIds } from "@/types/orders";
 
 const STATUS = {
@@ -328,13 +328,14 @@ export function filterOrdersForColumn(
 
     const scope = ctx?.boardScope;
     const wh = ctx?.warehouseIds;
+    // Retiro → Pedidos: solo espera depósito (pedido que sí es de Retiro).
     if (scope === "shipping" && isLocalPickupBoardOrder(order)) {
       if (columnId !== "waiting" || !wh) return false;
       return orderHasRetiroDepositWaiting(order, wh);
     }
+    // /retiro: solo pedidos de local. Sin excepción por espera (A60172 SEDE).
     if (scope === "local_pickup" && !isLocalPickupBoardOrder(order)) {
-      if (columnId !== "waiting" || !wh) return false;
-      return orderHasPedidosLocalWaiting(order, wh);
+      return false;
     }
     return true;
   });

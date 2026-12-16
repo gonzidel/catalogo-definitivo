@@ -4,9 +4,10 @@ import {
   compareRetiroPickedColumn,
   isLocalPickupBoardOrder,
   isMovedFromOrdersToRetiro,
+  orderBelongsOnKanban,
 } from "./board-scope";
 import { filterOrdersForColumn } from "./classification";
-import type { AdminOrder } from "@/types/orders";
+import type { AdminOrder, WarehouseIds } from "@/types/orders";
 
 function order(partial: Partial<AdminOrder>): AdminOrder {
   return {
@@ -173,5 +174,50 @@ test("cerrado COD sin Local va a Cerrados de Pedidos, no a Retiro", () => {
   assert.equal(
     filterOrdersForColumn([closedCod], "closed", { boardScope: "local_pickup" }).length,
     0
+  );
+});
+
+test("SEDE con espera local (pregunta al local) NO aparece en Retiro", () => {
+  const wh: WarehouseIds = {
+    general: "wh-gen",
+    ventaPublico: "wh-vp",
+  };
+  const sedeWaiting = order({
+    id: "a60172",
+    order_number: "A60172",
+    transportName: "SEDE",
+    created_at: "2026-12-16T10:00:00Z",
+    notes: JSON.stringify({ customer_requested_close: true }),
+    order_items: [
+      {
+        id: "i-wait",
+        order_id: "a60172",
+        variant_id: "v1",
+        product_name: "X",
+        color: "Negro",
+        size: "42",
+        quantity: 1,
+        price_snapshot: 1000,
+        status: "waiting",
+        order_item_stock_sources: [{ warehouse_id: "wh-vp", qty: 1 }],
+      },
+    ],
+  });
+  assert.equal(isLocalPickupBoardOrder(sedeWaiting), false);
+  assert.equal(orderBelongsOnKanban(sedeWaiting, "local_pickup", wh), false);
+  assert.equal(orderBelongsOnKanban(sedeWaiting, "shipping", wh), true);
+  assert.equal(
+    filterOrdersForColumn([sedeWaiting], "waiting", {
+      boardScope: "local_pickup",
+      warehouseIds: wh,
+    }).length,
+    0
+  );
+  assert.equal(
+    filterOrdersForColumn([sedeWaiting], "waiting", {
+      boardScope: "shipping",
+      warehouseIds: wh,
+    }).length,
+    1
   );
 });

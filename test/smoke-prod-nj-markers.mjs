@@ -27,6 +27,12 @@ const adminBase = (process.argv[3] || "https://app.fylmoda.com.ar").replace(/\/+
 /** @type {{ name: string, path: string, kind: "html" | "redirect" | "image", expect: string, admin?: boolean }[]} */
 const MARKERS = [
   {
+    name: "TV local con ocho productos y control remoto",
+    path: "/tv-fyl-7k3q",
+    kind: "html",
+    expect: 'data-tv-layout="asymmetric-8"',
+  },
+  {
     name: "Banner de ofertas en el inicio (76-BANNER-OFERTAS)",
     path: "/",
     kind: "html",

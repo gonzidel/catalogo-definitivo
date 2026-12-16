@@ -1,0 +1,38 @@
+---
+description: Invariantes del tablero Retiro (/admin/retiro) — no espejar Pedidos
+alwaysApply: true
+---
+
+# FYL: invariantes del tablero Retiro
+
+`/admin/retiro` es el flujo operativo más sensible. Un pedido de envío (SEDE, MyM, etc.) **no debe aparecer ahí**.
+
+## CANÓNICA (docs/08_RETIRO_LOCAL.md, incidente A60172 / 2026-12-16)
+
+En Retiro solo entran pedidos con **señal explícita de local**:
+
+- `notes.kanban_scope = local_pickup`
+- espejo caja (`retiro_origin` public_sales/retiro/admin_local o `mirrored_from_local_order`)
+- `local_deferred_pickup`
+- `notes.local_pickup_fulfilled_at`
+
+**Prohibido** como criterio de membresía:
+
+- transporte del perfil o nombre de transporte
+- geo (provincia/ciudad)
+- ítems `waiting` / «pregunta al local» / `venta-publico` en un pedido de **Pedidos**
+
+Espejo cruzado permitido **solo** Retiro → Pedidos (espera depósito). Nunca Pedidos → Retiro.
+
+## Antes de tocar este dominio
+
+Archivos calientes: `nj/lib/orders/board-scope.ts`, `classification.ts`, `retiro-deposit-waiting.ts`, `nj/lib/supabase/order-queries.ts` (`fetchRetiro*`, `fetchLocalPickupCandidateIds`).
+
+1. Leer la sección de tablero en `docs/08_RETIRO_LOCAL.md`.
+2. No reintroducir `orderHasPedidosLocalWaiting` en la membresía del tablero ni `fetchOrderIdsWithWaitingItems` en el pool de Retiro.
+3. Correr:
+   - `cd nj && npx tsx --test lib/orders/board-scope.test.ts`
+   - `npm run check:retiro-board` (estático + listado prod de solo lectura)
+4. Cualquier excepción nueva Pedidos↔Retiro requiere **autorización explícita** del dueño del negocio.
+
+Si el local necesita ver una pregunta de un SEDE/envío: campana/cola en **Pedidos**, no meter el pedido en Retiro.

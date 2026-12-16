@@ -17,6 +17,7 @@
     "test:staged-secrets": "node test/scan-staged-secrets.cjs",
     "test:sizes": "node --test test/size-*.test.mjs",
     "check:prod-schema": "node --use-system-ca supabase/tools/check-prod-schema-contract.mjs",
+    "check:retiro-board": "node --use-system-ca supabase/tools/check-retiro-board-invariants.mjs",
     "smoke:prod-nj": "node --use-system-ca test/smoke-prod-nj-markers.mjs",
     "prepare": "husky install",
     "generate-customers-sql": "node scripts/generate-customers-sql.js",

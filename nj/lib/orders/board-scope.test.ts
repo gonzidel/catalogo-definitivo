@@ -177,46 +177,139 @@ test("cerrado COD sin Local va a Cerrados de Pedidos, no a Retiro", () => {
   );
 });
 
-test("SEDE con espera local (pregunta al local) NO aparece en Retiro", () => {
-  const wh: WarehouseIds = {
-    general: "wh-gen",
-    ventaPublico: "wh-vp",
+const WH: WarehouseIds = {
+  general: "wh-gen",
+  ventaPublico: "wh-vp",
+};
+
+function waitingVpItem(orderId: string, itemId = "i-wait") {
+  return {
+    id: itemId,
+    order_id: orderId,
+    variant_id: "v1",
+    product_name: "X",
+    color: "Negro",
+    size: "42",
+    quantity: 1,
+    price_snapshot: 1000,
+    status: "waiting" as const,
+    order_item_stock_sources: [{ warehouse_id: WH.ventaPublico!, qty: 1 }],
   };
+}
+
+test("SEDE con espera local (pregunta al local) NO aparece en Retiro", () => {
   const sedeWaiting = order({
     id: "a60172",
     order_number: "A60172",
     transportName: "SEDE",
     created_at: "2026-12-16T10:00:00Z",
     notes: JSON.stringify({ customer_requested_close: true }),
-    order_items: [
-      {
-        id: "i-wait",
-        order_id: "a60172",
-        variant_id: "v1",
-        product_name: "X",
-        color: "Negro",
-        size: "42",
-        quantity: 1,
-        price_snapshot: 1000,
-        status: "waiting",
-        order_item_stock_sources: [{ warehouse_id: "wh-vp", qty: 1 }],
-      },
-    ],
+    order_items: [waitingVpItem("a60172")],
   });
   assert.equal(isLocalPickupBoardOrder(sedeWaiting), false);
-  assert.equal(orderBelongsOnKanban(sedeWaiting, "local_pickup", wh), false);
-  assert.equal(orderBelongsOnKanban(sedeWaiting, "shipping", wh), true);
+  assert.equal(orderBelongsOnKanban(sedeWaiting, "local_pickup", WH), false);
+  assert.equal(orderBelongsOnKanban(sedeWaiting, "shipping", WH), true);
   assert.equal(
     filterOrdersForColumn([sedeWaiting], "waiting", {
       boardScope: "local_pickup",
-      warehouseIds: wh,
+      warehouseIds: WH,
     }).length,
     0
   );
   assert.equal(
     filterOrdersForColumn([sedeWaiting], "waiting", {
       boardScope: "shipping",
-      warehouseIds: wh,
+      warehouseIds: WH,
+    }).length,
+    1
+  );
+});
+
+/**
+ * Invariante CANÓNICA (08_RETIRO_LOCAL / A60172):
+ * sin señal explícita de local, ningún pedido entra a Retiro aunque tenga
+ * waiting venta-publico («pregunta al local»).
+ */
+test("invariante: Pedidos con waiting VP nunca pertenecen a Retiro", () => {
+  const cases: Array<{ label: string; partial: Partial<AdminOrder> }> = [
+    { label: "SEDE", partial: { transportName: "SEDE" } },
+    { label: "MyM", partial: { transportName: "MyM" } },
+    { label: "sin transporte", partial: { transportName: null } },
+    {
+      label: "Retira local solo perfil",
+      partial: { transportName: "Retira local" },
+    },
+    {
+      label: "geo Chaco + SEDE",
+      partial: {
+        transportName: "SEDE",
+        customers: {
+          id: "c1",
+          full_name: "X",
+          province: "Chaco",
+          city: "San Bernardo",
+          phone: null,
+          email: null,
+          dni: null,
+        },
+      },
+    },
+  ];
+
+  for (const { label, partial } of cases) {
+    const o = order({
+      id: `inv-${label}`,
+      created_at: "2026-12-16T12:00:00Z",
+      notes: null,
+      order_items: [waitingVpItem(`inv-${label}`)],
+      ...partial,
+    });
+    assert.equal(isLocalPickupBoardOrder(o), false, label);
+    assert.equal(
+      orderBelongsOnKanban(o, "local_pickup", WH),
+      false,
+      `${label} no debe estar en Retiro`
+    );
+    assert.equal(
+      orderBelongsOnKanban(o, "shipping", WH),
+      true,
+      `${label} debe estar en Pedidos`
+    );
+  }
+});
+
+test("invariante: Retiro legítimo con waiting VP sí está en Retiro", () => {
+  const legit = order({
+    id: "retiro-ok",
+    created_at: "2026-12-16T12:00:00Z",
+    notes: JSON.stringify({
+      kanban_scope: "local_pickup",
+      retiro_origin: "moved_from_orders",
+    }),
+    order_items: [waitingVpItem("retiro-ok")],
+  });
+  assert.equal(isLocalPickupBoardOrder(legit), true);
+  assert.equal(orderBelongsOnKanban(legit, "local_pickup", WH), true);
+});
+
+test("espejo Retiro→Pedidos: espera depósito de pedido de Retiro visible en Pedidos", () => {
+  const retiroDeposit = order({
+    id: "retiro-dep",
+    created_at: "2026-12-16T12:00:00Z",
+    notes: JSON.stringify({ kanban_scope: "local_pickup" }),
+    order_items: [
+      {
+        ...waitingVpItem("retiro-dep"),
+        // En Retiro, waiting + fuente local (VP) = espera depósito.
+      },
+    ],
+  });
+  assert.equal(isLocalPickupBoardOrder(retiroDeposit), true);
+  assert.equal(orderBelongsOnKanban(retiroDeposit, "shipping", WH), true);
+  assert.equal(
+    filterOrdersForColumn([retiroDeposit], "waiting", {
+      boardScope: "shipping",
+      warehouseIds: WH,
     }).length,
     1
   );

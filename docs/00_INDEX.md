@@ -55,7 +55,7 @@ Leer `07_STOCK.md` antes de modificar disponibilidad, talles, depósitos, reserv
 
 ## Retiro local
 
-Leer `08_RETIRO_LOCAL.md` antes de tocar transporte Retira Local, pedidos diferidos, tablero Retiro, cobro o conversión a venta pública.
+Leer `08_RETIRO_LOCAL.md` antes de tocar transporte Retira Local, pedidos diferidos, tablero Retiro, cobro o conversión a venta pública. **CANÓNICA (2026-12-16):** `/admin/retiro` solo con señal explícita de local; no espejar Pedidos por waiting/transporte/geo. Chequeo: `npm run check:retiro-board`.
 
 ## WhatsApp y CRM
 

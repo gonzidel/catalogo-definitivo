@@ -31,6 +31,10 @@ create policy cod_manual_settlements_select
 
 revoke all on table public.cod_manual_settlements from public;
 revoke all on table public.cod_manual_settlements from anon;
+-- Los privilegios por defecto de Supabase otorgan DML a authenticated al crear la tabla.
+-- TRUNCATE no pasa por RLS: hay que revocarlo explícito.
+revoke insert, update, delete, truncate, references, trigger
+  on table public.cod_manual_settlements from authenticated;
 grant select on table public.cod_manual_settlements to authenticated;
 grant all on table public.cod_manual_settlements to service_role;
 

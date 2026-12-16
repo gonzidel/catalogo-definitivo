@@ -1,6 +1,6 @@
 # Conciliación COD — botón Devolución en pendientes (2026-12-16)
 
-**Clasificación:** TÉCNICA VERIFICADA. La función `426` y la pantalla están en producción desde el 2026-12-16 (`dpl_BPB6YKvbj9DY3w7EF2zVzyoB7GC3`, commit `e6258a5`). La rama todavía no está en `nj-main`.
+**Clasificación:** TÉCNICA VERIFICADA. Las funciones `426` y `427` y la pantalla están en producción desde el 2026-12-16 (`dpl_2yvNQvkwbdBZpLL9dZQLU2QmjkKU`, commit `61055c4`). La rama todavía no está en `nj-main`.
 
 ## Qué cambia
 
@@ -19,9 +19,9 @@ En los dos casos sale de la lista, porque el universo COD solo incluye `status =
 - No anula una rendición ni toca pagos ya conciliados.
 - Publicado en `www` el 2026-12-16. Hace falta recargar la pantalla para ver la columna.
 
-## Rendido (escrito, todavía no aplicado)
+## Rendido
 
-Al lado de Devolución hay un botón **Rendido**. Pide confirmación y llama a `rpc_cod_mark_order_rendido` (migración `427`, **no aplicada**).
+Al lado de Devolución hay un botón **Rendido**. Pide confirmación y llama a `rpc_cod_mark_order_rendido` (migración `427`, aplicada en producción el 2026-12-16).
 
 - Anota el pedido en `cod_manual_settlements`.
 - No cambia `orders.status`, no mueve stock y no crea una planilla.
@@ -30,7 +30,7 @@ Al lado de Devolución hay un botón **Rendido**. Pide confirmación y llama a `
 - No suma en los totales conciliados: no es plata cobrada.
 - Si el pedido ya está en una rendición viva, el botón no está (la celda dice «En rendición») y la función también lo rechaza.
 
-Hasta que se aplique `427` y se publique la rama, el botón en `www` no existe. Si se publicara la pantalla antes que el SQL, el botón responde que todavía no está habilitado y el pedido no cambia.
+Verificado en fyl-core: la función es `security definer`, no menciona stock ni hace `update` de `orders`, la tabla está vacía, RLS activo y `authenticated` solo tiene `SELECT`. `anon` no tiene `EXECUTE` ni acceso a la tabla. Tras crear la tabla, los privilegios por defecto habían dejado escritura a `authenticated`; se revocó en el mismo turno. La pantalla está en `www` (`dpl_2yvNQvkwbdBZpLL9dZQLU2QmjkKU`). Hace falta recargar para ver el botón.
 
 ## Caso que lo motivó
 

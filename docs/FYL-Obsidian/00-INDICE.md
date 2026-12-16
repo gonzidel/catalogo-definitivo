@@ -23,7 +23,7 @@ Documentación viva de **cierre y operación** tras los sprints de saneamiento. 
 
 | Doc | Contenido |
 |-----|------------|
-| [[85-COD-BOTON-DEVOLUCION-PENDIENTES-2026-12-16]] | Conciliación: botones Devolución y Rendido en pendientes. Rendido todavía sin SQL en producción |
+| [[85-COD-BOTON-DEVOLUCION-PENDIENTES-2026-12-16]] | Conciliación: botones Devolución y Rendido en pendientes. SQL 426 y 427 en producción |
 | [[81-AUDITORIA-RETIRO-CAMPANA-PLAZO-ESPERA-DEPOSITO-2026-12-15]] | Campana Retiro tras espera Depósito: plazo arranca en el primer `picked` (contradice 36 h desde «listo»); template dice «hoy» si el plazo ya pasó |
 
 ## Navegación (documento del saneamiento)

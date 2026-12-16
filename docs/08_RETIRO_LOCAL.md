@@ -1,8 +1,32 @@
 # Retiro local
 
-Última revisión: 2026-09-23
+Última revisión: 2026-12-16
 
 ## VERIFICADO EN CÓDIGO
+
+### Tablero `/admin/retiro`: quién puede aparecer (CANÓNICA)
+
+Estado: Vigente — incidente A60172 (2026-12-16)  
+Fuente: `nj/lib/orders/board-scope.ts`, `classification.ts`, `order-queries.ts`  
+Chequeo prod: `npm run check:retiro-board`  
+Nota: `docs/FYL-Obsidian/83-FIX-SEDE-NO-ESPEJAR-EN-RETIRO-2026-12-16.md`, `84-HARDENING-RETIRO-BOARD-INVARIANTS-2026-12-16.md`
+
+**CANÓNICA:** en `/admin/retiro` solo entran pedidos con **señal explícita de local**:
+
+- `notes.kanban_scope = local_pickup` (botón Local / Enviar al local / Depósito inverso)
+- espejo caja (`retiro_origin` ∈ {`public_sales`,`retiro`,`admin_local`} o `mirrored_from_local_order`)
+- `local_deferred_pickup` (checkout diferido 36 h)
+- `notes.local_pickup_fulfilled_at` (ya cobrado en local)
+
+**Prohibido** como criterio de membresía de Retiro:
+
+- transporte del perfil (SEDE, MyM, «Retira local», etc.)
+- geo (Chaco / Corrientes Capital / …)
+- ítems en espera «pregunta al local» (`waiting` + depósito `venta-publico`) en un pedido de **Pedidos**
+
+Espejo cruzado permitido **solo** Retiro → Pedidos: un pedido que **sí** es de Retiro con espera depósito puede verse en `/admin/orders` → Espera. Nunca al revés.
+
+Si el local necesita ver una pregunta de un envío SEDE/MyM, eso se gestiona en **Pedidos** (campana/cola), no metiendo el pedido en Retiro.
 
 ### Dos conceptos distintos
 
@@ -73,6 +97,7 @@ Fuente: Contexto confirmado por responsable del negocio; coincidencia parcial co
 
 | Regla | Estado | Fuente | Revisión |
 |---|---|---|---|
+| `/retiro` solo con señal explícita de local; nunca Pedidos→Retiro por waiting/transporte/geo | CANÓNICA | A60172 + `board-scope` + `check:retiro-board` | 2026-12-16 |
 | Retiro común y retiro diferido son flujos diferentes | Verificado | Código y migraciones 307-320 | 2026-09-23 |
 | Retiro común puede esperar venta/cobro antes del cierre | Verificado | `rpc_customer_request_close` y dominio admin | 2026-09-23 |
 | La finalización presencial vincula pedido y venta pública | Verificado | Migración 334 | 2026-09-23 |
@@ -90,10 +115,12 @@ Fuente: Contexto confirmado por responsable del negocio; coincidencia parcial co
 ## Archivos clave
 
 - `nj/app/admin/retiro/page.tsx`
+- `nj/lib/orders/board-scope.ts` (+ `board-scope.test.ts` invariantes)
 - `nj/lib/orders/domain.ts`
 - `nj/lib/orders/classification.ts`
 - `nj/lib/orders/retiro-finalize-sale.ts`
 - `nj/lib/orders/retiro-deposit-waiting.ts`
+- `supabase/tools/check-retiro-board-invariants.mjs`
 - `supabase/canonical/309_local_deferred_pickup_flow.sql`
 - `supabase/canonical/311_mirror_local_order_to_retiro.sql`
 - `supabase/canonical/312_retiro_zona_espera_deferred_stock.sql`

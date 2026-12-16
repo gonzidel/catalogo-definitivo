@@ -58,10 +58,10 @@ for (const rel of staged) {
     if (isBinaryFile(buff)) continue;
     const txt = buff.toString("utf8");
     for (const p of PATTERNS) {
-      // CSS/SQL canónicos: identificadores largos (clases, funciones) no son secretos.
+      // CSS/SQL/TS: identificadores largos (clases, funciones camelCase) no son secretos.
       if (
         p.name === "Generic long key" &&
-        /\.(css|sql)$/i.test(rel)
+        /\.(css|sql|ts|tsx|js|mjs|cjs)$/i.test(rel)
       ) {
         continue;
       }

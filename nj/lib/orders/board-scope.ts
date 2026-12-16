@@ -1,5 +1,5 @@
 import { isCustomerSourcedOrder, parseOrderNotesObject } from "@/lib/orders/domain";
-import { orderHasRetiroDepositWaiting, orderHasPedidosLocalWaiting } from "@/lib/orders/retiro-deposit-waiting";
+import { orderHasRetiroDepositWaiting } from "@/lib/orders/retiro-deposit-waiting";
 import type { AdminOrder, WarehouseIds } from "@/types/orders";
 
 export type BoardScope = "shipping" | "local_pickup";
@@ -186,7 +186,15 @@ export function filterOrdersByBoardScope(
   return orders.filter((order) => orderMatchesBoardScope(order, scope));
 }
 
-/** Pedido visible en el tablero (incl. espera cruzada entre Pedidos ↔ Retiro). */
+/**
+ * Pedido visible en el tablero.
+ *
+ * Espera cruzada **solo** Retiro → Pedidos (depósito pendiente en un pedido que
+ * sí es de Retiro): el área Pedidos puede verlo en Espera.
+ *
+ * No se espeja Pedidos → Retiro: un SEDE/envío con «pregunta al local» (espera
+ * venta-publico) debe quedarse en `/orders`. Incidente 2026-12-16 A60172.
+ */
 export function orderBelongsOnKanban(
   order: AdminOrder,
   scope: BoardScope,
@@ -198,13 +206,6 @@ export function orderBelongsOnKanban(
     scope === "shipping" &&
     isLocalPickupBoardOrder(order) &&
     orderHasRetiroDepositWaiting(order, warehouseIds)
-  ) {
-    return true;
-  }
-  if (
-    scope === "local_pickup" &&
-    !isLocalPickupBoardOrder(order) &&
-    orderHasPedidosLocalWaiting(order, warehouseIds)
   ) {
     return true;
   }

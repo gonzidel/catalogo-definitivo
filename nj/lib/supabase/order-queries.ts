@@ -349,45 +349,23 @@ async function fetchLocalPickupCandidateIds(
 }
 
 /**
- * Pool chico de pedidos con al menos un ítem 'waiting' -- usado para las
- * excepciones cruzadas de la columna Espera (orderHasRetiroDepositWaiting /
- * orderHasPedidosLocalWaiting en retiro-deposit-waiting.ts), que necesitan
- * evaluarse contra pedidos que NO tienen señal directa de local_pickup.
- */
-async function fetchOrderIdsWithWaitingItems(
-  supabase: SupabaseClient
-): Promise<Set<string>> {
-  const { data, error } = await supabase
-    .from("order_items")
-    .select("order_id")
-    .eq("status", "waiting");
-  if (error) {
-    console.error("fetchOrderIdsWithWaitingItems error:", formatQueryError(error) || error);
-    return new Set();
-  }
-  return new Set(
-    ((data || []) as { order_id: string }[]).map((r) => r.order_id).filter(Boolean)
-  );
-}
-
-/**
  * Lista propia de Retiro: consulta directo por señal de local_pickup en SQL
  * en lugar de heredar el pool paginado (hasta 2000 filas) que usa /orders y
  * filtrar en JS. Ver auditoría 2026-09-14 (retiro no es "solo un filtro").
+ *
+ * 2026-12-16: ya no se mezclan pedidos de Pedidos solo por tener ítems
+ * `waiting` (espera local / pregunta al local). Eso metía SEDE/envíos en
+ * `/retiro` (ej. A60172). La espera local se gestiona en `/orders`.
  */
 async function fetchRetiroOrdersDirect(
   supabase: SupabaseClient,
   warehouseIds: WarehouseIds,
   transports: Map<string, AdminTransport>
 ): Promise<AdminOrder[]> {
-  const [candidateIds, waitingIds] = await Promise.all([
-    fetchLocalPickupCandidateIds(supabase),
-    fetchOrderIdsWithWaitingItems(supabase),
-  ]);
-  const allIds = new Set<string>([...candidateIds, ...waitingIds]);
-  if (!allIds.size) return [];
+  const candidateIds = await fetchLocalPickupCandidateIds(supabase);
+  if (!candidateIds.size) return [];
 
-  let full = await fetchOrdersByIdsWithFallbacks(supabase, [...allIds]);
+  let full = await fetchOrdersByIdsWithFallbacks(supabase, [...candidateIds]);
   if (full.error && !full.data.length) {
     console.error("fetchRetiroOrdersDirect hydrate error:", full.error);
     return [];

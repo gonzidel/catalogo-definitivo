@@ -1,6 +1,6 @@
 # Conciliación COD — botón Devolución en pendientes (2026-12-16)
 
-**Clasificación:** TÉCNICA VERIFICADA. La función `426` está en producción desde el 2026-12-16. La pantalla de conciliación todavía no está publicada.
+**Clasificación:** TÉCNICA VERIFICADA. La función `426` y la pantalla están en producción desde el 2026-12-16 (`dpl_BPB6YKvbj9DY3w7EF2zVzyoB7GC3`, commit `e6258a5`). La rama todavía no está en `nj-main`.
 
 ## Qué cambia
 
@@ -17,7 +17,7 @@ En los dos casos sale de la lista, porque el universo COD solo incluye `status =
 
 - No aparece si el pedido ya está en una rendición viva (borrador, esperando confirmación o confirmada). Esas filas dicen «En rendición».
 - No anula una rendición ni toca pagos ya conciliados.
-- No está en producción hasta un deploy de NJ.
+- Publicado en `www` el 2026-12-16. Hace falta recargar la pantalla para ver la columna.
 
 ## Caso que lo motivó
 

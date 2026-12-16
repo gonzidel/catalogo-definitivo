@@ -474,8 +474,28 @@
   cursor: default;
 }
 
+.btnOk {
+  border-color: var(--ok);
+  color: var(--ok);
+  background: var(--ok-soft);
+  padding: 6px 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.btnOk:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.actionBtns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .devolucionCell {
-  min-width: 196px;
+  min-width: 220px;
 }
 
 .devolucionConfirm {

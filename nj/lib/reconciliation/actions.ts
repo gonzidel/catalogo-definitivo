@@ -1880,3 +1880,105 @@ export async function markCodOrderAsDevolucion(input: {
       : `${label} marcado como devolución. El stock no se modificó y salió de pendientes.`,
   };
 }
+
+/**
+ * Saca un pendiente COD de la lista sin armar una planilla y sin mover stock.
+ * No cambia orders.status: queda anotado en cod_manual_settlements y deja de
+ * poder matchearse. No suma como plata cobrada.
+ */
+export async function markCodOrderAsRendido(input: {
+  orderId: string;
+}): Promise<MarkDevolucionResult> {
+  const ctx = await requireEdit();
+  if (!ctx) return { ok: false, code: "forbidden", message: "Sin permiso de edición." };
+
+  const orderId = input.orderId?.trim() ?? "";
+  if (!ORDER_UUID_RE.test(orderId)) {
+    return { ok: false, code: "validation", message: "Pedido inválido." };
+  }
+
+  const supabase = await createSupabaseServerClient();
+  const { data: order, error: orderError } = await supabase
+    .from("orders")
+    .select("id, order_number, status, payment_method")
+    .eq("id", orderId)
+    .maybeSingle();
+
+  if (orderError) return { ok: false, code: "rpc_error", message: orderError.message };
+  if (!order) return { ok: false, code: "validation", message: "No se encontró el pedido." };
+
+  const status = String(order.status ?? "");
+  if (status === "devolución" || status === "devolucion") {
+    return { ok: false, code: "validation", message: "Este pedido ya está marcado como devolución." };
+  }
+  if (status !== "sent") {
+    return { ok: false, code: "validation", message: "Solo se puede marcar como rendido un pedido enviado." };
+  }
+  if (order.payment_method !== COD_PAYMENT_METHOD) {
+    return { ok: false, code: "validation", message: "Este pedido no es contra reembolso." };
+  }
+
+  const { data: linkedRows, error: linkedError } = await supabase
+    .from("cod_remittance_rows")
+    .select("id, remittance_id, row_status")
+    .eq("matched_order_id", orderId)
+    .in("row_status", [...DEVOLUCION_BLOCKING_ROW_STATUSES]);
+
+  if (linkedError) return { ok: false, code: "rpc_error", message: linkedError.message };
+
+  const remittanceIds = [
+    ...new Set((linkedRows ?? []).map((row) => row.remittance_id).filter(Boolean)),
+  ];
+  if (remittanceIds.length > 0) {
+    const { data: remittances, error: remittanceError } = await supabase
+      .from("cod_remittances")
+      .select("id, status")
+      .in("id", remittanceIds);
+    if (remittanceError) {
+      return { ok: false, code: "rpc_error", message: remittanceError.message };
+    }
+    const statusById = new Map((remittances ?? []).map((remittance) => [remittance.id, remittance.status]));
+    const open = remittanceIds.some((id) => statusById.get(id) !== "voided");
+    if (open) {
+      return {
+        ok: false,
+        code: "validation",
+        message: "Este pedido ya está en una rendición. No se puede marcar como rendido desde acá.",
+      };
+    }
+  }
+
+  const { error: rpcError } = await supabase.rpc("rpc_cod_mark_order_rendido", {
+    p_order_id: orderId,
+    p_operation_id: crypto.randomUUID(),
+    p_request: {
+      source: "nj/conciliacion-reembolso",
+      action: "mark_rendido",
+    },
+  });
+
+  if (rpcError) {
+    const message = rpcError.message || "No se pudo marcar como rendido.";
+    if (
+      rpcError.code === "42883" ||
+      rpcError.code === "PGRST202" ||
+      message.toLowerCase().includes("does not exist") ||
+      message.toLowerCase().includes("could not find") ||
+      message.includes("no existe")
+    ) {
+      return {
+        ok: false,
+        code: "rpc_error",
+        message: "Marcar como rendido todavía no está habilitado en la base. El pedido no cambió.",
+      };
+    }
+    return { ok: false, code: "rpc_error", message };
+  }
+
+  revalidatePath("/admin/conciliacion-reembolso");
+  const label = order.order_number ? `Pedido ${order.order_number}` : "Pedido";
+  return {
+    ok: true,
+    message: `${label} marcado como rendido. Salió de pendientes. El stock no se modificó y no se sumó como plata cobrada.`,
+  };
+}

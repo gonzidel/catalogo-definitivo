@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState, useTransition } from "react";
 import { formatPriceAr } from "@/lib/orders/domain";
-import { markCodOrderAsDevolucion } from "@/lib/reconciliation/actions";
+import { markCodOrderAsDevolucion, markCodOrderAsRendido } from "@/lib/reconciliation/actions";
 import type { PendingCodRow } from "@/lib/reconciliation/types";
 import styles from "@/app/admin/conciliacion-reembolso/conciliacion.module.css";
 
@@ -36,7 +36,7 @@ function DevolucionCell({
   onDone: (message: string) => void;
 }) {
   const router = useRouter();
-  const [confirming, setConfirming] = useState(false);
+  const [mode, setMode] = useState<"idle" | "devolucion" | "rendido">("idle");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -44,7 +44,7 @@ function DevolucionCell({
     return <span className={styles.muted}>En rendición</span>;
   }
 
-  function confirm(restoreStock: boolean) {
+  function confirmDevolucion(restoreStock: boolean) {
     setError(null);
     startTransition(async () => {
       const res = await markCodOrderAsDevolucion({ orderId: row.id, restoreStock });
@@ -52,58 +52,118 @@ function DevolucionCell({
         setError(res.message);
         return;
       }
-      setConfirming(false);
+      setMode("idle");
       onDone(res.message);
       router.refresh();
     });
   }
 
-  if (!confirming) {
+  function confirmRendido() {
+    setError(null);
+    startTransition(async () => {
+      const res = await markCodOrderAsRendido({ orderId: row.id });
+      if (!res.ok) {
+        setError(res.message);
+        return;
+      }
+      setMode("idle");
+      onDone(res.message);
+      router.refresh();
+    });
+  }
+
+  if (mode === "devolucion") {
     return (
-      <button
-        type="button"
-        className={`${styles.btn} ${styles.btnDanger}`}
-        data-devolucion-order={row.id}
-        onClick={() => {
-          setError(null);
-          setConfirming(true);
-        }}
-      >
-        Devolución
-      </button>
+      <div className={styles.devolucionConfirm}>
+        <p>¿Devolver el stock? Queda como devolución y no se puede deshacer.</p>
+        <div className={styles.devolucionActions}>
+          <button
+            type="button"
+            className={`${styles.btn} ${styles.btnDanger}`}
+            disabled={pending}
+            onClick={() => confirmDevolucion(true)}
+          >
+            {pending ? "Marcando…" : "Sí, reingresar"}
+          </button>
+          <button
+            type="button"
+            className={styles.btn}
+            disabled={pending}
+            onClick={() => confirmDevolucion(false)}
+          >
+            {pending ? "Marcando…" : "No, solo marcar"}
+          </button>
+          <button
+            type="button"
+            className={styles.btn}
+            disabled={pending}
+            onClick={() => {
+              setMode("idle");
+              setError(null);
+            }}
+          >
+            Cancelar
+          </button>
+        </div>
+        {error ? <p className={styles.devolucionError}>{error}</p> : null}
+      </div>
+    );
+  }
+
+  if (mode === "rendido") {
+    return (
+      <div className={styles.devolucionConfirm}>
+        <p>Lo saca de pendientes. El stock no cambia y no se suma como plata cobrada.</p>
+        <div className={styles.devolucionActions}>
+          <button
+            type="button"
+            className={`${styles.btn} ${styles.btnOk}`}
+            disabled={pending}
+            onClick={confirmRendido}
+          >
+            {pending ? "Marcando…" : "Confirmar rendido"}
+          </button>
+          <button
+            type="button"
+            className={styles.btn}
+            disabled={pending}
+            onClick={() => {
+              setMode("idle");
+              setError(null);
+            }}
+          >
+            Cancelar
+          </button>
+        </div>
+        {error ? <p className={styles.devolucionError}>{error}</p> : null}
+      </div>
     );
   }
 
   return (
-    <div className={styles.devolucionConfirm}>
-      <p>¿Devolver el stock? Queda como devolución y no se puede deshacer.</p>
-      <div className={styles.devolucionActions}>
+    <div>
+      <div className={styles.actionBtns}>
         <button
           type="button"
           className={`${styles.btn} ${styles.btnDanger}`}
-          disabled={pending}
-          onClick={() => confirm(true)}
-        >
-          {pending ? "Marcando…" : "Sí, reingresar"}
-        </button>
-        <button
-          type="button"
-          className={styles.btn}
-          disabled={pending}
-          onClick={() => confirm(false)}
-        >
-          {pending ? "Marcando…" : "No, solo marcar"}
-        </button>
-        <button
-          type="button"
-          className={styles.btn}
-          disabled={pending}
+          data-devolucion-order={row.id}
           onClick={() => {
-            setConfirming(false);
             setError(null);
+            setMode("devolucion");
           }}
         >
-          Cancelar
+          Devolución
+        </button>
+        <button
+          type="button"
+          className={`${styles.btn} ${styles.btnOk}`}
+          data-rendido-order={row.id}
+          onClick={() => {
+            setError(null);
+            setMode("rendido");
+          }}
+        >
+          Rendido
         </button>
       </div>
       {error ? <p className={styles.devolucionError}>{error}</p> : null}
@@ -154,7 +214,7 @@ export default function PendingCodTable({
                 <th>Transporte</th>
                 <th className={styles.tdNum}>Monto</th>
                 <th className={styles.tdNum}>Antigüedad</th>
-                {canMarkDevolucion ? <th>Devolución</th> : null}
+                {canMarkDevolucion ? <th>Acciones</th> : null}
               </tr>
             </thead>
             <tbody>

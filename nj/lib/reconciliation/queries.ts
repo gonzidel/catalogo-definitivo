@@ -176,6 +176,27 @@ async function loadLocalOrderSourceIds(supabase: SupabaseClient): Promise<Set<st
   return new Set(rows.map((r) => r.source_order_id).filter(Boolean));
 }
 
+/** Pedidos marcados a mano como rendidos. Si la tabla 427 no está, la lista sigue igual. */
+export async function loadManualSettlementIds(supabase: SupabaseClient): Promise<Set<string>> {
+  try {
+    const rows = await fetchAllPages<{ order_id: string }>(async (from, to) => {
+      const r = await supabase
+        .from("cod_manual_settlements")
+        .select("order_id")
+        .order("order_id", { ascending: true })
+        .range(from, to);
+      return { data: r.data, error: r.error };
+    });
+    return new Set(rows.map((r) => r.order_id).filter(Boolean));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/cod_manual_settlements/i.test(message) && /does not exist|schema cache|could not find/i.test(message)) {
+      return new Set();
+    }
+    throw error;
+  }
+}
+
 async function loadConfirmedMeta(
   supabase: SupabaseClient
 ): Promise<Map<string, ConfirmedRowMeta>> {
@@ -377,6 +398,7 @@ export async function loadReconciliationDashboard(
     unassigned,
     transportNames,
     orders,
+    manualSettlementIds,
   ] = await Promise.all([
     loadLocalOrderSourceIds(supabase),
     loadConfirmedMeta(supabase),
@@ -385,6 +407,7 @@ export async function loadReconciliationDashboard(
     loadUnassignedPayments(supabase),
     loadTransports(supabase),
     loadCodSentOrders(supabase),
+    loadManualSettlementIds(supabase),
   ]);
 
   type UniverseItem = {
@@ -408,6 +431,7 @@ export async function loadReconciliationDashboard(
 
   for (const o of orders) {
     if (localOrderIds.has(o.id)) continue;
+    if (manualSettlementIds.has(o.id)) continue;
     if (universeById.has(o.id)) continue; // defensa ante duplicados de paginación
     const resolved = resolveEffectiveSent(o.sent_at, o.closed_at);
     if (!resolved) continue;

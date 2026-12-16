@@ -10,7 +10,7 @@ import {
   type TransportAliasHit,
 } from "@/lib/reconciliation/matching";
 import { normalizeCodAliasName } from "@/lib/reconciliation/name-normalize";
-import { resolveEffectiveSent } from "@/lib/reconciliation/queries";
+import { loadManualSettlementIds, resolveEffectiveSent } from "@/lib/reconciliation/queries";
 
 type RawOrder = {
   id: string;
@@ -73,6 +73,7 @@ function toNumber(value: number | string | null | undefined): number {
  * EXCLUIR del scoring:
  *   - local_orders.source_order_id
  *   - filas con row_status confirmed_matched | confirmed_with_irregularity
+ *   - cod_manual_settlements (marcados a mano como rendidos; no son plata cobrada)
  *
  * NO excluir:
  *   - approved_pending_confirmation (sigue financieramente pendiente)
@@ -85,7 +86,7 @@ export async function loadExcludedOrderIds(supabase: SupabaseClient): Promise<{
   /** order_id → texto de advertencia (siguen en el pool) */
   approvedPendingWarnings: Map<string, string>;
 }> {
-  const [localRows, confirmedRows, approvedRows] = await Promise.all([
+  const [localRows, confirmedRows, approvedRows, manualSettlementIds] = await Promise.all([
     fetchAllPages<{ source_order_id: string }>(async (from, to) => {
       const r = await supabase
         .from("local_orders")
@@ -116,12 +117,14 @@ export async function loadExcludedOrderIds(supabase: SupabaseClient): Promise<{
         return { data: r.data as typeof r.data, error: r.error };
       }
     ),
+    loadManualSettlementIds(supabase),
   ]);
 
   const localSourceIds = new Set(localRows.map((r) => r.source_order_id).filter(Boolean));
   const confirmedIds = new Set(
     confirmedRows.map((r) => r.matched_order_id).filter((id): id is string => !!id)
   );
+  for (const id of manualSettlementIds) confirmedIds.add(id);
   const approvedPendingWarnings = new Map<string, string>();
   for (const r of approvedRows as Array<{
     matched_order_id: string | null;

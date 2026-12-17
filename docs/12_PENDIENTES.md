@@ -152,3 +152,7 @@ Estas preguntas siguen requiriendo respuesta humana o acceso productivo. Las res
 - Lista de canales desplegados, URLs y responsables.
 - Textos y plantillas aprobados, con estado y fecha de vigencia.
 - Responsables humanos por área y por aprobación de comunicación.
+
+### TV local · 16/12/2026
+
+- **EN EVALUACIÓN**. En una prueba local con la playlist que devuelve `www/api/tv/settings`, YouTube informó error 150 y no entregó el listado al reproductor. Verificar reproducción y control remoto en la TV física antes de publicar. La prueba local no confirma un fallo en el dispositivo del local. No se reemplazó la playlist.

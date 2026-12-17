@@ -1,5 +1,24 @@
 # 76 — Pantalla TV del local (Full HD)
 
+## Radio FyL opcional del 17/12/2026
+
+**TÉCNICA VERIFICADA** en Chrome local. Abrir `/tv-fyl-7k3q?radio=elevator` y presionar OK. Arriba y abajo cambian emisora. Izquierda y derecha siguen pasando productos. Sin ese parámetro se preserva la configuración de YouTube. No modifica el administrador ni la base.
+
+**EN EVALUACIÓN** para el local. Se requiere internet. El navegador pide la cola a la [API de eleMusic.fm](https://elemusic.fm/developers) y reproduce los enlaces temporales directamente, con crédito visible y enlace a los avisos. Revisar [condiciones de uso, sección 3](https://elemusic.fm/terms) antes de activar en el local. El permiso de reproducción cubre los derechos que controla el proveedor. No grabar ni retransmitir la señal.
+
+## Versión local del 16/12/2026
+
+**TÉCNICA VERIFICADA** en `feat/tv-vidriera-43`. Esta nota no acredita un despliegue.
+
+- La URL pública y el administrador de playlist se conservan. La pantalla consulta `/api/tv/catalog` y `/api/tv/settings` al iniciar y cada cinco minutos. A medianoche argentina limpia el lote y vuelve a consultar.
+- La vista pública selecciona variantes disponibles. Su `FechaPublicacion` también puede provenir del artículo. Para los ingresos, la API exige la marca de hoy en `product_variants.last_published_at` del color. Si no hay marcas, solo quedan promociones, ofertas y afiches vigentes, o el logo si no hay contenido.
+- Hasta nueve artículos por pantalla (un destacado y dos filas de cuatro). Con seis u ocho artículos se usan dos filas completas, con rotación de sus colores a los 3,5 segundos. Precio, promoción e imagen corresponden al mismo color. Flechas izquierda y derecha cambian de pantalla y reinician los 12 segundos. T cambia el fondo.
+- Después de hasta tres páginas de ingresos se intercala una de promociones y ofertas. Se priorizan cuatro artículos con `PromoActiva` y se completa con ofertas ordenadas por `color_price_offers.created_at` descendente. Si sobran lugares entran más promociones. Es una selección visual, no una regla de checkout.
+- OK o espacio inicia y alterna pausa y reproducción. La TV reserva un área para YouTube cuando se activa. El control de pantalla es independiente. Si YouTube entrega la lista se pueden saltar temas bloqueados, con un límite de intentos. Si rechaza la lista se informa el código y OK reintenta. No se modifica la configuración. Se mantiene `?pl=` para diagnóstico.
+- Pruebas locales con `node --test test/tv-local.test.cjs`. Antes de publicar revisar la fecha argentina, precios por color, flechas, música y legibilidad en el dispositivo. Aplicar las reglas de publicación de NJ.
+
+## HISTÓRICA — versión del 20/11/2026
+
 Fecha: 2026-11-20  
 Estado: implementado en rama `feat/tv-local` (pendiente deploy y migración Storage 252)
 

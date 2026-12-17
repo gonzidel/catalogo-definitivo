@@ -8,24 +8,31 @@ section {
   position:absolute; top:0; left:0; width:100%; height:100%; background:inherit;
   padding:1.5vw; display:grid; grid-template-columns:36.6vw 1fr; gap:1vw;
 }
-article { display:grid; grid-template-rows:28.55vw 23.7vw; gap:1vw; min-width:0 }
+article { display:grid; grid-template-rows:repeat(2,26.125vw); gap:1vw; min-width:0 }
 .row { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); gap:1vw }
 figure {
   margin:0; min-width:0; min-height:0; border-radius:.85vw; overflow:hidden;
   position:relative; display:flex; flex-direction:column; background:white;
   box-shadow:0 .15vw .4vw #0001;
 }
-figure>img { display:block; height:0; width:100%; flex:1 1 0%; min-height:0; object-fit:contain; background:white }
+/* Center an incomplete row without stretching its remaining photos. */
+[data-count="6"] .row:last-child { width:calc((200% - 1vw) / 3); justify-self:center }
+[data-count="8"] .row:first-child { width:calc((300% - 1vw) / 4); justify-self:center }
+section[data-count="7"] { grid-template-columns:38.5vw 1fr }
+section.sale[data-count="7"] { grid-template-columns:36vw 1fr }
+.photo { flex:1 1 0%; position:relative; min-height:0; overflow:hidden; background:white }
+.photo img { position:absolute; top:0; left:0; width:100%; height:100%; object-fit:cover; object-position:50% 55% }
+.row:last-child .photo img { object-position:50% 63% }
 figcaption {
   display:flex; justify-content:center; align-items:center; flex-direction:column;
   height:5.15vw; padding-bottom:.25vw; font-size:2.67vw; letter-spacing:-.045em; line-height:1.08;
 }
-.row:last-child figcaption { font-size:2.45vw; height:4.8vw }
+[data-count="8"] .row figcaption { font-size:2.45vw }
 em {
   display:block; font:600 1.23vw/1.25 Poppins,Arial,sans-serif; letter-spacing:-.025em;
   max-width:98%; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
-.row:last-child em { font-size:1.07vw }
+[data-count="8"] .row em { font-size:1.07vw }
 section>figure figcaption { flex-direction:row; justify-content:space-evenly; height:7.8vw; font-size:4.05vw }
 section>figure figcaption img { width:6.5vw; border-radius:.6vw; background:white }
 section>figure figcaption>div { min-width:0; text-align:center; max-width:76% }
@@ -37,13 +44,24 @@ section>figure em { font-size:1.55vw }
   font-size:1.3vw; border-radius:0 .45vw .45vw 0; letter-spacing:.06em;
 }
 .deal { background:#c62828; color:white; padding:.43vw .43vw 0 }
-.deal>img { border-radius:.42vw .42vw 0 0 }
+.deal .photo { border-radius:.42vw .42vw 0 0 }
 .deal .tag {
   position:static; order:-1; text-align:center; background:none;
   padding:0 0 .25vw; line-height:1.9vw; letter-spacing:.1em;
 }
+/* The offer frame and label must not reduce the photo area. */
+.row .deal { padding:0; box-shadow:0 0 0 .28vw #c62828 }
+.row .deal .photo { border-radius:.85vw .85vw 0 0 }
+.row .deal .tag {
+  display:inline-block; margin-right:.5vw; padding:.18vw .36vw; border-radius:.28vw;
+  font-size:.92vw; line-height:1.25; vertical-align:middle; letter-spacing:0;
+  background:white; color:#c62828;
+}
+.row .deal figcaption div { display:flex; align-items:center; white-space:nowrap }
+[data-count="8"] .row .deal .tag { font-size:.82vw; padding:.15vw; margin-right:.25vw }
+[data-count="8"]:not(.sale) .row .deal:not(.promo) figcaption { font-size:2.12vw }
 .sale { padding:5.8vw 4.15vw 1.1vw; grid-template-columns:34.1vw 1fr; grid-template-rows:49.35vw }
-.sale article { grid-template-rows:26.3vw 22.05vw }
+.sale article { grid-template-rows:repeat(2,24.175vw) }
 header {
   position:absolute; top:0; left:4.15vw; right:4.15vw; height:5.8vw; display:flex;
   align-items:center; color:#c62828; font-size:3.35vw; letter-spacing:.04em;
@@ -56,7 +74,7 @@ header img { position:absolute; width:6.3vw; left:0 }
 .sale>figure figcaption { flex-direction:column; justify-content:center }
 s { font:600 1.7vw Poppins,Arial,sans-serif; margin-right:1vw; letter-spacing:0 }
 figure.promo figcaption { font-size:2.22vw }
-.row:last-child figure.promo figcaption { font-size:1.93vw }
+[data-count="8"] .row figure.promo figcaption { font-size:1.93vw }
 section>figure.promo figcaption { font-size:3.55vw }
 .sparse { display:flex; justify-content:center }
 .sparse figure { flex:1; max-width:39vw; margin:0 .5vw }

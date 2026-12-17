@@ -200,10 +200,11 @@
     var name = "<em>" + label(row, hero ? 24 : pos < 4 ? 22 : 19) + "</em>";
     var before = hero && row.OfertaActiva && !promo && Number(row.Precio) > logic.price(row)
       ? "<s>" + formatCurrency(row.Precio) + "</s>" : "";
-    var content = name + "<div>" + before + amount + "</div>";
+    var badge = tag ? '<span class="tag">' + tag + "</span>" : "";
+    var content = name + "<div>" + (hero ? "" : badge) + before + amount + "</div>";
     if (hero && !sale) content = logo + "<div>" + content + "</div>";
     return '<figure class="' + (deal ? "deal" : "") + (promo ? " promo" : "") + '">' +
-      image + (tag ? '<span class="tag">' + tag + "</span>" : "") +
+      '<div class="photo">' + image + "</div>" + (hero ? badge : "") +
       "<figcaption>" + content + "</figcaption></figure>";
   }
 
@@ -225,6 +226,7 @@
         return logic.promo(c[0]);
       }) ? "PROMOS Y OFERTAS" : "OFERTAS") + "</header>" : "";
       panel.className = (slide.sale ? "sale " : "") + (cards.length < 5 ? "sparse" : "");
+      panel.setAttribute("data-count", cards.length);
       var tiles = cards.map(function (group, i) {
         var key = group[0].Articulo;
         var offset = slide.sale ? 0 : (offsets[key] || 0) % group.length;

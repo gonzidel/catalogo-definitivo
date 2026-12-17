@@ -164,10 +164,11 @@
 
   function fit() {
     var available = window.innerWidth - document.getElementById("music").offsetWidth;
-    var scale = Math.min(available / innerWidth, innerHeight / (innerWidth * 9 / 16));
+    var height = innerHeight - document.getElementById("radio").offsetHeight;
+    var scale = Math.min(available / innerWidth, height / (innerWidth * 9 / 16));
     var shift = Math.floor(Date.now() / 60000) % 3 - 1;
     stage.style.left = ((available - innerWidth * scale) / 2 + shift) + "px";
-    stage.style.top = ((innerHeight - innerWidth * scale * 9 / 16) / 2 - shift) + "px";
+    stage.style.top = ((height - innerWidth * scale * 9 / 16) / 2 - shift) + "px";
     stage.style.transform = "scale(" + scale + ")";
   }
   function notify() {
@@ -175,7 +176,8 @@
     clearTimeout(hideControls);
     hideControls = setTimeout(function () { controls.classList.remove("visible"); }, 5000);
   }
-  var music = window.createTvMusic(fit, notify);
+  var radio = getQueryParam("radio");
+  var music = radio ? window.createFylRadio(radio) : window.createTvMusic(fit, notify);
 
   function label(row, length) {
     var text = String(row.Descripcion || "").trim().split(/[.\n]/)[0].trim();
@@ -279,10 +281,12 @@
   function refresh() {
     var token = ++request;
     var pl = getQueryParam("pl");
-    if (pl) music.set(pl);
-    else apiGet("/api/tv/settings").then(function (data) {
-      if (token === request) music.set(data.youtube_playlist_id);
-    }).catch(function (error) { console.warn("[tv] settings", error); });
+    if (!radio) {
+      if (pl) music.set(pl);
+      else apiGet("/api/tv/settings").then(function (data) {
+        if (token === request) music.set(data.youtube_playlist_id);
+      }).catch(function (error) { console.warn("[tv] settings", error); });
+    }
     apiGet("/api/tv/catalog").then(function (rows) {
       if (token !== request || !Array.isArray(rows)) return;
       var signature = JSON.stringify(rows);
@@ -296,10 +300,12 @@
 
   function keydown(e) {
     var key = e.key, code = e.keyCode || e.which;
-    if (key === "ArrowLeft" || code === 37 || code === 412) move(-1);
+    if (radio && (key === "ArrowUp" || code === 38 || key === "ArrowDown" || code === 40)) {
+      if (!e.repeat) music.change(key === "ArrowUp" || code === 38 ? 1 : -1);
+    } else if (key === "ArrowLeft" || code === 37 || code === 412) move(-1);
     else if (key === "ArrowRight" || code === 39 || code === 417) move(1);
     else if (key === "Enter" || key === " " || code === 13 || code === 32 || code === 10252) {
-      if (e.target === els.themeBtn) return;
+      if (e.target === els.themeBtn || (radio && e.target.closest && e.target.closest("#radio"))) return;
       if (!e.repeat) music.toggle();
     } else if (code === 84) { cycleTheme(); notify(); }
     else return;

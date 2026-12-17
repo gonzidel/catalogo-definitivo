@@ -1,5 +1,11 @@
 # 76 — Pantalla TV del local (Full HD)
 
+## Radio FyL opcional del 17/12/2026
+
+**TÉCNICA VERIFICADA** en Chrome local. Abrir `/tv-fyl-7k3q?radio=elevator` y presionar OK. Arriba y abajo cambian emisora. Izquierda y derecha siguen pasando productos. Sin ese parámetro se preserva la configuración de YouTube. No modifica el administrador ni la base.
+
+**EN EVALUACIÓN** para el local. Se requiere internet. El navegador pide la cola a la [API de eleMusic.fm](https://elemusic.fm/developers) y reproduce los enlaces temporales directamente, con crédito visible y enlace a los avisos. Revisar [condiciones de uso, sección 3](https://elemusic.fm/terms) antes de activar en el local. El permiso de reproducción cubre los derechos que controla el proveedor. No grabar ni retransmitir la señal.
+
 ## Versión local del 16/12/2026
 
 **TÉCNICA VERIFICADA** en `feat/tv-vidriera-43`. Esta nota no acredita un despliegue.

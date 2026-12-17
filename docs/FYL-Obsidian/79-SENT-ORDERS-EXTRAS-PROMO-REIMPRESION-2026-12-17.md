@@ -24,6 +24,7 @@ En `admin/sent-orders.html`, al editar un pedido enviado para reimprimir:
 2. Pedido `sent` con promo 2x → reimprimir ticket/rótulo → total con descuento.
 3. Editar enviado: solo Envío $4000 → guarda sin agregar producto; total sube.
 4. Extra especial por nombre/monto → entra como ítem sin `variant_id`.
+5. Lista guardada SEDE/transporte → Ver / Imprimir hoja de ruta muestra el total corregido (no el snapshot viejo). Publicado admin `11d9c23` (2026-12-17); smoke OK.
 
 ## Rollback
 

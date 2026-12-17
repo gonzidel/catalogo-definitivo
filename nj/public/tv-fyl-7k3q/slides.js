@@ -48,22 +48,28 @@
         banners.push(row);
       }
     });
-    // Reserve the featured product and top row for promos, then newest
+    // Reserve the first four positions for promos, then newest
     // discounts. Fill unused positions from either list without duplicates.
     var promos = groups(deals.filter(promo));
     var offers = groups(deals.filter(function (r) { return r.OfertaActiva && !promo(r); }));
     var specials = [], used = Object.create(null);
     promos.slice(0, 4).concat(offers, promos.slice(4)).forEach(function (card) {
       var key = card[0].Articulo;
-      if (!used[key] && specials.length < 8) {
+      if (!used[key] && specials.length < 9) {
         specials.push(card);
         used[key] = true;
       }
     });
-    var count = Math.ceil(published.length / 8);
+    var count = Math.ceil(published.length / 9);
     for (var i = 0; i < count; i++) {
-      // Keep at least five for the final asymmetric page when possible.
-      var size = i === 0 && published.length >= 13 ? 8 : Math.ceil(published.length / (count - i));
+      // Prefer a featured card and two complete rows. Keep the last
+      // page large enough to avoid a page with just one or two items.
+      var remaining = count - i - 1;
+      var size = published.length;
+      if (remaining) {
+        var capacity = published.length - 7 * remaining;
+        size = capacity >= 9 ? 9 : capacity >= 6 ? 7 : 5;
+      }
       slides.push({ cards: published.splice(0, size) });
     }
     if (specials.length) slides.splice(Math.min(3, count), 0, { sale: true, cards: specials });

@@ -15,9 +15,6 @@ figure {
   position:relative; display:flex; flex-direction:column; background:white;
   box-shadow:0 .15vw .4vw #0001;
 }
-/* Center an incomplete row without stretching its remaining photos. */
-[data-count="6"] .row:last-child { width:calc((200% - 1vw) / 3); justify-self:center }
-[data-count="8"] .row:first-child { width:calc((300% - 1vw) / 4); justify-self:center }
 section[data-count="7"] { grid-template-columns:38.5vw 1fr }
 section.sale[data-count="7"] { grid-template-columns:36vw 1fr }
 .photo { flex:1 1 0%; position:relative; min-height:0; overflow:hidden; background:white }
@@ -27,12 +24,12 @@ figcaption {
   display:flex; justify-content:center; align-items:center; flex-direction:column;
   height:5.15vw; padding-bottom:.25vw; font-size:2.67vw; letter-spacing:-.045em; line-height:1.08;
 }
-[data-count="8"] .row figcaption { font-size:2.45vw }
+[data-count="9"] .row figcaption { font-size:2.45vw }
 em {
   display:block; font:600 1.23vw/1.25 Poppins,Arial,sans-serif; letter-spacing:-.025em;
   max-width:98%; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
 }
-[data-count="8"] .row em { font-size:1.07vw }
+[data-count="9"] .row em { font-size:1.07vw }
 section>figure figcaption { flex-direction:row; justify-content:space-evenly; height:7.8vw; font-size:4.05vw }
 section>figure figcaption img { width:6.5vw; border-radius:.6vw; background:white }
 section>figure figcaption>div { min-width:0; text-align:center; max-width:76% }
@@ -58,15 +55,18 @@ section>figure em { font-size:1.55vw }
   background:white; color:#c62828;
 }
 .row .deal figcaption div { display:flex; align-items:center; white-space:nowrap }
-[data-count="8"] .row .deal .tag { font-size:.82vw; padding:.15vw; margin-right:.25vw }
-[data-count="8"]:not(.sale) .row .deal:not(.promo) figcaption { font-size:2.12vw }
+[data-count="9"] .row .deal .tag { font-size:.82vw; padding:.15vw; margin-right:.25vw }
+[data-count="9"]:not(.sale) .row .deal:not(.promo) figcaption { font-size:2.12vw }
 .sale { padding:5.8vw 4.15vw 1.1vw; grid-template-columns:34.1vw 1fr; grid-template-rows:49.35vw }
 .sale article { grid-template-rows:repeat(2,24.175vw) }
+section.balanced { grid-template-columns:1fr; grid-template-rows:49.35vw; padding:5.8vw 4.15vw 1.1vw }
+.balanced article { grid-template-rows:repeat(2,24.175vw) }
+.balanced:not(.sale) header { color:#333 }
 header {
   position:absolute; top:0; left:4.15vw; right:4.15vw; height:5.8vw; display:flex;
   align-items:center; color:#c62828; font-size:3.35vw; letter-spacing:.04em;
 }
-[data-theme=dark] header { color:white }
+[data-theme=dark] section header { color:white }
 header:before, header:after { content:""; flex:1; margin:0 1.5vw; background:currentColor; height:.24vw }
 header:before { margin-left:7vw }
 header:after { margin-right:7vw }
@@ -74,7 +74,7 @@ header img { position:absolute; width:6.3vw; left:0 }
 .sale>figure figcaption { flex-direction:column; justify-content:center }
 s { font:600 1.7vw Poppins,Arial,sans-serif; margin-right:1vw; letter-spacing:0 }
 figure.promo figcaption { font-size:2.22vw }
-[data-count="8"] .row figure.promo figcaption { font-size:1.93vw }
+[data-count="9"] .row figure.promo figcaption { font-size:1.93vw }
 section>figure.promo figcaption { font-size:3.55vw }
 .sparse { display:flex; justify-content:center }
 .sparse figure { flex:1; max-width:39vw; margin:0 .5vw }

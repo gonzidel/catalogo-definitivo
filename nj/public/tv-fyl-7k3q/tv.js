@@ -186,8 +186,8 @@
     }
     return escapeHtml(text || "Art. " + row.Articulo);
   }
-  function card(row, pos, sale) {
-    var hero = pos === 0, promo = logic.promo(row);
+  function card(row, pos, sale, balanced) {
+    var hero = pos === 0 && !balanced, promo = logic.promo(row);
     var deal = promo || row.OfertaActiva;
     var amount = formatCurrency(logic.price(row));
     if (promo) amount = promo === "2x1" ? "2×1" : "2× " + formatCurrency(promo.slice(3));
@@ -222,21 +222,24 @@
       }).join("");
     } else {
       var cards = slide.cards.slice();
+      var balanced = cards.length === 8 || cards.length === 6;
       var heading = slide.sale ? "<header>" + logo + (cards.some(function (c) {
         return logic.promo(c[0]);
-      }) ? "PROMOS Y OFERTAS" : "OFERTAS") + "</header>" : "";
+      }) ? "PROMOS Y OFERTAS" : "OFERTAS") + "</header>" : balanced ? "<header>" + logo + "PUBLICADOS HOY</header>" : "";
       panel.className = (slide.sale ? "sale " : "") + (cards.length < 5 ? "sparse" : "");
       panel.setAttribute("data-count", cards.length);
+      if (balanced) panel.classList.add("balanced");
       var tiles = cards.map(function (group, i) {
         var key = group[0].Articulo;
         var offset = slide.sale ? 0 : (offsets[key] || 0) % group.length;
         if (!slide.sale) offsets[key] = offset + 4;
         cards[i] = group.slice(offset).concat(group.slice(0, offset));
-        return card(cards[i][0], i, slide.sale);
+        return card(cards[i][0], i, slide.sale, balanced);
       });
-      var cut = cards.length === 8 ? 4 : 1 + Math.ceil((cards.length - 1) / 2);
+      var lead = balanced || cards.length < 5 ? "" : tiles.shift();
+      var cut = tiles.length / 2;
       panel.innerHTML = heading + (cards.length < 5 ? tiles.join("") :
-        tiles[0] + '<article><div class="row">' + tiles.slice(1, cut).join("") +
+        lead + '<article><div class="row">' + tiles.slice(0, cut).join("") +
         '</div><div class="row">' + tiles.slice(cut).join("") + "</div></article>");
       var figures = panel.getElementsByTagName("figure");
       for (var i = 0; i < figures.length; i++) figures[i].style.animationDelay = i * 48 + "ms";
@@ -246,7 +249,7 @@
           if (group.length < 2) return;
           var next = group[round % group.length];
           var box = document.createElement("div");
-          box.innerHTML = card(next, pos, slide.sale);
+          box.innerHTML = card(next, pos, slide.sale, balanced);
           var tile = box.firstChild;
           var img = tile.querySelector("img");
           function swap() {

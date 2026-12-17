@@ -18,11 +18,11 @@ test("Argentina midnight, no fallback to yesterday or another color", () => {
   assert.equal(tv.day("2026-12-17T03:00:00Z"), "2026-12-17");
 });
 
-test("each article appears once, with up to eight per page", () => {
+test("each article appears once, with up to nine per page", () => {
   for (let n = 1; n <= 50; n++) {
     const pages = tv.build(Array.from({length:n}, (_,i) => row(i)), today);
-    assert.equal(pages.length, Math.ceil(n / 8));
-    assert.ok(pages.every(p => p.cards.length > 0 && p.cards.length <= 8));
+    assert.equal(pages.length, Math.ceil(n / 9));
+    assert.ok(pages.every(p => p.cards.length > 0 && p.cards.length <= 9));
     assert.equal(new Set(pages.flatMap(p => p.cards.map(c => c[0].Articulo))).size,n);
   }
 });
@@ -38,7 +38,7 @@ test("promo first, offers by creation date, not publication; no cross-color pric
   assert.deepEqual(day.cards, [[normal]]);
   assert.equal(tv.price(normal),20000);
   assert.equal(tv.price(sale.cards[1][0]),17000);
-  assert.deepEqual(sale.cards.map(c=>c[0].Articulo),["a","11","10","9","8","7","6","5"]);
+  assert.deepEqual(sale.cards.map(c=>c[0].Articulo),["a","11","10","9","8","7","6","5","4"]);
 });
 
 test("promos leave room for newer offers; only viable cards and unique posters", () => {

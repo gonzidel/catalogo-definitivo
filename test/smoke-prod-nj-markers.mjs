@@ -225,6 +225,13 @@ const MARKERS = [
     admin: true,
   },
   {
+    name: "Admin: hoja de ruta lista guardada recalcula totales en vivo (closed-orders)",
+    path: "/admin/closed-orders.js",
+    kind: "html",
+    expect: "loadSavedListOrdersWithLiveTotals",
+    admin: true,
+  },
+  {
     name: "Admin: Publicaciones actualiza check sin re-buscar la lista",
     path: "/admin/publications.js",
     kind: "html",
@@ -278,6 +285,20 @@ const MARKERS = [
     path: "/admin/orders-domain.js",
     kind: "html",
     expect: "parseClosedOrderPricingExtras",
+    admin: true,
+  },
+  {
+    name: "Admin: Enviados recalcula promo 2x en ticket/rótulo",
+    path: "/admin/sent-orders.js",
+    kind: "html",
+    expect: "getOffersAndPromotionsForSentOrder",
+    admin: true,
+  },
+  {
+    name: "Admin: Enviados tiene Extra Especial en el modal",
+    path: "/admin/sent-orders.html",
+    kind: "html",
+    expect: "special-extra-name",
     admin: true,
   },
 ];

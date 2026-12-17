@@ -3027,15 +3027,24 @@ function updateSaveButton() {
   }
   
   if (editingOrderId) {
-    // Al editar, solo necesitas cliente (los productos nuevos son opcionales pero se valida antes de guardar)
+    // Al editar, solo necesitas cliente (productos nuevos opcionales; también se puede guardar solo envío/descuento/extras)
     const canSave = currentCustomer !== null;
     saveBtn.disabled = !canSave;
-    saveBtn.textContent = "Agregar Productos al Pedido";
+    const hasNewItems = orderItems.length > 0;
+    const hasExtraValues =
+      shippingAmount > 0 || discountAmount > 0 || extrasAmount > 0 || extrasPercentage > 0;
+    saveBtn.textContent = hasNewItems
+      ? "Agregar Productos al Pedido"
+      : hasExtraValues
+        ? "Guardar valores extra"
+        : "Guardar cambios";
     console.log(`🔧 updateSaveButton (edición): canSave=${canSave}, disabled=${!canSave}`);
     if (!canSave) {
       saveBtn.title = "Selecciona un cliente";
     } else {
-      saveBtn.title = "";
+      saveBtn.title = hasNewItems
+        ? ""
+        : "Podés guardar envío, descuento o extras sin agregar productos";
     }
   } else {
     // Al crear, necesitas cliente y al menos un producto
@@ -3249,7 +3258,7 @@ async function saveOrder() {
       saveBtn.disabled = false;
       // Restaurar el texto original del botón
       if (editingOrderId) {
-        saveBtn.textContent = "Agregar Productos al Pedido";
+        updateSaveButton();
       } else {
         saveBtn.textContent = "Guardar Pedido";
       }

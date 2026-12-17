@@ -1595,6 +1595,24 @@
                     </div>
                 </div>
 
+                <!-- Extra especial (misma UI que orders.html; se guarda como ítem sin variant_id) -->
+                <div class="order-form-section">
+                    <h3>⭐ Extra Especial</h3>
+                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px;">
+                        <div>
+                            <label for="special-extra-name">📝 Nombre del Extra:</label>
+                            <input type="text" id="special-extra-name" placeholder="Ej: Caja de regalo" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 16px;">
+                        </div>
+                        <div>
+                            <label for="special-extra-amount">💵 Monto ($):</label>
+                            <input type="number" id="special-extra-amount" placeholder="Ej: 1500" min="0" step="0.01" style="width: 100%; padding: 10px; border: 1px solid #ddd; border-radius: 6px; font-size: 16px;">
+                        </div>
+                    </div>
+                    <button type="button" id="add-special-extra-btn" class="btn" style="background: #9c27b0; color: white; width: 100%; padding: 10px; border: none; border-radius: 6px; cursor: pointer; font-size: 16px; font-weight: 600;">
+                        ➕ Agregar al Pedido
+                    </button>
+                </div>
+
                 <!-- Búsqueda de Productos (misma estructura que admin/orders.html + order-creator.js) -->
                 <div class="order-form-section">
                     <h3>🛍️ Agregar Productos</h3>

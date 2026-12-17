@@ -1811,7 +1811,198 @@ async function printTscShippingLabel(shippingLabel, copies = 1) {
   }
 }
 
-function prepareShippingLabelFromOrder(order, customer) {
+function parseSentOrderPricingExtras(order) {
+  let shippingAmount = 0;
+  let discountAmount = 0;
+  let extrasAmount = 0;
+  let extrasPercentage = 0;
+  if (order?.notes) {
+    try {
+      const extraValues = JSON.parse(order.notes);
+      shippingAmount = parseFloat(extraValues.shipping) || 0;
+      discountAmount = parseFloat(extraValues.discount) || 0;
+      extrasAmount = parseFloat(extraValues.extras_amount) || 0;
+      extrasPercentage = parseFloat(extraValues.extras_percentage) || 0;
+    } catch (_) {
+      /* notes no-JSON */
+    }
+  }
+  return { shippingAmount, discountAmount, extrasAmount, extrasPercentage };
+}
+
+function argentinaDateStrFromIso(iso) {
+  if (!iso) return null;
+  try {
+    return new Date(iso).toLocaleDateString("en-CA", {
+      timeZone: "America/Argentina/Buenos_Aires",
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** Promos 2x1/2xMonto vigentes en la fecha del pedido (misma lógica que closed-orders). */
+async function getActivePromotionsForVariantsAtDate(variantIds, referenceDateStr) {
+  if (!supabase || !Array.isArray(variantIds) || variantIds.length === 0) return [];
+
+  const todayStr = new Date().toLocaleDateString("en-CA", {
+    timeZone: "America/Argentina/Buenos_Aires",
+  });
+  const refDate = referenceDateStr || todayStr;
+
+  if (refDate === todayStr) {
+    const { data, error } = await supabase.rpc("get_active_promotions_for_variants", {
+      p_variant_ids: variantIds,
+    });
+    return error ? [] : data || [];
+  }
+
+  const { data: variantRows, error: variantsError } = await supabase
+    .from("product_variants")
+    .select("id, product_id")
+    .in("id", variantIds);
+  if (variantsError || !variantRows || variantRows.length === 0) return [];
+
+  const productIds = [...new Set(variantRows.map((v) => v.product_id).filter(Boolean))];
+  const orFilters = [`variant_id.in.(${variantIds.join(",")})`];
+  if (productIds.length > 0) orFilters.push(`product_id.in.(${productIds.join(",")})`);
+
+  const { data: piRows, error: piError } = await supabase
+    .from("promotion_items")
+    .select("promotion_id, product_id, variant_id")
+    .or(orFilters.join(","));
+  if (piError || !piRows || piRows.length === 0) return [];
+
+  const promotionIds = [...new Set(piRows.map((pi) => pi.promotion_id))];
+  const { data: promos, error: promosError } = await supabase
+    .from("promotions")
+    .select("id, promo_type, fixed_amount, status, start_date, end_date")
+    .in("id", promotionIds)
+    .eq("status", "active")
+    .lte("start_date", refDate)
+    .gte("end_date", refDate);
+  if (promosError || !promos || promos.length === 0) return [];
+
+  const productIdByVariant = new Map(variantRows.map((v) => [v.id, v.product_id]));
+  return promos.map((promo) => {
+    const relevantVariantIds = new Set();
+    for (const pi of piRows) {
+      if (pi.promotion_id !== promo.id) continue;
+      if (pi.variant_id && variantIds.includes(pi.variant_id)) {
+        relevantVariantIds.add(pi.variant_id);
+      } else if (pi.product_id) {
+        for (const vId of variantIds) {
+          if (productIdByVariant.get(vId) === pi.product_id) relevantVariantIds.add(vId);
+        }
+      }
+    }
+    return {
+      promotion_id: promo.id,
+      promo_type: promo.promo_type,
+      fixed_amount: promo.fixed_amount,
+      variant_ids: Array.from(relevantVariantIds),
+    };
+  });
+}
+
+async function getOffersAndPromotionsForSentOrder(order) {
+  const empty = {
+    offers: [],
+    promotions: [],
+    totalDiscount: 0,
+    itemOffers: new Map(),
+    itemPromos: new Map(),
+  };
+  if (!supabase || !order?.order_items || order.order_items.length === 0) return empty;
+
+  const items = getActiveOrderItems(order).filter((item) => item.status !== "missing");
+  const variantIds = [];
+  const itemVariantMap = new Map();
+
+  for (const item of items) {
+    if (!item.variant_id) continue;
+    variantIds.push(item.variant_id);
+    if (!itemVariantMap.has(item.variant_id)) itemVariantMap.set(item.variant_id, []);
+    itemVariantMap.get(item.variant_id).push(item);
+  }
+  if (variantIds.length === 0) return empty;
+
+  const refDate =
+    argentinaDateStrFromIso(order.original_sent_at) ||
+    argentinaDateStrFromIso(order.sent_at) ||
+    argentinaDateStrFromIso(order.created_at);
+  const promotions = await getActivePromotionsForVariantsAtDate(variantIds, refDate);
+
+  let totalDiscount = 0;
+  const itemPromosMap = new Map();
+  for (const promo of promotions) {
+    const variantIdsInPromo = promo.variant_ids || [];
+    const promoText =
+      promo.promo_type === "2x1"
+        ? "2x1"
+        : promo.promo_type === "2xMonto" && promo.fixed_amount
+          ? `2x$${promo.fixed_amount}`
+          : null;
+    const itemsInPromo = [];
+    for (const variantId of variantIdsInPromo) {
+      const variantItems = itemVariantMap.get(variantId) || [];
+      itemsInPromo.push(...variantItems);
+      if (promoText) {
+        for (const item of variantItems) itemPromosMap.set(item.id, promoText);
+      }
+    }
+    if (itemsInPromo.length === 0) continue;
+
+    let totalQuantity = 0;
+    let totalPrice = 0;
+    for (const item of itemsInPromo) {
+      const qty = item.quantity || 0;
+      const price = getSentOrderUnitPrice(item);
+      totalQuantity += qty;
+      totalPrice += qty * price;
+    }
+    if (totalQuantity <= 0) continue;
+
+    const groups = Math.floor(totalQuantity / 2);
+    const averagePrice = totalPrice / totalQuantity;
+    if (promo.promo_type === "2x1") {
+      totalDiscount += groups * averagePrice;
+    } else if (promo.promo_type === "2xMonto" && promo.fixed_amount) {
+      const remainderQty = totalQuantity - groups * 2;
+      const promoPrice = groups * promo.fixed_amount + remainderQty * averagePrice;
+      totalDiscount += totalPrice - promoPrice;
+    }
+  }
+
+  return {
+    offers: [],
+    promotions: [],
+    totalDiscount,
+    itemOffers: new Map(),
+    itemPromos: itemPromosMap,
+  };
+}
+
+function computeSentOrderPayableTotal(order, offersData = { totalDiscount: 0 }) {
+  const activeItems = getActiveOrderItems(order).filter((item) => item.status !== "missing");
+  const productsSubtotal = activeItems.reduce(
+    (sum, item) => sum + (item.quantity || 0) * getSentOrderUnitPrice(item),
+    0
+  );
+  const { shippingAmount, discountAmount, extrasAmount, extrasPercentage } =
+    parseSentOrderPricingExtras(order);
+  const extrasPercentAmount = extrasPercentage > 0 ? (productsSubtotal * extrasPercentage) / 100 : 0;
+  return (
+    productsSubtotal +
+    shippingAmount -
+    discountAmount +
+    extrasAmount +
+    extrasPercentAmount -
+    (offersData.totalDiscount || 0)
+  );
+}
+
+async function prepareShippingLabelFromOrder(order, customer) {
   // Obtener transporte asignado
   const transportId = (customer.transport_id !== undefined ? customer.transport_id : null) ||
     (order.transport_id !== undefined ? order.transport_id : null);
@@ -1821,14 +2012,9 @@ function prepareShippingLabelFromOrder(order, customer) {
   const activeItems = getActiveOrderItems(order);
   const itemsCount = sumOrderItemQuantities(activeItems);
 
-  // Obtener monto total
-  const hasStoredTotal = order.total_amount != null && String(order.total_amount).trim() !== "";
-  const total = hasStoredTotal
-    ? parseARSNumber(order.total_amount)
-    : activeItems.reduce(
-      (sum, item) => sum + (item.quantity || 0) * getSentOrderUnitPrice(item),
-      0
-    );
+  // Monto a cobrar: recalculado con promos 2x (igual que closed-orders), no solo total_amount.
+  const offersData = await getOffersAndPromotionsForSentOrder(order);
+  const total = computeSentOrderPayableTotal(order, offersData);
 
   // Formatear monto sin símbolo de moneda para el rótulo
   const amount = total.toLocaleString("es-AR", { minimumFractionDigits: 0, maximumFractionDigits: 0 });
@@ -2221,8 +2407,8 @@ async function setOrderLabelNameSelection(orderId, buttonIndex, customer) {
   }
 }
 
-function buildShippingLabelFromSelection(order, customer, entry) {
-  const base = prepareShippingLabelFromOrder(order, customer);
+async function buildShippingLabelFromSelection(order, customer, entry) {
+  const base = await prepareShippingLabelFromOrder(order, customer);
   if (!entry) return base;
   return {
     ...base,
@@ -2547,7 +2733,7 @@ function setupPrintLabelsButtons() {
         }
 
         // Preparar datos del rótulo con el nombre elegido (titular o sub-nombre)
-        const shippingLabel = buildShippingLabelFromSelection(order, customer, selectedLabelEntry);
+        const shippingLabel = await buildShippingLabelFromSelection(order, customer, selectedLabelEntry);
 
         // Validar datos mínimos
         if (!shippingLabel.fullName || shippingLabel.fullName === "Cliente sin nombre") {
@@ -2953,23 +3139,14 @@ async function buildEscposTicketOrder(order) {
     }
   }
 
-  // Parsear valores extra desde order.notes
-  let shippingAmount = parseFloat(order.shipping_amount || 0);
-  let discountAmount = parseFloat(order.discount_amount || 0);
-  let extrasAmount = parseFloat(order.extras_amount || 0);
-  let extrasPercentage = parseFloat(order.extras_percentage || 0);
+  const {
+    shippingAmount,
+    discountAmount,
+    extrasAmount,
+    extrasPercentage,
+  } = parseSentOrderPricingExtras(order);
 
-  if (order.notes) {
-    try {
-      const extraValues = JSON.parse(order.notes);
-      shippingAmount = parseFloat(extraValues.shipping) || shippingAmount;
-      discountAmount = parseFloat(extraValues.discount) || discountAmount;
-      extrasAmount = parseFloat(extraValues.extras_amount) || extrasAmount;
-      extrasPercentage = parseFloat(extraValues.extras_percentage) || extrasPercentage;
-    } catch (e) {
-      console.warn('Error parseando valores extra del pedido:', e);
-    }
-  }
+  const offersData = await getOffersAndPromotionsForSentOrder(order);
 
   // Formatear fecha y hora
   const orderDate = new Date(order.created_at || order.sent_at || order.updated_at);
@@ -3095,8 +3272,21 @@ async function buildEscposTicketOrder(order) {
     ticket.push("");
   }
 
-  // TOTAL alineado a la derecha
-  const totalAmount = parseARSNumber(order.total_amount || 0);
+  // Descuentos de ofertas/promociones 2x (misma regla que closed-orders / rótulo)
+  if (offersData.totalDiscount > 0) {
+    ticket.push(`Descuentos (ofertas): ${padLeft(`-$${offersData.totalDiscount.toLocaleString('es-AR')}`, TICKET_WIDTH - 22)}`);
+    ticket.push("");
+  }
+
+  // TOTAL recalculado en vivo (no solo total_amount) para coincidir con la promo impresa
+  const extrasPercentAmountForTotal = extrasPercentage > 0 ? (productsSubtotal * extrasPercentage / 100) : 0;
+  const totalAmount =
+    productsSubtotal
+    + shippingAmount
+    - discountAmount
+    + extrasAmount
+    + extrasPercentAmountForTotal
+    - offersData.totalDiscount;
   const totalStr = `$${totalAmount.toLocaleString('es-AR')}`;
   ticket.push(padLeft(`TOTAL: ${totalStr}`, TICKET_WIDTH));
   ticket.push("");

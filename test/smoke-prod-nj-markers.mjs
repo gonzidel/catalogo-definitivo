@@ -280,6 +280,20 @@ const MARKERS = [
     expect: "parseClosedOrderPricingExtras",
     admin: true,
   },
+  {
+    name: "Admin: Enviados recalcula promo 2x en ticket/rótulo",
+    path: "/admin/sent-orders.js",
+    kind: "html",
+    expect: "getOffersAndPromotionsForSentOrder",
+    admin: true,
+  },
+  {
+    name: "Admin: Enviados tiene Extra Especial en el modal",
+    path: "/admin/sent-orders.html",
+    kind: "html",
+    expect: "special-extra-name",
+    admin: true,
+  },
 ];
 
 async function check(marker) {

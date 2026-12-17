@@ -16,6 +16,7 @@ En `admin/sent-orders.html`, al editar un pedido enviado para reimprimir:
 | `admin/sent-orders.html` | UI Extra Especial |
 | `admin/sent-orders.js` | Recalcula monto de rótulo/ticket con promos (fecha del envío) |
 | `admin/order-creator.js` | Botón “Guardar valores extra” al editar sin ítems nuevos |
+| `admin/closed-orders.js` | Ver/imprimir **lista guardada** (hoja de ruta SEDE/etc.) recalcula totales en vivo; antes usaba `orders_data` congelado |
 
 ## Verificación
 

@@ -225,6 +225,13 @@ const MARKERS = [
     admin: true,
   },
   {
+    name: "Admin: hoja de ruta lista guardada recalcula totales en vivo (closed-orders)",
+    path: "/admin/closed-orders.js",
+    kind: "html",
+    expect: "loadSavedListOrdersWithLiveTotals",
+    admin: true,
+  },
+  {
     name: "Admin: Publicaciones actualiza check sin re-buscar la lista",
     path: "/admin/publications.js",
     kind: "html",

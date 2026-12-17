@@ -4026,6 +4026,11 @@ function sortShippingListOrders(orders) {
 // así que las promociones a aplicar son las que estaban activas ESE día, no las de hoy — evitar
 // que al reimprimir una lista vieja se le apliquen promos actuales que no existían en ese momento
 // (o se le quiten promos que sí estaban vigentes entonces y ya vencieron). Fix 2026-07-23.
+/** Listas guardadas: snapshot `orders_data` + totales en vivo (envío/descuento/promo/extras). */
+async function loadSavedListOrdersWithLiveTotals(list) {
+  return enrichShippingListOrdersWithCorrectedTotal(list?.orders_data || [], list?.list_date);
+}
+
 async function enrichShippingListOrdersWithCorrectedTotal(list, referenceDate) {
   if (!supabase || !Array.isArray(list) || list.length === 0) return list;
   const orderIds = list.map((o) => o.id).filter(Boolean);
@@ -4835,12 +4840,16 @@ function setupPrintListsModal() {
       const listId = e.target.dataset.listId;
       try {
         const list = await loadSavedList(listId);
-        const orders = await enrichShippingListOrdersPrimaryNames(list.orders_data || []);
+        // Recalcular totales en vivo: el snapshot queda viejo si se editó un enviado después.
+        const withCorrectedTotals = await loadSavedListOrdersWithLiveTotals(list);
+        const orders = await enrichShippingListOrdersPrimaryNames(withCorrectedTotals);
 
         // Cambiar a tab de nueva lista y mostrar los datos
         document.querySelector('[data-tab="new-list"]').click();
         currentFilterTransportId = list.transport_id || "";
         currentFilterDate = list.list_date || "";
+        currentOrdersList = orders;
+        currentTransportName = list.transport_name || "";
         renderOrdersList(orders, list.transport_name, list.list_date, list.transport_id);
 
         // Mostrar el contenedor
@@ -4864,7 +4873,7 @@ function setupPrintListsModal() {
       const listId = e.target.dataset.listId;
       try {
         const list = await loadSavedList(listId);
-        const orders = list.orders_data || [];
+        const orders = await loadSavedListOrdersWithLiveTotals(list);
 
         // Generar PDF sin guardar nuevamente (ya está guardada)
         if (!window.jspdf) {

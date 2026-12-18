@@ -61,6 +61,25 @@ const nextConfig: NextConfig = {
     ],
   },
 
+  async headers() {
+    return [
+      {
+        // Kill-switch: nunca cachear; el SW legacy debe ver bytes nuevos en cada check.
+        source: "/sw.js",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=0, must-revalidate",
+          },
+          {
+            key: "Content-Type",
+            value: "application/javascript; charset=utf-8",
+          },
+        ],
+      },
+    ];
+  },
+
   experimental: {
     optimisticClientCache: true,
   },

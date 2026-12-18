@@ -59,12 +59,13 @@
 | 31 | NJ `/admin/conciliacion-reembolso`: en pendientes, Devolución (pregunta si reingresa stock; SQL `426`) y Rendido (sale de la lista sin planilla, sin stock y sin sumar plata; SQL `427`). Nota Obsidian 85. | `1c30ea7`, `fb349f5`, `e6258a5`, `f0b74ad`, `61055c4` | `feat/conciliacion-boton-devolucion` → `nj-main` (PR #46) | Manual logueado (botones Devolución y Rendido). El smoke HTTP no entra a `/admin` NJ |
 | 32 | TV local `/tv-fyl-7k3q` con publicaciones del día por color, promociones, ofertas recientes, flechas y Radio FyL opcional con `?radio=elevator`. Sin parámetro mantiene YouTube. | `5b81a7b` … `9565d08` | `feat/tv-vidriera-43` | Sí, `asymmetric-9` |
 | 33 | Admin `/admin/sent-orders.html`: editar enviado guarda envío/descuento/extras sin productos nuevos (SQL `423`); ticket/rótulo restan promos 2x; UI Extra Especial. Hoja de ruta / lista guardada (SEDE etc.) recalcula totales en vivo al ver/imprimir (`loadSavedListOrdersWithLiveTotals`). | `6521bf0`, `11d9c23`, merge `8552277` | `fix/sent-orders-extras-promo-reprint` → `nj-main` (PR #48) | Sí (`getOffersAndPromotionsForSentOrder`, `special-extra-name`, `loadSavedListOrdersWithLiveTotals`) |
+| 34 | NJ: kill-switch `/sw.js` (limpia SW legacy Firebase) + aviso “Abrir en el navegador” en Facebook/Instagram IAB (caché web vieja). Vive en `fix/meta-iab-cache-killswitch` hasta publish/merge. | (pendiente publish) | `fix/meta-iab-cache-killswitch` | Sí (`registration.unregister` en `/sw.js`, `data-fyl-meta-iab-ready`) |
 
 Cada vez que una funcionalidad llega a producción: agregar fila acá **y** su marcador en `test/smoke-prod-nj-markers.mjs`.
 
 ## Rama que reúne todo
 
-`nj-main` reúne las filas 1–33 y los afiches de `2041b8c` (PR #47 + PR #48). Antes de desplegar NJ, verificar que la rama contiene el commit publicado `9565d08`.
+`nj-main` reúne las filas 1–33 y los afiches de `2041b8c` (PR #47 + PR #48). La fila 34 vive en `fix/meta-iab-cache-killswitch` hasta merge. Antes de desplegar NJ, verificar que la rama contiene el commit publicado `9565d08`.
 
 ## Antes de publicar (resumen; el detalle está en la regla)
 

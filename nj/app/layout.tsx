@@ -14,6 +14,7 @@ import MetaPixelLoader from "@/components/analytics/MetaPixelLoader";
 import FullOnly from "@/components/rollout/FullOnly";
 import ExperienceSync from "@/components/rollout/ExperienceSync";
 import CatalogAccountNotice from "@/components/rollout/CatalogAccountNotice";
+import MetaInAppBrowserNotice from "@/components/layout/MetaInAppBrowserNotice";
 import JsonLdScript from "@/lib/seo/JsonLdScript";
 import { organizationJsonLd, webSiteJsonLd } from "@/lib/seo/json-ld";
 import { ROLLOUT_UI_ENABLED, experienceBootScript } from "@/lib/rollout/client";
@@ -87,7 +88,10 @@ export default function RootLayout({
         <meta name="theme-color" content="#CD844D" />
       </head>
       <body>
-        {/* Unregister SW vanilla/Firebase (scope /) so it cannot intercept NJ. */}
+        {/*
+          SW legacy: el kill-switch vive en /sw.js (update check del browser, sin pasar por el SW).
+          Si ya cargó HTML de NJ, desregistrar por las dudas.
+        */}
         <script
           dangerouslySetInnerHTML={{
             __html: `
@@ -105,6 +109,9 @@ export default function RootLayout({
         <CatalogInteractionTracker />
         <MetaPixelLoader />
         <ExperienceSync />
+        <div data-fyl-meta-iab-ready="1">
+          <MetaInAppBrowserNotice />
+        </div>
         <ProfileGateProvider>
           {/* Header needs Suspense because SearchBar uses useSearchParams */}
           <Suspense fallback={<HeaderFallback />}>

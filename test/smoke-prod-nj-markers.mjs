@@ -99,6 +99,18 @@ const MARKERS = [
     expect: "Pixel de Meta",
   },
   {
+    name: "NJ: kill-switch Service Worker legacy en /sw.js",
+    path: "/sw.js",
+    kind: "html",
+    expect: "registration.unregister",
+  },
+  {
+    name: "NJ: aviso Abrir en navegador para Facebook/Instagram IAB",
+    path: "/",
+    kind: "html",
+    expect: "data-fyl-meta-iab-ready",
+  },
+  {
     name: "Admin: Peso y medidas del producto (alto/ancho/largo/peso)",
     path: "/admin/products.html",
     kind: "html",

@@ -17,7 +17,7 @@
 | `/catalogo?sku=X` → `/producto/X` | Vigente |
 | `nj-gonzidel.vercel.app` | Apunta a `dpl_7ThsQQFPhFuWLXQoVrwLhaYroncr` (mismo deploy que `www`, sin `alias set`). |
 | Dónde vive el código | La TV publicada en `9565d08` se integra en `nj-main` por el [PR #47](https://github.com/gonzidel/catalogo-definitivo/pull/47). Firebase y SQL sin cambios. |
-| Admin legacy (Firebase `catalogo-fyl-test`, sirve `app.fylmoda.com.ar`) | **Última publicación 2026-12-19:** desde `feat/caja-manual-filas-color` @ `8f24a3f` (caja manual: filas por color, miniatura, precio tarjeta +24% como dato; extras % se aplican al elegir tarjeta). Contiene `origin/nj-main` @ `4bd4df2`. check-live OK (239). Smoke OK. Rollback: Firebase Hosting → historial → versión anterior (`11d9c23` / hoja de ruta). Vive solo en `feat/caja-manual-filas-color` hasta merge a `nj-main`. Antes: **2026-12-17 (tarde)** `11d9c23`. Antes: **2026-12-17** `aabc52b`. Antes: **2026-12-12** `e60b05b`. |
+| Admin legacy (Firebase `catalogo-fyl-test`, sirve `app.fylmoda.com.ar`) | **Última publicación 2026-12-19:** desde `feat/caja-manual-filas-color` @ `8f24a3f` (caja manual: filas por color, miniatura, precio tarjeta +24% como dato; extras % se aplican al elegir tarjeta). Contiene `origin/nj-main` @ `4bd4df2`. check-live OK (239). Smoke OK. Rollback: Firebase Hosting → historial → versión anterior (`11d9c23` / hoja de ruta). Integrado en `nj-main` por el [PR #51](https://github.com/gonzidel/catalogo-definitivo/pull/51) (`c5ea18e`). Antes: **2026-12-17 (tarde)** `11d9c23`. Antes: **2026-12-17** `aabc52b`. Antes: **2026-12-12** `e60b05b`. |
 
 ## Funcionalidades que cualquier deploy debe conservar
 
@@ -59,13 +59,13 @@
 | 31 | NJ `/admin/conciliacion-reembolso`: en pendientes, Devolución (pregunta si reingresa stock; SQL `426`) y Rendido (sale de la lista sin planilla, sin stock y sin sumar plata; SQL `427`). Nota Obsidian 85. | `1c30ea7`, `fb349f5`, `e6258a5`, `f0b74ad`, `61055c4` | `feat/conciliacion-boton-devolucion` → `nj-main` (PR #46) | Manual logueado (botones Devolución y Rendido). El smoke HTTP no entra a `/admin` NJ |
 | 32 | TV local `/tv-fyl-7k3q` con publicaciones del día por color, promociones, ofertas recientes, flechas y Radio FyL opcional con `?radio=elevator`. Sin parámetro mantiene YouTube. | `5b81a7b` … `9565d08` | `feat/tv-vidriera-43` | Sí, `asymmetric-9` |
 | 33 | Admin `/admin/sent-orders.html`: editar enviado guarda envío/descuento/extras sin productos nuevos (SQL `423`); ticket/rótulo restan promos 2x; UI Extra Especial. Hoja de ruta / lista guardada (SEDE etc.) recalcula totales en vivo al ver/imprimir (`loadSavedListOrdersWithLiveTotals`). | `6521bf0`, `11d9c23`, merge `8552277` | `fix/sent-orders-extras-promo-reprint` → `nj-main` (PR #48) | Sí (`getOffersAndPromotionsForSentOrder`, `special-extra-name`, `loadSavedListOrdersWithLiveTotals`) |
-| 34 | Admin `/admin/public-sales.html` (y caja 2/3): carga manual en filas por color con hex y miniatura; debajo del precio de venta, dato chico de precio con tarjeta (+24%). Extra % pregunta tarjeta y aplica al confirmar. | `8f24a3f` | `feat/caja-manual-filas-color` (aún no en `nj-main`) | Sí (`manual-product-card-price`, `MANUAL_CARD_SURCHARGE_PCT`) |
+| 34 | Admin `/admin/public-sales.html` (y caja 2/3): carga manual en filas por color con hex y miniatura; debajo del precio de venta, dato chico de precio con tarjeta (+24%). Extra % pregunta tarjeta y aplica al confirmar. | `8f24a3f`, merge `c5ea18e` | `feat/caja-manual-filas-color` → `nj-main` (PR #51) | Sí (`manual-product-card-price`, `MANUAL_CARD_SURCHARGE_PCT`) |
 
 Cada vez que una funcionalidad llega a producción: agregar fila acá **y** su marcador en `test/smoke-prod-nj-markers.mjs`.
 
 ## Rama que reúne todo
 
-`nj-main` reúne las filas 1–33 y los afiches de `2041b8c` (PR #47 + PR #48). La fila 34 (caja manual) está publicada en el admin desde `feat/caja-manual-filas-color` @ `8f24a3f` y todavía no está en `nj-main`. Antes de desplegar NJ, verificar que la rama contiene el commit publicado `9565d08`. Antes de desplegar el admin, la rama tiene que contener `8f24a3f` o se borra la caja nueva.
+`nj-main` reúne las filas 1–34 y los afiches de `2041b8c` (PR #47 + PR #48 + PR #51). Antes de desplegar NJ, verificar que la rama contiene el commit publicado `9565d08`. Antes de desplegar el admin, la rama tiene que contener `8f24a3f` o se borra la caja nueva.
 
 ## Antes de publicar (resumen; el detalle está en la regla)
 

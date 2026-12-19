@@ -662,8 +662,11 @@ const manualProductInfo = document.getElementById("manual-product-info");
 const manualProductName = document.getElementById("manual-product-name");
 const manualProductOfferInfo = document.getElementById("manual-product-offer-info");
 const manualProductPrice = document.getElementById("manual-product-price");
+const manualProductCardPrice = document.getElementById("manual-product-card-price");
+const MANUAL_CARD_SURCHARGE_PCT = 24;
 const manualColorButtons = document.getElementById("manual-color-buttons");
 const manualSizeButtons = document.getElementById("manual-size-buttons");
+const manualProductThumb = document.getElementById("manual-product-thumb");
 const manualLoadBtn = document.getElementById("manual-load-btn");
 const autocompleteDropdown = document.getElementById("autocomplete-dropdown");
 const extraNumericInput = document.getElementById("extra-numeric");
@@ -806,8 +809,134 @@ function decorateManualColorButton(btn, qty) {
 
 function refreshManualColorBadges() {
   if (!manualColorButtons) return;
-  manualColorButtons.querySelectorAll(".color-btn").forEach((btn) => {
+  manualColorButtons.querySelectorAll(".manual-color-chip, .color-btn").forEach((btn) => {
     decorateManualColorButton(btn, getColorPendingQty(btn.dataset.color));
+  });
+}
+
+let manualColorsHexCache = null;
+let manualLoadVersion = 0;
+let manualStockReady = false;
+let manualEnrichPromise = Promise.resolve();
+let resolveManualEnrich = null;
+
+function beginManualEnrichWait() {
+  manualStockReady = false;
+  manualEnrichPromise = new Promise((resolve) => {
+    resolveManualEnrich = resolve;
+  });
+}
+
+function finishManualEnrichWait() {
+  manualStockReady = true;
+  if (resolveManualEnrich) {
+    resolveManualEnrich();
+    resolveManualEnrich = null;
+  }
+}
+
+function manualColorTextOn(hex) {
+  const raw = String(hex || "").replace("#", "").trim();
+  const full = raw.length === 3 ? raw.split("").map((c) => c + c).join("") : raw;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return "#fff";
+  const r = parseInt(full.slice(0, 2), 16);
+  const g = parseInt(full.slice(2, 4), 16);
+  const b = parseInt(full.slice(4, 6), 16);
+  return (r * 299 + g * 587 + b * 114) / 1000 >= 160 ? "#222" : "#fff";
+}
+
+async function getManualColorsHexMap() {
+  if (manualColorsHexCache) return manualColorsHexCache;
+  const { data } = await supabase.from("colors").select("name, hex_color");
+  const map = new Map();
+  (data || []).forEach((row) => {
+    const key = String(row.name || "").trim().toLowerCase();
+    if (key && row.hex_color) map.set(key, String(row.hex_color).trim());
+  });
+  manualColorsHexCache = map;
+  return map;
+}
+
+function firstProductImageUrl(imagen) {
+  if (!imagen) return "";
+  if (Array.isArray(imagen)) return String(imagen[0] || "").trim();
+  return String(imagen).trim();
+}
+
+async function fetchManualProductThumbUrl(productId, variantIds) {
+  try {
+    const { data: productData } = await supabase
+      .from("products")
+      .select("imagen")
+      .eq("id", productId)
+      .maybeSingle();
+    const fromProduct = firstProductImageUrl(productData?.imagen);
+    if (fromProduct) return reservaCloudinaryUrl(fromProduct, 80);
+  } catch (_) {
+    /* miniatura opcional */
+  }
+  if (!variantIds?.length) return "";
+  const { data } = await supabase
+    .from("variant_images")
+    .select("url, position")
+    .in("variant_id", variantIds)
+    .order("position", { ascending: true })
+    .limit(1);
+  const url = data?.[0]?.url;
+  return url ? reservaCloudinaryUrl(url, 80) : "";
+}
+
+function applyManualProductThumb(url, version) {
+  if (!manualProductThumb || version !== manualLoadVersion) return;
+  if (!url) {
+    manualProductThumb.hidden = true;
+    manualProductThumb.removeAttribute("src");
+    return;
+  }
+  manualProductThumb.onload = () => {
+    if (version === manualLoadVersion) manualProductThumb.hidden = false;
+  };
+  manualProductThumb.onerror = () => {
+    manualProductThumb.hidden = true;
+  };
+  manualProductThumb.src = url;
+}
+
+function findManualVariant(color, size) {
+  return manualCurrentVariants.find(
+    (v) => v.color === color && normalizeSize(v.size) === normalizeSize(size)
+  );
+}
+
+function getManualPendingRow(color, size) {
+  const ns = normalizeSize(size);
+  for (const row of manualPending.values()) {
+    if (row.color === color && normalizeSize(row.size) === ns) return row;
+  }
+  return null;
+}
+
+function getManualAvailableStock(variant) {
+  if (!variant?.stockData) {
+    return { general: 0, ventaPublico: 0, total: 0, ready: false };
+  }
+  const reserved = getReservedInSaleForVariantSize(variant.id, variant.size);
+  const general = Math.max(0, (variant.stockData.general?.stock || 0) - reserved.general);
+  const ventaPublico = Math.max(0, (variant.stockData.ventaPublico?.stock || 0) - reserved.ventaPublico);
+  return { general, ventaPublico, total: general + ventaPublico, ready: true };
+}
+
+function applyManualColorChipStyle(chip, color) {
+  const hex = manualColorsHexCache?.get(String(color || "").trim().toLowerCase()) || "#CD844D";
+  chip.style.background = hex;
+  chip.style.borderColor = hex;
+  chip.style.color = manualColorTextOn(hex);
+}
+
+function refreshManualColorChipStyles() {
+  if (!manualColorButtons) return;
+  manualColorButtons.querySelectorAll(".manual-color-chip").forEach((chip) => {
+    applyManualColorChipStyle(chip, chip.dataset.color);
   });
 }
 
@@ -1786,22 +1915,40 @@ function updatePaymentMethodIndicator() {
   }
 }
 
-// Event listener para campo de extra porcentual
-if (extraPercentageInput) {
-  extraPercentageInput.addEventListener("blur", async () => {
-    const value = extraPercentageInput.value.trim();
-    if (value && !isNaN(value) && parseFloat(value) !== 0) {
+let extrasApplyInFlight = false;
+
+async function applyExtrasAfterPaymentChoice() {
+  if (extrasApplyInFlight) return;
+  extrasApplyInFlight = true;
+  try {
+    const numericValue = extraNumericInput ? parseFloat(extraNumericInput.value.trim()) : 0;
+    const percentageValue = extraPercentageInput ? parseFloat(extraPercentageInput.value.trim()) : 0;
+    const hasNumeric = numericValue && !isNaN(numericValue);
+    const hasPercentage = percentageValue && !isNaN(percentageValue);
+    if (!hasNumeric && !hasPercentage) {
+      await applyExtras();
+      return;
+    }
+    if (hasPercentage) {
+      const productItems = saleItems.filter((item) => !item.isExtra);
+      if (productItems.length === 0) {
+        await applyExtras();
+        return;
+      }
       await askPaymentMethod();
     }
-  });
+    await applyExtras();
+  } finally {
+    extrasApplyInFlight = false;
+  }
+}
 
-  extraPercentageInput.addEventListener("keypress", async (e) => {
+// Enter en extra %: misma acción que Aplicar Extras (pregunta tarjeta y aplica)
+if (extraPercentageInput) {
+  extraPercentageInput.addEventListener("keydown", async (e) => {
     if (e.key === "Enter") {
       e.preventDefault();
-      const value = extraPercentageInput.value.trim();
-      if (value && !isNaN(value) && parseFloat(value) !== 0) {
-        await askPaymentMethod();
-      }
+      await applyExtrasAfterPaymentChoice();
     }
   });
 }
@@ -1923,7 +2070,7 @@ async function addSpecialExtra() {
 // Event listener para botón aplicar extras
 if (applyExtrasBtn) {
   applyExtrasBtn.addEventListener("click", async () => {
-    await applyExtras();
+    await applyExtrasAfterPaymentChoice();
   });
 }
 
@@ -2014,13 +2161,19 @@ async function searchManualProduct() {
 
 // Cargar variantes del producto para modo manual
 async function loadManualProductVariants(productId) {
+  const loadVersion = ++manualLoadVersion;
   try {
     // Nuevo producto: invalidar renders async previos y limpiar UI de talles/cantidades
-    // (si no, manualSelectedColor sigue seteado y renderManualColorButtons no vuelve a llamar renderManualSizeButtons)
     renderManualSizeButtonsVersion++;
     clearManualPending();
     manualSelectedColor = null;
+    beginManualEnrichWait();
     if (manualSizeButtons) manualSizeButtons.innerHTML = "";
+    if (manualColorButtons) manualColorButtons.innerHTML = "";
+    if (manualProductThumb) {
+      manualProductThumb.hidden = true;
+      manualProductThumb.removeAttribute("src");
+    }
     if (manualLoadBtn) manualLoadBtn.disabled = true;
 
     // Cargar variantes (sin size, ya que los talles están en variant_sizes)
@@ -2043,8 +2196,10 @@ async function loadManualProductVariants(productId) {
       .in("products.status", ["active", "pending_stock", "draft"]); // Incluir productos activos, con stock pendiente y en borrador
 
     if (error) throw error;
+    if (loadVersion !== manualLoadVersion) return;
 
     if (!variants || variants.length === 0) {
+      finishManualEnrichWait();
       showMessage("No se encontraron variantes para este producto. Verificá el estado del producto.", "error");
       return;
     }
@@ -2107,17 +2262,24 @@ async function loadManualProductVariants(productId) {
     // Mostrar información básica inmediatamente (sin esperar datos adicionales)
     manualProductName.textContent = manualCurrentProduct.name;
     const firstVariant = manualCurrentVariants[0];
-    manualProductPrice.textContent = `$${firstVariant.price.toLocaleString('es-AR')}`;
+    setManualProductPriceDisplay(firstVariant.price);
     if (manualProductInfo) {
       manualProductInfo.style.display = "flex";
     }
 
-    // No pintar colores/talles aquí: evita doble render (2.ª pasada vacía innerHTML de talles → parpadeo).
-    // Se llama a renderManualColorButtons() una sola vez tras enriquecer precios/stock.
+    // Pintar filas/talles ya; stock, hex y miniatura llegan después.
+    await renderManualColorButtons();
+    if (loadVersion !== manualLoadVersion) return;
 
     const allVariantIds = [
       ...new Set(manualCurrentVariants.map((v) => v.id).filter(Boolean)),
     ];
+    void getManualColorsHexMap().then(() => {
+      if (loadVersion === manualLoadVersion) refreshManualColorChipStyles();
+    });
+    void fetchManualProductThumbUrl(manualCurrentProduct.id, allVariantIds).then((url) => {
+      applyManualProductThumb(url, loadVersion);
+    });
     const colorsForOffers = [
       ...new Set(manualCurrentVariants.map((v) => v.color).filter(Boolean)),
     ];
@@ -2258,113 +2420,104 @@ async function loadManualProductVariants(productId) {
       );
     }
 
+    if (loadVersion !== manualLoadVersion) return;
+
     // Actualizar precio e información de oferta con datos reales después de cargar
     const updatedFirstVariant = manualCurrentVariants[0];
     const firstVariantEffectivePrice = updatedFirstVariant.effectivePrice || updatedFirstVariant.price;
-    manualProductPrice.textContent = `$${firstVariantEffectivePrice.toLocaleString('es-AR')}`;
+    setManualProductPriceDisplay(firstVariantEffectivePrice);
     updateProductOfferDisplay(updatedFirstVariant, manualProductOfferInfo);
 
-    // Re-renderizar colores con datos actualizados
-    await renderManualColorButtons();
+    finishManualEnrichWait();
+    refreshManualSizeStockUi();
   } catch (error) {
+    if (loadVersion === manualLoadVersion) finishManualEnrichWait();
     console.error("Error cargando variantes manuales:", error);
     showMessage("Error al cargar variantes: " + error.message, "error");
   }
 }
 
-// Renderizar botones de colores para modo manual
+// Renderizar filas de color + talles para modo manual (todos los colores a la vez)
 async function renderManualColorButtons() {
-  const colors = [...new Set(manualCurrentVariants.map(v => v.color).filter(Boolean))];
-
   if (!manualColorButtons) return;
+  const version = ++renderManualSizeButtonsVersion;
+  const colors = [...new Set(manualCurrentVariants.map((v) => v.color).filter(Boolean))];
   manualColorButtons.innerHTML = "";
 
-  colors.forEach(color => {
+  colors.forEach((color) => {
     const variantsForColor = manualCurrentVariants.filter((v) => v.color === color);
     const labelSuffix = variantsForColor.some((v) => v.active === false) ? " (inact.)" : "";
-    const btn = document.createElement("button");
-    btn.className = "color-btn";
-    btn.dataset.color = color;
-    btn.textContent = color + labelSuffix;
-    btn.style.padding = "10px 20px";
-    btn.style.fontSize = "14px";
-    btn.style.minWidth = "88px";
-    btn.style.whiteSpace = "nowrap";
-    btn.style.textAlign = "center";
-    btn.style.display = "flex";
-    btn.style.alignItems = "center";
-    btn.style.justifyContent = "center";
-    btn.addEventListener("click", async () => {
-      document.querySelectorAll("#manual-color-buttons .color-btn").forEach(b => {
-        b.classList.remove("active");
-        b.style.color = ""; // Resetear color para que use el CSS
-      });
-      btn.classList.add("active");
-      manualSelectedColor = color;
-      syncManualViewFromPending(color);
+    const row = document.createElement("div");
+    row.className = "manual-color-row";
+    row.dataset.color = color;
 
-      // Actualizar precio e información de oferta para el color seleccionado
-      const variantsByColor = manualCurrentVariants.filter(v => v.color === color);
-      if (variantsByColor.length > 0) {
-        const firstVariant = variantsByColor[0];
-        const effectivePrice = firstVariant.effectivePrice || firstVariant.price;
-        manualProductPrice.textContent = `$${effectivePrice.toLocaleString('es-AR')}`;
-        updateProductOfferDisplay(firstVariant, manualProductOfferInfo);
-      }
+    const chip = document.createElement("div");
+    chip.className = "manual-color-chip color-btn";
+    chip.dataset.color = color;
+    chip.textContent = color + labelSuffix;
+    applyManualColorChipStyle(chip, color);
+    decorateManualColorButton(chip, getColorPendingQty(color));
 
-      await renderManualSizeButtons();
-      refreshManualColorBadges();
+    const sizesWrap = document.createElement("div");
+    sizesWrap.style.display = "flex";
+    sizesWrap.style.gap = "4px";
+    sizesWrap.style.flexWrap = "wrap";
+
+    const sizes = [...new Set(variantsForColor.map((v) => v.size).filter(Boolean))].sort((a, b) => {
+      const numA = parseFloat(a) || 0;
+      const numB = parseFloat(b) || 0;
+      return numA - numB;
     });
-    decorateManualColorButton(btn, getColorPendingQty(color));
-    manualColorButtons.appendChild(btn);
+
+    sizes.forEach((size) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "size-btn size-pending";
+      btn.dataset.color = color;
+      btn.dataset.size = size;
+      btn.textContent = size;
+      btn.style.width = "40px";
+      btn.style.height = "40px";
+      btn.style.fontSize = "14px";
+      btn.addEventListener("click", () => {
+        void handleManualSizeClick(color, size);
+      });
+      sizesWrap.appendChild(btn);
+    });
+
+    row.appendChild(chip);
+    row.appendChild(sizesWrap);
+    manualColorButtons.appendChild(row);
   });
 
-  // Siempre refrescar talles al reconstruir colores (nuevo producto o 2.ª pasada tras enriquecer variantes).
-  // Antes solo se llamaba con !manualSelectedColor: al buscar otro producto el color seguía seteado y los cuadros quedaban del producto anterior.
-  if (colors.length > 0) {
-    if (!manualSelectedColor || !colors.includes(manualSelectedColor)) {
-      manualSelectedColor = colors[0];
-    }
-    document.querySelectorAll("#manual-color-buttons .color-btn").forEach((b) => {
-      b.classList.toggle("active", b.dataset.color === manualSelectedColor);
-    });
-
-    const variantsByColor = manualCurrentVariants.filter((v) => v.color === manualSelectedColor);
-    if (variantsByColor.length > 0) {
-      const firstVariant = variantsByColor[0];
-      const effectivePrice = firstVariant.effectivePrice || firstVariant.price;
-      manualProductPrice.textContent = `$${effectivePrice.toLocaleString("es-AR")}`;
-      updateProductOfferDisplay(firstVariant, manualProductOfferInfo);
-    }
-
-    await renderManualSizeButtons();
-    refreshManualColorBadges();
-  }
+  if (version !== renderManualSizeButtonsVersion) return;
+  refreshManualSizeStockUi();
+  updateManualLoadButton();
 }
 
-// Actualizar un botón de talle específico sin recrear toda la lista
-function updateManualSizeButton(size, generalStock, ventaPublicoStock, totalStock) {
-  if (!manualSizeButtons) return;
-  
-  const btn = manualSizeButtons.querySelector(`[data-size="${size}"]`);
+function paintManualSizeButton(btn, color, size) {
   if (!btn) return;
-  
-  const quantity = manualSelectedSizes[size] || 0;
-  const source = manualSelectedSizesSource[size] || { ventaPublico: 0, general: 0 };
-  
-  // Actualizar clases CSS según stock y cantidad
+  const variant = findManualVariant(color, size);
+  const stock = getManualAvailableStock(variant);
+  const pending = getManualPendingRow(color, size);
+  const quantity = pending?.quantity || 0;
+  const source = pending?.source || { ventaPublico: 0, general: 0 };
+
   btn.className = "size-btn";
-  if (totalStock === 0) {
+  if (!stock.ready) {
+    btn.classList.add("size-pending");
+  } else if (stock.total === 0) {
     btn.classList.add("size-zero");
-  } else if (ventaPublicoStock > 0 && source.general === 0) {
+  } else if (source.general > 0) {
+    btn.classList.add("size-green");
+  } else if (stock.ventaPublico > 0 && source.general === 0) {
     btn.classList.add("size-available");
-  } else if (generalStock > 0 || source.general > 0) {
+  } else if (stock.general > 0) {
     btn.classList.add("size-green");
   } else {
     btn.classList.add("size-zero");
   }
-  
-  // Actualizar o crear contador
+
   let counter = btn.querySelector(".size-counter");
   if (quantity > 0) {
     if (!counter) {
@@ -2375,12 +2528,11 @@ function updateManualSizeButton(size, generalStock, ventaPublicoStock, totalStoc
       counter.style.fontSize = "11px";
       btn.appendChild(counter);
     }
-    counter.textContent = quantity;
+    counter.textContent = String(quantity);
   } else if (counter) {
     counter.remove();
   }
-  
-  // Actualizar o crear botón de decremento
+
   let decrementBtn = btn.querySelector(".size-decrement");
   if (quantity > 0) {
     if (!decrementBtn) {
@@ -2391,61 +2543,9 @@ function updateManualSizeButton(size, generalStock, ventaPublicoStock, totalStoc
       decrementBtn.style.width = "16px";
       decrementBtn.style.height = "16px";
       decrementBtn.style.fontSize = "12px";
-      decrementBtn.addEventListener("click", async (e) => {
+      decrementBtn.addEventListener("click", (e) => {
         e.stopPropagation();
-        if (manualSelectedSizes[size] > 0) {
-          manualSelectedSizes[size]--;
-          if (manualSelectedSizesSource[size]) {
-            decrementStockSourceLifo(manualSelectedSizesSource[size]);
-            if (
-              manualSelectedSizesSource[size].ventaPublico === 0 &&
-              manualSelectedSizesSource[size].general === 0
-            ) {
-              delete manualSelectedSizesSource[size];
-            }
-          }
-          if (manualSelectedSizes[size] === 0) {
-            delete manualSelectedSizes[size];
-            delete manualSelectedSizesSource[size];
-            delete manualSelectedSizesConfirmedWithoutStock[size];
-            delete manualSelectedSizesReason[size];
-          }
-          syncPendingFromCurrentSize(size);
-          // Obtener stock actualizado para este talle (comparar talles normalizados para evitar fallos por formato)
-          const variant = manualCurrentVariants.find(v => v.color === manualSelectedColor && normalizeSize(v.size) === normalizeSize(size));
-          if (variant) {
-            const whU = await getWarehousesCached();
-            const generalWarehouseId = whU?.generalId ?? null;
-            const ventaPublicoWarehouseId = whU?.ventaPublicoId ?? null;
-            let genStock = 0;
-            let ventaStock = 0;
-            if (generalWarehouseId && ventaPublicoWarehouseId) {
-              const normalizedSize = normalizeSize(size);
-
-              const { data: sizeWarehouseStocks } = await supabase
-                .from("variant_size_warehouse_stock")
-                .select("size, warehouse_id, stock_qty")
-                .eq("variant_id", variant.id)
-                .in("warehouse_id", [generalWarehouseId, ventaPublicoWarehouseId]);
-              if (sizeWarehouseStocks) {
-                sizeWarehouseStocks.forEach(sws => {
-                  const swsNormalizedSize = normalizeSize(sws.size);
-                  if (swsNormalizedSize !== normalizedSize) return;
-
-                  if (sws.warehouse_id === generalWarehouseId) {
-                    genStock = sws.stock_qty || 0;
-                  } else if (sws.warehouse_id === ventaPublicoWarehouseId) {
-                    ventaStock = sws.stock_qty || 0;
-                  }
-                });
-              }
-            }
-            updateManualSizeButton(size, genStock, ventaStock, genStock + ventaStock);
-          } else {
-            updateManualSizeButton(size, 0, 0, 0);
-          }
-          updateManualLoadButton();
-        }
+        handleManualSizeDecrement(color, size);
       });
       btn.appendChild(decrementBtn);
     }
@@ -2454,411 +2554,184 @@ function updateManualSizeButton(size, generalStock, ventaPublicoStock, totalStoc
   }
 }
 
-// Renderizar botones de talles para modo manual
-async function renderManualSizeButtons() {
-  // Incrementar versión para cancelar renderizados anteriores
-  const currentVersion = ++renderManualSizeButtonsVersion;
-  
-  if (!manualSelectedColor || !manualSizeButtons) return;
-
-  const variantsByColor = manualCurrentVariants.filter(v => v.color === manualSelectedColor);
-  const sizes = [...new Set(variantsByColor.map(v => v.size).filter(Boolean))].sort((a, b) => {
-    const numA = parseFloat(a) || 0;
-    const numB = parseFloat(b) || 0;
-    return numA - numB;
+function refreshManualSizeStockUi() {
+  if (!manualColorButtons) return;
+  manualColorButtons.querySelectorAll(".size-btn").forEach((btn) => {
+    paintManualSizeButton(btn, btn.dataset.color, btn.dataset.size);
   });
+}
 
-  // Verificar versión antes de modificar DOM
-  if (currentVersion !== renderManualSizeButtonsVersion) return;
-  manualSizeButtons.innerHTML = "";
+function updateManualSizeButton(size, _generalStock, _ventaPublicoStock, _totalStock, color) {
+  if (!manualColorButtons) return;
+  const useColor = color || manualSelectedColor;
+  const btn = [...manualColorButtons.querySelectorAll(".size-btn")].find(
+    (el) => el.dataset.size === size && (!useColor || el.dataset.color === useColor)
+  );
+  if (btn) paintManualSizeButton(btn, btn.dataset.color, btn.dataset.size);
+}
 
-  const whManual = await getWarehousesCached();
-  let generalWarehouseId = whManual?.generalId ?? null;
-  let ventaPublicoWarehouseId = whManual?.ventaPublicoId ?? null;
+async function confirmManualNoStock(message) {
+  const modal = document.getElementById("no-stock-confirm-modal");
+  const confirmYes = document.getElementById("no-stock-confirm-yes");
+  const confirmNo = document.getElementById("no-stock-confirm-no");
+  if (!modal || !confirmYes || !confirmNo) {
+    showMessage(message, "error", 10000);
+    return false;
+  }
+  const modalMessage = modal.querySelector("p");
+  const original = modalMessage ? modalMessage.textContent : "";
+  if (modalMessage) modalMessage.textContent = message;
+  modal.classList.add("active");
+  const userConfirmed = await new Promise((resolve) => {
+    const handleYes = () => {
+      modal.classList.remove("active");
+      if (modalMessage) modalMessage.textContent = original || "Este producto no tiene stock disponible. ¿Está seguro de que desea agregarlo de todas formas?";
+      confirmYes.removeEventListener("click", handleYes);
+      confirmNo.removeEventListener("click", handleNo);
+      resolve(true);
+    };
+    const handleNo = () => {
+      modal.classList.remove("active");
+      if (modalMessage) modalMessage.textContent = original || "Este producto no tiene stock disponible. ¿Está seguro de que desea agregarlo de todas formas?";
+      confirmYes.removeEventListener("click", handleYes);
+      confirmNo.removeEventListener("click", handleNo);
+      resolve(false);
+    };
+    confirmYes.addEventListener("click", handleYes);
+    confirmNo.addEventListener("click", handleNo);
+  });
+  return userConfirmed;
+}
 
-  // Normalizar todos los tamaños antes de consultar usando la función global normalizeSize
-  const normalizedSizes = sizes.map(s => normalizeSize(s)).filter(Boolean);
-  
-  // Obtener todos los stocks por talle de una vez
-  const variantIds = variantsByColor.map(v => v.id).filter(Boolean);
-  const sizeStockMap = new Map(); // key: `${variantId}_${normalizedSize}`, value: { general, ventaPublico, total }
-  
-  if (variantIds.length > 0 && normalizedSizes.length > 0 && generalWarehouseId && ventaPublicoWarehouseId) {
-    // Consultar stock por talle desde variant_size_warehouse_stock para todos los talles
-    // IMPORTANTE: Normalizar los tamaños en la consulta usando una subconsulta o cargar todos y normalizar después
-    const { data: sizeWarehouseStocks, error: sizeError } = await supabase
-      .from("variant_size_warehouse_stock")
-      .select("variant_id, size, warehouse_id, stock_qty")
-      .in("variant_id", variantIds)
-      .in("warehouse_id", [generalWarehouseId, ventaPublicoWarehouseId]);
-    
-    if (!sizeError && sizeWarehouseStocks && sizeWarehouseStocks.length > 0) {
-      // Filtrar y normalizar después de obtener los datos
-      sizeWarehouseStocks.forEach(sws => {
-        const normalizedSize = normalizeSize(sws.size);
-        if (!normalizedSize) return; // Saltar tamaños vacíos
-        
-        // Filtrar solo los tamaños que están en la lista de sizes normalizados
-        if (!normalizedSizes.includes(normalizedSize)) return;
-        
-        const key = `${sws.variant_id}_${normalizedSize}`;
-        if (!sizeStockMap.has(key)) {
-          sizeStockMap.set(key, { general: 0, ventaPublico: 0, total: 0 });
-        }
-        const stock = sizeStockMap.get(key);
-        
-        // IMPORTANTE: Si ya existe un valor, NO sumar, REEMPLAZAR
-        // (cada variante+talle+warehouse debería tener solo un registro)
-        if (sws.warehouse_id === generalWarehouseId) {
-          stock.general = sws.stock_qty || 0;
-        } else if (sws.warehouse_id === ventaPublicoWarehouseId) {
-          stock.ventaPublico = sws.stock_qty || 0;
-        }
-        stock.total = stock.general + stock.ventaPublico;
-      });
+function setManualProductPriceDisplay(amount) {
+  const price = Number(amount) || 0;
+  if (manualProductPrice) {
+    manualProductPrice.textContent = `$${price.toLocaleString("es-AR")}`;
+  }
+  if (manualProductCardPrice) {
+    const cardPrice = Math.round(price * (1 + MANUAL_CARD_SURCHARGE_PCT / 100));
+    manualProductCardPrice.textContent = price
+      ? `Tarjeta $${cardPrice.toLocaleString("es-AR")}`
+      : "";
+  }
+}
+
+function showManualColorPrice(color) {
+  const firstVariant = manualCurrentVariants.find((v) => v.color === color);
+  if (!firstVariant) return;
+  const effectivePrice = firstVariant.effectivePrice || firstVariant.price;
+  setManualProductPriceDisplay(effectivePrice);
+  updateProductOfferDisplay(firstVariant, manualProductOfferInfo);
+}
+
+async function handleManualSizeClick(color, size) {
+  const version = manualLoadVersion;
+  if (!manualStockReady) {
+    try {
+      await manualEnrichPromise;
+    } catch (_) {
+      /* el enrich ya mostró error */
     }
   }
+  if (version !== manualLoadVersion) return;
 
-  // Verificar versión después de consultas async
-  if (currentVersion !== renderManualSizeButtonsVersion) return;
+  const variant = findManualVariant(color, size);
+  if (!variant) return;
+  if (!hasCatalogPrice(variant.price)) {
+    showMessage(
+      catalogPriceGuardMessage(manualCurrentProduct?.name || variant.sku),
+      "error"
+    );
+    return;
+  }
 
-  sizes.forEach(size => {
-    // Normalizar el tamaño antes de buscar la variante
-    const normalizedSize = normalizeSize(size);
-    if (!normalizedSize) return; // Saltar tamaños vacíos
-    
-    // Buscar la variante usando tamaño normalizado
-    const variant = variantsByColor.find(v => {
-      const vNormalizedSize = normalizeSize(v.size);
-      return vNormalizedSize === normalizedSize;
-    });
-    if (!variant) return;
-    
-    // Obtener stock específico del talle desde el mapa usando el tamaño normalizado
-    const stockKey = `${variant.id}_${normalizedSize}`;
-    let totalStock = 0;
-    let generalStock = 0;
-    let ventaPublicoStock = 0;
-    
-    if (sizeStockMap.has(stockKey)) {
-      const sizeStock = sizeStockMap.get(stockKey);
-      generalStock = sizeStock.general || 0;
-      ventaPublicoStock = sizeStock.ventaPublico || 0;
-      totalStock = sizeStock.total || 0;
-    } else {
-      // Fallback: intentar buscar en el mapa con todas las variantes del mismo color
-      // para este tamaño (puede haber múltiples variantes con el mismo color pero diferentes IDs)
-      for (const [key, stock] of sizeStockMap.entries()) {
-        const [keyVariantId, keySize] = key.split('_');
-        if (keySize === normalizedSize && variantIds.includes(keyVariantId)) {
-          // Encontrar la variante correcta por ID
-          const matchingVariant = variantsByColor.find(v => v.id === keyVariantId);
-          if (matchingVariant && normalizeSize(matchingVariant.size) === normalizedSize) {
-            generalStock = stock.general || 0;
-            ventaPublicoStock = stock.ventaPublico || 0;
-            totalStock = stock.total || 0;
-            break;
-          }
-        }
-        }
-      }
+  showManualColorPrice(color);
+  manualSelectedColor = color;
 
-    const reservedInSale = getReservedInSaleForVariantSize(variant.id, size);
-    generalStock = Math.max(0, generalStock - reservedInSale.general);
-    ventaPublicoStock = Math.max(0, ventaPublicoStock - reservedInSale.ventaPublico);
-    totalStock = generalStock + ventaPublicoStock;
+  const stock = getManualAvailableStock(variant);
+  const pending = getManualPendingRow(color, size);
+  const currentQty = pending?.quantity || 0;
+  const currentSource = pending?.source || { ventaPublico: 0, general: 0 };
 
-    // Plan 2: no usar variant_sizes como fallback operativo por talle.
+  if (returnMode.checked) {
+    const nextSource = {
+      ventaPublico: currentSource.ventaPublico || 0,
+      general: currentSource.general || 0,
+    };
+    setManualPendingForSize(variant, size, currentQty + 1, nextSource, false, null);
+    refreshManualSizeStockUi();
+    updateManualLoadButton();
+    return;
+  }
 
-    const btn = document.createElement("button");
-    btn.className = "size-btn";
-    btn.setAttribute("data-size", size);
-    btn.textContent = size;
-    btn.style.width = "40px";
-    btn.style.height = "40px";
-    btn.style.fontSize = "14px";
+  if (stock.total > 0 && currentQty < stock.total) {
+    const nextSource = {
+      ventaPublico: currentSource.ventaPublico || 0,
+      general: currentSource.general || 0,
+    };
+    const remainingVentaPublico = Math.max(0, stock.ventaPublico - nextSource.ventaPublico);
+    const remainingGeneral = Math.max(0, stock.general - nextSource.general);
+    if (remainingVentaPublico > 0) nextSource.ventaPublico++;
+    else if (remainingGeneral > 0) nextSource.general++;
+    setManualPendingForSize(
+      variant,
+      size,
+      currentQty + 1,
+      nextSource,
+      !!pending?.confirmedWithoutStock,
+      pending?.reason || null
+    );
+    refreshManualSizeStockUi();
+    updateManualLoadButton();
+    return;
+  }
 
-    // Mostrar contador si hay cantidad seleccionada
-    const quantity = manualSelectedSizes[size] || 0;
-    const source = manualSelectedSizesSource[size] || { ventaPublico: 0, general: 0 };
+  const message =
+    stock.total > 0
+      ? `Stock máximo alcanzado para talle ${size}. Disponible: ${stock.total} (Venta Público: ${stock.ventaPublico}, General: ${stock.general}). ¿Desea agregarlo de todas formas? (Útil en caso de mal conteo de stock)`
+      : "Este producto no tiene stock disponible. ¿Está seguro de que desea agregarlo de todas formas?";
+  const userConfirmed = await confirmManualNoStock(message);
+  if (!userConfirmed || version !== manualLoadVersion) return;
+  setManualPendingForSize(
+    variant,
+    size,
+    currentQty + 1,
+    { ventaPublico: 0, general: 0 },
+    true,
+    readAndClearNoStockReasonInput()
+  );
+  refreshManualSizeStockUi();
+  updateManualLoadButton();
+}
 
-    // Determinar color del botón según stock disponible y fuente actual
-    // IMPORTANTE: Si ya se está usando stock de general, el botón debe ser verde
-    if (totalStock === 0) {
-      btn.classList.add("size-zero");
-    } else if (source.general > 0) {
-      // Ya se está usando stock de general, botón verde
-      btn.classList.add("size-green");
-    } else if (ventaPublicoStock > 0 && source.general === 0) {
-      // Hay stock en venta-publico y no se está usando general, botón marrón
-      btn.classList.add("size-available");
-    } else if (generalStock > 0) {
-      // Solo hay stock en general, botón verde
-      btn.classList.add("size-green");
-    } else {
-      btn.classList.add("size-zero");
-    }
-    if (quantity > 0) {
-      const counter = document.createElement("div");
-      counter.className = "size-counter";
-      counter.textContent = quantity;
-      counter.style.width = "18px";
-      counter.style.height = "18px";
-      counter.style.fontSize = "11px";
-      btn.appendChild(counter);
-    }
+function handleManualSizeDecrement(color, size) {
+  const variant = findManualVariant(color, size);
+  const pending = getManualPendingRow(color, size);
+  if (!variant || !pending || pending.quantity <= 0) return;
+  const nextQty = pending.quantity - 1;
+  const nextSource = {
+    ventaPublico: pending.source?.ventaPublico || 0,
+    general: pending.source?.general || 0,
+  };
+  decrementStockSourceLifo(nextSource);
+  if (nextQty <= 0) {
+    setManualPendingForSize(variant, size, 0, nextSource, false, null);
+  } else {
+    setManualPendingForSize(
+      variant,
+      size,
+      nextQty,
+      nextSource,
+      !!pending.confirmedWithoutStock,
+      pending.reason || null
+    );
+  }
+  refreshManualSizeStockUi();
+  updateManualLoadButton();
+}
 
-    // Agregar botón de decremento si hay cantidad seleccionada
-    if (quantity > 0) {
-      const decrementBtn = document.createElement("button");
-      decrementBtn.className = "size-decrement";
-      decrementBtn.textContent = "-";
-      decrementBtn.type = "button";
-      decrementBtn.style.width = "16px";
-      decrementBtn.style.height = "16px";
-      decrementBtn.style.fontSize = "12px";
-      decrementBtn.addEventListener("click", async (e) => {
-        e.stopPropagation();
-        if (manualSelectedSizes[size] > 0) {
-          manualSelectedSizes[size]--;
-          if (manualSelectedSizesSource[size]) {
-            decrementStockSourceLifo(manualSelectedSizesSource[size]);
-            if (
-              manualSelectedSizesSource[size].ventaPublico === 0 &&
-              manualSelectedSizesSource[size].general === 0
-            ) {
-              delete manualSelectedSizesSource[size];
-            }
-          }
-          if (manualSelectedSizes[size] === 0) {
-            delete manualSelectedSizes[size];
-            delete manualSelectedSizesSource[size];
-            delete manualSelectedSizesConfirmedWithoutStock[size];
-            delete manualSelectedSizesReason[size];
-          }
-          syncPendingFromCurrentSize(size);
-          updateManualSizeButton(size, generalStock, ventaPublicoStock, totalStock);
-          updateManualLoadButton();
-        }
-      });
-      btn.appendChild(decrementBtn);
-    }
-
-    // En modo devoluciones, todos los botones están disponibles sin límite de stock
-    if (returnMode.checked || totalStock > 0) {
-      btn.addEventListener("click", async () => {
-        if (!hasCatalogPrice(variant.price)) {
-          showMessage(
-            catalogPriceGuardMessage(manualCurrentProduct?.name || variant.sku),
-            "error"
-          );
-          return;
-        }
-
-        const currentQty = manualSelectedSizes[size] || 0;
-        const currentSource = manualSelectedSizesSource[size] || { ventaPublico: 0, general: 0 };
-
-        // En modo devoluciones, no hay límite de cantidad
-        if (returnMode.checked) {
-          manualSelectedSizes[size] = currentQty + 1;
-
-          // En devoluciones, no necesitamos rastrear la fuente del stock
-          // porque se agregará al stock de venta-publico
-          if (!manualSelectedSizesSource[size]) {
-            manualSelectedSizesSource[size] = { ventaPublico: 0, general: 0 };
-          }
-
-          syncPendingFromCurrentSize(size);
-          updateManualSizeButton(size, generalStock, ventaPublicoStock, totalStock);
-          updateManualLoadButton();
-        } else {
-          // Modo venta normal: verificar stock disponible
-          const totalStockAvailable = ventaPublicoStock + generalStock;
-
-          if (currentQty < totalStockAvailable) {
-            manualSelectedSizes[size] = currentQty + 1;
-
-            // Asignar a la fuente correcta (priorizar venta-publico)
-            if (!manualSelectedSizesSource[size]) {
-              manualSelectedSizesSource[size] = { ventaPublico: 0, general: 0 };
-            }
-
-            // Calcular cuánto stock queda disponible en cada almacén
-            const remainingVentaPublico = Math.max(0, ventaPublicoStock - currentSource.ventaPublico);
-            const remainingGeneral = Math.max(0, generalStock - currentSource.general);
-
-            if (remainingVentaPublico > 0) {
-              // Aún hay stock en venta-publico, usar de ahí
-              manualSelectedSizesSource[size].ventaPublico++;
-            } else if (remainingGeneral > 0) {
-              // Ya no hay en venta-publico, usar de general (el botón se volverá verde)
-              manualSelectedSizesSource[size].general++;
-            }
-
-            syncPendingFromCurrentSize(size);
-            updateManualSizeButton(size, generalStock, ventaPublicoStock, totalStock);
-            updateManualLoadButton();
-          } else {
-            // Stock máximo alcanzado: mostrar modal de confirmación
-            const modal = document.getElementById("no-stock-confirm-modal");
-            const confirmYes = document.getElementById("no-stock-confirm-yes");
-            const confirmNo = document.getElementById("no-stock-confirm-no");
-
-            if (!modal || !confirmYes || !confirmNo) {
-              showMessage(`Stock máximo alcanzado para talle ${size}. Disponible: ${totalStockAvailable} (Venta Público: ${ventaPublicoStock}, General: ${generalStock})`, "error", 10000);
-              return;
-            }
-
-            // Actualizar mensaje del modal para stock máximo alcanzado
-            const modalMessage = modal.querySelector("p");
-            if (modalMessage) {
-              modalMessage.textContent = `Stock máximo alcanzado para talle ${size}. Disponible: ${totalStockAvailable} (Venta Público: ${ventaPublicoStock}, General: ${generalStock}). ¿Desea agregarlo de todas formas? (Útil en caso de mal conteo de stock)`;
-            }
-
-            modal.classList.add("active");
-
-            // Esperar respuesta del usuario
-            const userConfirmed = await new Promise((resolve) => {
-              const handleYes = () => {
-                modal.classList.remove("active");
-                // Restaurar mensaje original del modal
-                const modalMessage = modal.querySelector("p");
-                if (modalMessage) {
-                  modalMessage.textContent = "Este producto no tiene stock disponible. ¿Está seguro de que desea agregarlo de todas formas?";
-                }
-                confirmYes.removeEventListener("click", handleYes);
-                confirmNo.removeEventListener("click", handleNo);
-                resolve(true);
-              };
-
-              const handleNo = () => {
-                modal.classList.remove("active");
-                // Restaurar mensaje original del modal
-                const modalMessage = modal.querySelector("p");
-                if (modalMessage) {
-                  modalMessage.textContent = "Este producto no tiene stock disponible. ¿Está seguro de que desea agregarlo de todas formas?";
-                }
-                confirmYes.removeEventListener("click", handleYes);
-                confirmNo.removeEventListener("click", handleNo);
-                resolve(false);
-              };
-
-              confirmYes.addEventListener("click", handleYes);
-              confirmNo.addEventListener("click", handleNo);
-            });
-
-            if (userConfirmed) {
-              // Agregar talle como si tuviera stock (para casos de mal conteo)
-              manualSelectedSizes[size] = currentQty + 1;
-              // Marcar que este talle fue confirmado para agregar sin stock
-              manualSelectedSizesConfirmedWithoutStock[size] = true;
-              // 343: motivo opcional escrito por el vendedor
-              manualSelectedSizesReason[size] = readAndClearNoStockReasonInput();
-
-              // SIEMPRE resetear a 0,0 cuando se confirma sin stock
-              // Esto indica que el usuario aceptó agregar sin descontar de ningún warehouse
-              manualSelectedSizesSource[size] = { ventaPublico: 0, general: 0 };
-
-              syncPendingFromCurrentSize(size);
-              updateManualSizeButton(size, generalStock, ventaPublicoStock, totalStock);
-              updateManualLoadButton();
-            }
-          }
-        }
-      });
-    } else {
-      // Botón sin stock: agregar event listener para mostrar confirmación
-      btn.addEventListener("click", async () => {
-        // Mostrar modal de confirmación
-        const modal = document.getElementById("no-stock-confirm-modal");
-        const confirmYes = document.getElementById("no-stock-confirm-yes");
-        const confirmNo = document.getElementById("no-stock-confirm-no");
-
-        if (!modal || !confirmYes || !confirmNo) {
-          console.error("Modal de confirmación sin stock no encontrado");
-          return;
-        }
-
-        modal.classList.add("active");
-
-        // Esperar respuesta del usuario
-        const userConfirmed = await new Promise((resolve) => {
-          const handleYes = () => {
-            modal.classList.remove("active");
-            confirmYes.removeEventListener("click", handleYes);
-            confirmNo.removeEventListener("click", handleNo);
-            resolve(true);
-          };
-
-          const handleNo = () => {
-            modal.classList.remove("active");
-            confirmYes.removeEventListener("click", handleYes);
-            confirmNo.removeEventListener("click", handleNo);
-            resolve(false);
-          };
-
-          confirmYes.addEventListener("click", handleYes);
-          confirmNo.addEventListener("click", handleNo);
-        });
-
-        if (userConfirmed) {
-          // Agregar talle como si tuviera stock
-          const currentQty = manualSelectedSizes[size] || 0;
-          manualSelectedSizes[size] = currentQty + 1;
-          // Marcar que este talle fue confirmado para agregar sin stock
-          manualSelectedSizesConfirmedWithoutStock[size] = true;
-          // 343: motivo opcional escrito por el vendedor
-          manualSelectedSizesReason[size] = readAndClearNoStockReasonInput();
-
-          // SIEMPRE resetear a 0,0 cuando se confirma sin stock
-          // Esto indica que el usuario aceptó agregar sin descontar de ningún warehouse
-          manualSelectedSizesSource[size] = { ventaPublico: 0, general: 0 };
-
-          syncPendingFromCurrentSize(size);
-          // Obtener stock para actualizar el botón
-          const variant = manualCurrentVariants.find(
-            (v) => v.color === manualSelectedColor && normalizeSize(v.size) === normalizeSize(size)
-          );
-          if (variant) {
-            const whM2 = await getWarehousesCached();
-            const generalWarehouseId = whM2?.generalId ?? null;
-            const ventaPublicoWarehouseId = whM2?.ventaPublicoId ?? null;
-            let genStock = 0;
-            let ventaStock = 0;
-            if (generalWarehouseId && ventaPublicoWarehouseId) {
-              // Normalizar el tamaño antes de consultar
-              const normalizedSize = normalizeSize(size);
-              
-              // Cargar todos los registros de stock para esta variante y normalizar después
-              const { data: sizeWarehouseStocks } = await supabase
-                .from("variant_size_warehouse_stock")
-                .select("size, warehouse_id, stock_qty")
-                .eq("variant_id", variant.id)
-                .in("warehouse_id", [generalWarehouseId, ventaPublicoWarehouseId]);
-              if (sizeWarehouseStocks) {
-                // Filtrar por tamaño normalizado después de obtener los datos
-                sizeWarehouseStocks.forEach(sws => {
-                  const swsNormalizedSize = normalizeSize(sws.size);
-                  if (swsNormalizedSize !== normalizedSize) return; // Saltar si no coincide después de normalizar
-                  
-                  if (sws.warehouse_id === generalWarehouseId) {
-                    genStock = sws.stock_qty || 0;
-                  } else if (sws.warehouse_id === ventaPublicoWarehouseId) {
-                    ventaStock = sws.stock_qty || 0;
-                  }
-                });
-              }
-            }
-            updateManualSizeButton(size, genStock, ventaStock, genStock + ventaStock);
-          }
-          updateManualLoadButton();
-        }
-      });
-    }
-
-    manualSizeButtons.appendChild(btn);
-  });
-
+async function renderManualSizeButtons() {
+  refreshManualSizeStockUi();
   updateManualLoadButton();
 }
 
@@ -3060,6 +2933,11 @@ if (manualLoadBtn) {
     if (manualProductInfo) {
       manualProductInfo.style.display = "none";
     }
+    if (manualProductThumb) {
+      manualProductThumb.hidden = true;
+      manualProductThumb.removeAttribute("src");
+    }
+    if (manualColorButtons) manualColorButtons.innerHTML = "";
     updateManualLoadButton();
     renderSaleList();
     await calculateTotals();

@@ -301,6 +301,20 @@ const MARKERS = [
     expect: "special-extra-name",
     admin: true,
   },
+  {
+    name: "Admin: caja manual muestra precio tarjeta bajo el de venta",
+    path: "/admin/public-sales.html",
+    kind: "html",
+    expect: "manual-product-card-price",
+    admin: true,
+  },
+  {
+    name: "Admin: caja manual calcula precio tarjeta +24%",
+    path: "/admin/public-sales.js",
+    kind: "html",
+    expect: "MANUAL_CARD_SURCHARGE_PCT",
+    admin: true,
+  },
 ];
 
 async function check(marker) {

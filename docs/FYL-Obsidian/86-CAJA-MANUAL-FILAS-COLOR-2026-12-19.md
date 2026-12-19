@@ -1,6 +1,6 @@
 # Caja manual: filas por color, miniatura y precio tarjeta (2026-12-19)
 
-**Clasificación:** TÉCNICA VERIFICADA. Publicado en el admin Firebase el 2026-12-19 desde `feat/caja-manual-filas-color` @ `8f24a3f`. Todavía no está en `nj-main`.
+**Clasificación:** TÉCNICA VERIFICADA. Publicado en el admin Firebase el 2026-12-19 desde `feat/caja-manual-filas-color` @ `8f24a3f`. Integrado en `nj-main` el mismo día por el [PR #51](https://github.com/gonzidel/catalogo-definitivo/pull/51) (`c5ea18e`).
 
 ## Qué cambia
 
@@ -24,6 +24,6 @@ En `/admin/public-sales.html`, `/admin/public-sales-caja2.html` y `/admin/public
 
 Firebase Hosting → historial → versión anterior al 2026-12-19 15:43 ART (admin `11d9c23`).
 
-## Pendiente
+## Cierre
 
-Merge a `nj-main`. Hasta entonces, un deploy del admin desde `nj-main` pelado borra esta caja.
+Merge a `nj-main` hecho el 2026-12-19 (PR #51, `c5ea18e`). Un deploy del admin desde `nj-main` ya incluye esta caja.

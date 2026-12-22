@@ -98,6 +98,7 @@ Fuente: Contexto confirmado por responsable del negocio; coincidencia parcial co
 | Regla | Estado | Fuente | Revisión |
 |---|---|---|---|
 | `/retiro` solo con señal explícita de local; nunca Pedidos→Retiro por waiting/transporte/geo | CANÓNICA | A60172 + `board-scope` + `check:retiro-board` | 2026-12-16 |
+| La consulta de candidatos de `/retiro` acepta `notes` compacto y con espacio tras `:` (`jsonb::text` al agregar productos). A59969 desapareció por buscar solo la forma compacta | TÉCNICA VERIFICADA | `RETIRO_NOTES_ILIKE_PATTERNS` | 2026-12-22 |
 | Retiro común y retiro diferido son flujos diferentes | Verificado | Código y migraciones 307-320 | 2026-09-23 |
 | Retiro común puede esperar venta/cobro antes del cierre | Verificado | `rpc_customer_request_close` y dominio admin | 2026-09-23 |
 | La finalización presencial vincula pedido y venta pública | Verificado | Migración 334 | 2026-09-23 |

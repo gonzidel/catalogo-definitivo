@@ -54,6 +54,25 @@ function checkStatic() {
     }
   }
 
+  // A59969: al agregar productos, Postgres reescribe notes con espacio tras ":".
+  // La consulta de candidatos de Retiro debe aceptar esa forma.
+  const orderQueries = fs.readFileSync(
+    path.join(ROOT, "nj/lib/supabase/order-queries.ts"),
+    "utf8"
+  );
+  for (const spaced of [
+    `'%"kanban_scope": "local_pickup"%'`,
+    `'%"retiro_origin": "%'`,
+    `'%"mirrored_from_local_order": true%'`,
+    `'%"local_pickup_fulfilled_at": "%'`,
+  ]) {
+    if (!orderQueries.includes(spaced)) {
+      failures.push(
+        `order-queries.ts: falta patrón ILIKE con espacio ${spaced} (pedido de Retiro desaparece tras agregar productos)`
+      );
+    }
+  }
+
   // orderBelongsOnKanban no debe abrir local_pickup para no-locales.
   const boardScope = fs.readFileSync(
     path.join(ROOT, "nj/lib/orders/board-scope.ts"),

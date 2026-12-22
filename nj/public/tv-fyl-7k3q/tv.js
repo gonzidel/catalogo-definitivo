@@ -179,13 +179,6 @@
   var radio = getQueryParam("radio");
   var music = radio ? window.createFylRadio(radio) : window.createTvMusic(fit, notify);
 
-  function label(row, length) {
-    var text = String(row.Descripcion || "").trim().split(/[.\n]/)[0].trim();
-    if (text.length > length) {
-      text = text.slice(0, length + 1).replace(/\s+\S*$/, "").replace(/\s+(de|con|y|para|en|del|a|por)$/i, "");
-    }
-    return escapeHtml(text || "Art. " + row.Articulo);
-  }
   function card(row, pos, sale, balanced) {
     var hero = pos === 0 && !balanced, promo = logic.promo(row);
     var deal = promo || row.OfertaActiva;
@@ -197,7 +190,7 @@
     var raw = typeof src === "string" && /^https:\/\//.test(src) ? src : "";
     var image = '<img src="' + escapeHtml(resolveImage(src, hero ? 1000 : 400)) +
       '" data-original="' + escapeHtml(raw) + '" alt="' + escapeHtml(row.Articulo + " · " + row.Color) + '">';
-    var name = "<em>" + label(row, hero ? 24 : pos < 4 ? 22 : 19) + "</em>";
+    var name = "<em>" + escapeHtml(row.Articulo) + "</em>";
     var before = hero && row.OfertaActiva && !promo && Number(row.Precio) > logic.price(row)
       ? "<s>" + formatCurrency(row.Precio) + "</s>" : "";
     var badge = tag ? '<span class="tag">' + tag + "</span>" : "";

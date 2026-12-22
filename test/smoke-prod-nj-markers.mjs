@@ -27,6 +27,12 @@ const adminBase = (process.argv[3] || "https://app.fylmoda.com.ar").replace(/\/+
 /** @type {{ name: string, path: string, kind: "html" | "redirect" | "image", expect: string, admin?: boolean }[]} */
 const MARKERS = [
   {
+    name: "TV local muestra el nombre del producto en cada tarjeta",
+    path: "/tv-fyl-7k3q/tv.js",
+    kind: "html",
+    expect: '"<em>" + escapeHtml(row.Articulo) + "</em>"',
+  },
+  {
     name: "TV local con hasta nueve productos y control remoto",
     path: "/tv-fyl-7k3q",
     kind: "html",

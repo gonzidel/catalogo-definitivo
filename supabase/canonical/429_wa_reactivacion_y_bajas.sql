@@ -526,6 +526,15 @@ begin
                     or o.created_at >= v_row.created_at)) then
     return 'pedido_abierto';
   end if;
+  if exists (select 1 from public.public_sales s
+             where s.voided_at is null and s.created_at >= v_row.created_at
+               and (exists (select 1 from public.public_sales_customers pc
+                            where pc.id = s.customer_id and public.fn_wa_phone_e164(pc.phone) = v_row.to_phone_e164)
+                    or exists (select 1 from public.customers c
+                               where c.public_sales_customer_id = s.customer_id
+                                 and public.fn_wa_phone_e164(c.phone) = v_row.to_phone_e164))) then
+    return 'compra_reciente';
+  end if;
   if exists (select 1 from public.wa_webhook_events e
              where e.type in ('whatsapp.inbound_message.received', 'whatsapp.smb.message.echoes')
                and e.received_at >= v_row.created_at

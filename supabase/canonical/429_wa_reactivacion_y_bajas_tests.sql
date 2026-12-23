@@ -101,6 +101,14 @@ begin
       and w.template_params = '[{"name":"nombre","text":"Maria"}]'));
   perform pg_temp.espera('revisión final deja pasar', (select public.fn_wa_reactivacion_revisar(w.id) from public.wa_outbox w join t_id t on t.tel = w.to_phone_e164 where t.k = 'ok45') is null);
 
+  -- Compra en el mostrador después de encolada (se anula para seguir con los otros casos)
+  insert into public.public_sales_customers (id, phone) select id, substr(tel, 5) from t_id where k = 'ok45';
+  insert into public.public_sales (customer_id, created_at, sale_number, total_amount)
+  select id, now() + interval '1 second', 'T2', 1 from t_id where k = 'ok45';
+  perform pg_temp.espera('una compra de mostrador frena lo ya encolado', (select public.fn_wa_reactivacion_revisar(w.id) from public.wa_outbox w join t_id t on t.tel = w.to_phone_e164 where t.k = 'ok45') = 'compra_reciente');
+  update public.public_sales set voided_at = now() where sale_number = 'T2';
+  perform pg_temp.espera('una venta anulada no frena', (select public.fn_wa_reactivacion_revisar(w.id) from public.wa_outbox w join t_id t on t.tel = w.to_phone_e164 where t.k = 'ok45') is null);
+
   -- Toca "No recibir más" después de encolada
   insert into public.wa_webhook_events (event_id, type, payload, received_at)
   select 'baja-2', 'whatsapp.inbound_message.received', jsonb_build_object('whatsappInboundMessage',

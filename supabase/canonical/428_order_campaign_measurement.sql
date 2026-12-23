@@ -4,6 +4,11 @@
 -- Requiere public.customer_attribution y public.fn_register_attribution (migración 404, ya presentes en fyl-core).
 -- Rollback: 428_ROLLBACK_order_campaign_measurement.sql
 
+begin;
+
+-- Si orders está ocupada, falla y no deja nada a medias, en vez de frenar la carga de pedidos.
+set local lock_timeout = '5s';
+
 alter table public.customer_attribution
   add column if not exists gclid text,
   add column if not exists gbraid text,
@@ -51,6 +56,8 @@ create policy order_attribution_admin_select
   to authenticated
   using (exists (select 1 from public.admins a where a.user_id = auth.uid()));
 
+-- utm_source=app_android lo agrega el manifest de la app instalada en cada apertura (nj/app/manifest.ts).
+-- No es un clic publicitario: sin esta excepción, abrir la app borraría la campaña guardada.
 create or replace function public.fn_attribution_is_advertising(
   p_utm_source text,
   p_utm_campaign text,
@@ -64,7 +71,7 @@ language sql
 immutable
 set search_path = public
 as $$
-  select coalesce(p_utm_source, '') <> ''
+  select lower(trim(coalesce(p_utm_source, ''))) not in ('', 'app_android')
       or coalesce(p_utm_campaign, '') <> ''
       or coalesce(p_fbclid, '') <> ''
       or coalesce(p_gclid, '') <> ''
@@ -74,8 +81,10 @@ $$;
 
 revoke all on function public.fn_attribution_is_advertising(text, text, text, text, text, text) from public, anon, authenticated;
 
+-- utm_medium=organic (ficha de Google, link de la bio) no es pauta, aunque la fuente sea Google o Meta.
 create or replace function public.fn_attribution_channel(
   p_utm_source text,
+  p_utm_medium text,
   p_fbclid text,
   p_gclid text,
   p_gbraid text,
@@ -91,7 +100,9 @@ as $$
     when coalesce(p_gclid, '') <> ''
       or coalesce(p_gbraid, '') <> ''
       or coalesce(p_wbraid, '') <> ''
-      or lower(coalesce(p_utm_source, '')) in ('google', 'googleads', 'google_ads', 'adwords')
+      then 'paid_google'
+    when lower(coalesce(p_utm_medium, '')) = 'organic' then 'organic'
+    when lower(coalesce(p_utm_source, '')) in ('google', 'googleads', 'google_ads', 'adwords')
       then 'paid_google'
     when coalesce(p_fbclid, '') <> ''
       or lower(coalesce(p_utm_source, '')) in ('facebook', 'fb', 'ig', 'instagram', 'meta')
@@ -102,7 +113,7 @@ as $$
   end;
 $$;
 
-revoke all on function public.fn_attribution_channel(text, text, text, text, text, text) from public, anon, authenticated;
+revoke all on function public.fn_attribution_channel(text, text, text, text, text, text, text) from public, anon, authenticated;
 
 -- Guarda el último toque publicitario de la clienta.
 -- Una visita sin campaña no reemplaza una campaña ya guardada.
@@ -157,7 +168,7 @@ begin
     left(p->>'fbc', 300), left(p->>'fbp', 300),
     left(p->>'landing_url', 500), left(p->>'referrer', 500),
     public.fn_attribution_channel(
-      p->>'utm_source', p->>'fbclid', p->>'gclid', p->>'gbraid', p->>'wbraid', p->>'referrer'
+      p->>'utm_source', p->>'utm_medium', p->>'fbclid', p->>'gclid', p->>'gbraid', p->>'wbraid', p->>'referrer'
     ),
     (v_first is not null and v_created < v_first - interval '1 day'),
     'web'
@@ -338,3 +349,5 @@ comment on view public.vw_campaign_order_measurement is
 revoke all on public.vw_campaign_order_measurement from public, anon;
 grant select on public.vw_campaign_order_measurement to authenticated;
 grant select on public.vw_campaign_order_measurement to service_role;
+
+commit;

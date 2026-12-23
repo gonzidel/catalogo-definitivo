@@ -71,6 +71,14 @@ Lectura de solo lectura con la clave de servicio de `E:\PROYECTOS\CATALOGO DEFIN
 
 No se ejecutó SQL de escritura, no hubo commit, push ni deploy.
 
+## Corrección antes de aplicar (2026-12-23)
+
+- **App instalada:** `nj/app/manifest.ts` abre siempre con `utm_source=app_android`. Contaba como campaña nueva y borraba la de Google o Meta. Se exceptúa en el navegador y en `fn_attribution_is_advertising`.
+- **Tráfico orgánico etiquetado:** `utm_source=google&utm_medium=organic` (ficha de Google) quedaba como `paid_google`. Ahora `utm_medium=organic` da canal `organic`, salvo que haya `gclid`, `gbraid` o `wbraid`.
+- **Aplicación:** el SQL va en una sola transacción con `lock_timeout` de 5 segundos.
+- **Límite:** Facebook e Instagram agregan `fbclid` también a enlaces no pagos. Sin UTM, esas visitas quedan como `paid_meta`. Los anuncios y los enlaces propios tienen que llevar UTM.
+- **Límite:** la campaña guardada no vence. `attribution_seen_at` permite filtrar por antigüedad, pero la vista no lo hace.
+
 ## Aplicación propuesta en producción
 
 Requiere aprobación explícita del archivo exacto `supabase/canonical/428_order_campaign_measurement.sql`.

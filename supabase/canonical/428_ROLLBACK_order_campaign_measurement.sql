@@ -75,7 +75,7 @@ $$;
 revoke all on function public.fn_register_attribution(jsonb) from public, anon;
 grant execute on function public.fn_register_attribution(jsonb) to authenticated;
 
-drop function if exists public.fn_attribution_channel(text, text, text, text, text, text);
+drop function if exists public.fn_attribution_channel(text, text, text, text, text, text, text);
 drop function if exists public.fn_attribution_is_advertising(text, text, text, text, text, text);
 
 alter table public.customer_attribution

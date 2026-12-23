@@ -23,6 +23,7 @@ import {
   type PromoGroupableItem,
 } from "@/lib/cart/promo-groups";
 import { CHECKOUT_SYNC_FAILED } from "@/lib/cart/checkout-flow";
+import { sendAttribution } from "@/lib/analytics/attribution";
 import { hasValidCatalogPrice } from "@/lib/utils/variant-price";
 
 function formatARS(n: number) {
@@ -251,6 +252,10 @@ export default function CartTab({ customerId, onOrderCreated, activeOrderStatus,
       const sellableOk = await assertSellableBeforeCheckout();
       if (!sellableOk) return;
       const currentItems = useCartStore.getState().items;
+      await Promise.race([
+        sendAttribution(),
+        new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+      ]);
       const result = await checkoutCart(currentItems, customerId, { syncNow });
       if (result.success) {
         clearCart();

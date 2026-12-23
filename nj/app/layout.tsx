@@ -11,6 +11,7 @@ import GaLoader from "@/components/analytics/GaLoader";
 import ClarityLoader from "@/components/analytics/ClarityLoader";
 import CatalogInteractionTracker from "@/components/analytics/CatalogInteractionTracker";
 import MetaPixelLoader from "@/components/analytics/MetaPixelLoader";
+import AttributionCapture from "@/components/analytics/AttributionCapture";
 import FullOnly from "@/components/rollout/FullOnly";
 import ExperienceSync from "@/components/rollout/ExperienceSync";
 import CatalogAccountNotice from "@/components/rollout/CatalogAccountNotice";
@@ -104,6 +105,9 @@ export default function RootLayout({
         <ClarityLoader />
         <CatalogInteractionTracker />
         <MetaPixelLoader />
+        <Suspense fallback={null}>
+          <AttributionCapture />
+        </Suspense>
         <ExperienceSync />
         <ProfileGateProvider>
           {/* Header needs Suspense because SearchBar uses useSearchParams */}

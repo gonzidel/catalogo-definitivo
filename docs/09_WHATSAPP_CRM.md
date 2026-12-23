@@ -1,6 +1,6 @@
 # WhatsApp y CRM
 
-Última revisión: 2026-09-23
+Última revisión: 2026-12-23
 
 ## VERIFICADO EN CÓDIGO
 
@@ -59,6 +59,14 @@ Fuente: nota local sin seguimiento `docs/FYL-Obsidian/70-ASISTENTE-FYL-CHATBOT-R
 - La nota describe un asistente de YCloud creado pero inactivo, sin conversaciones reales.
 - El árbol local agrega `transport_coverage`, `fn_transportes_disponibles` y `transport-lookup` para responder cobertura por localidad mediante Data Connector.
 - Configuración del secreto, conexión end-to-end y activación del bot siguen pendientes. La nota afirma aplicación en un proyecto Supabase, pero eso requiere verificación independiente antes de considerarlo estado productivo.
+
+### Bajas y mensaje a clientas que dejaron de comprar (429)
+
+Estado: Programado y probado en base de prueba; **no aplicado en producción y apagado por defecto**  
+Fuente: decisión del responsable del negocio (45 y 105 días) y migración 429  
+Última revisión: 2026-12-23
+
+Registro de bajas de WhatsApp y mensaje automático a los 45 y 105 días de la última compra. Reglas, límites y pasos de activación en `docs/FYL-Obsidian/89-WHATSAPP-REACTIVACION-Y-BAJAS-2026-12-23.md`.
 
 ### Seguridad e idempotencia
 

@@ -15,6 +15,7 @@ import type { Session } from "@supabase/supabase-js";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isInitialProfileComplete } from "@/lib/auth/profile-complete";
 import { isWhatsappInvalidSnoozed } from "@/lib/phone/whatsapp-invalid-snooze";
+import { sendAttribution } from "@/lib/analytics/attribution";
 import ProfileOnboardingModal from "@/components/profile/ProfileOnboardingModal";
 import WhatsAppInvalidModal from "@/components/profile/WhatsAppInvalidModal";
 
@@ -141,6 +142,7 @@ export default function ProfileGateProvider({ children }: { children: ReactNode 
       }
       setUserId(session.user.id);
       setEmail(session.user.email ?? "");
+      void sendAttribution();
       const ok = await loadCompleteness(session.user.id);
       if (cancelled) return;
       // Post-login: forzar modal si falta perfil (Google / magic link).
@@ -181,6 +183,7 @@ export default function ProfileGateProvider({ children }: { children: ReactNode 
     setProfileComplete(true);
     setModalOpen(false);
     setProfileUpdatedAt(Date.now());
+    void sendAttribution();
     pendingRef.current?.(true);
     pendingRef.current = null;
     router.refresh();

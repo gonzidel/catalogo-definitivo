@@ -20,6 +20,9 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 
 const YCLOUD_MESSAGES_URL = "https://api.ycloud.com/v2/whatsapp/messages";
 const BATCH_LIMIT = 20;
+// Se leen más filas de las que se envían: las que esperan (canal desconectado, whitelist) siguen 'queued' y, si
+// fueran las más viejas, taparían para siempre a las que sí se pueden enviar.
+const FETCH_LIMIT = 500;
 
 interface OutboxRow {
   id: string;
@@ -71,7 +74,7 @@ Deno.serve(async (req: Request) => {
     .select("id, order_id, kind, channel_owner, to_phone_e164, template_name, template_params")
     .eq("status", "queued")
     .order("created_at", { ascending: true })
-    .limit(BATCH_LIMIT);
+    .limit(FETCH_LIMIT);
 
   if (fetchError) {
     console.error("wa-dispatch: error leyendo wa_outbox", fetchError);
@@ -111,12 +114,14 @@ Deno.serve(async (req: Request) => {
     return true;
   };
 
+  let attempted = 0;
   let sent = 0;
   let failed = 0;
   let skippedNoChannel = 0;
   let skippedReactivacion = 0;
 
   for (const row of (rows || []) as OutboxRow[]) {
+    if (attempted >= BATCH_LIMIT) break;
     const isMeliAlert = row.kind.startsWith("meli_");
     if (isMeliAlert && !meliAllowed(row.to_phone_e164)) {
       skippedNoChannel++;
@@ -162,6 +167,7 @@ Deno.serve(async (req: Request) => {
     if (!claimed || claimed.length === 0) {
       continue;
     }
+    attempted++;
 
     const params = Array.isArray(row.template_params) ? row.template_params : [];
 

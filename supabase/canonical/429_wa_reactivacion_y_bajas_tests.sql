@@ -7,7 +7,7 @@ begin;
 create temp table t_id (k text primary key, id uuid default gen_random_uuid(), tel text);
 insert into t_id (k, tel) select k, '+549362900' || lpad(n::text, 4, '0')
 from unnest(array['ok45','ok105','dia44','dia60','abierto','charla','baja','piloto','sinnombre','sinlinea',
-                  'invalida','devol','mostrador','ficha2','recompro']) with ordinality as x(k, n);
+                  'invalida','devol','mostrador','ficha2','recompro','respondio']) with ordinality as x(k, n);
 
 insert into public.customers (id, full_name, phone, kanban_inbox_owner, whatsapp_invalid_at)
 select id, case when k = 'sinnombre' then 'GOMEZ LOPEZ' else 'GOMEZ MARIA LAURA' end, tel,
@@ -19,7 +19,7 @@ insert into public.customers (id, full_name, phone) select gen_random_uuid(), 'L
 insert into public.orders (customer_id, status, sent_at, created_at)
 select id, 'sent', now() - make_interval(days => d), now() - make_interval(days => d + 3)
 from t_id, lateral (select case k when 'ok105' then 105 when 'dia44' then 44 when 'dia60' then 60
-                                  when 'piloto' then 106 else 46 end as d) x;
+                                  when 'piloto' then 106 when 'respondio' then 106 else 46 end as d) x;
 insert into public.orders (customer_id, status) select id, 'active' from t_id where k = 'abierto';
 insert into public.orders (customer_id, status, updated_at) select id, 'devolución', now() - interval '5 days' from t_id where k = 'devol';
 insert into public.orders (customer_id, status, sent_at) select id, 'sent', now() - interval '2 days' from t_id where k = 'recompro';
@@ -35,14 +35,14 @@ select 'in-' || k, 'whatsapp.inbound_message.received',
        jsonb_build_object('whatsappInboundMessage', jsonb_build_object('from', tel, 'to', '+5493625172874', 'type', 'text',
                           'text', jsonb_build_object('body', 'hola, dar de baja el pedido'))),
        now() - case when k = 'charla' then interval '5 days' else interval '20 days' end
-from t_id where k in ('ok45', 'charla');
+from t_id where k in ('ok45', 'charla', 'respondio');
 insert into public.wa_webhook_events (event_id, type, payload, received_at)
 select 'baja-1', 'whatsapp.inbound_message.received',
        jsonb_build_object('whatsappInboundMessage', jsonb_build_object('from', tel, 'to', '+5493624866768', 'type', 'button',
                           'button', jsonb_build_object('text', 'No recibir más', 'payload', 'x'))), now() - interval '30 days'
 from t_id where k = 'baja';
 insert into public.wa_outbox (kind, channel_owner, to_phone_e164, template_name, status, created_at)
-select 'reactivacion_piloto', 'fati', tel, 'recuperacion_fati', 'read', now() - interval '40 days' from t_id where k = 'piloto';
+select 'reactivacion_piloto', 'fati', tel, 'recuperacion_fati', 'read', now() - interval '40 days' from t_id where k in ('piloto', 'respondio');
 
 insert into public.products (id, handle, name, category, status, last_published_at)
 select gen_random_uuid(), 'h' || n, 'Prod429 ' || n, case when n <= 2 then 'Calzado' else 'Ropa' end, 'active', now() - interval '1 day'
@@ -61,7 +61,7 @@ $$;
 
 select pg_temp.espera('motivo ' || k || ' = ' || esperado || ' (dio ' || pg_temp.motivo(k) || ')', pg_temp.motivo(k) = esperado)
 from (values ('ok45', 'enviar:reactivacion_primero'), ('ok105', 'enviar:reactivacion_ultimo'), ('dia44', 'fuera'), ('dia60', 'fuera'),
-             ('abierto', 'pedido_abierto'), ('charla', 'charla_reciente'), ('baja', 'baja'), ('piloto', 'promo_reciente'),
+             ('abierto', 'pedido_abierto'), ('charla', 'charla_reciente'), ('baja', 'baja'), ('piloto', 'promo_reciente'), ('respondio', 'enviar:reactivacion_ultimo'),
              ('sinnombre', 'sin_nombre_claro'), ('sinlinea', 'sin_linea'), ('invalida', 'whatsapp_invalido'),
              ('devol', 'devolucion_reciente'), ('mostrador', 'fuera'), ('ficha2', 'fuera'), ('recompro', 'fuera')) v(k, esperado);
 
@@ -93,7 +93,7 @@ begin
   update public.wa_reactivacion_settings set min_novedades = 2, tope_diario = 1;
   perform pg_temp.espera('respeta el tope diario', (public.rpc_wa_cron_enqueue_reactivacion()->>'insertadas')::int = 1);
   update public.wa_reactivacion_settings set tope_diario = 25;
-  perform pg_temp.espera('encola el resto', (public.rpc_wa_cron_enqueue_reactivacion()->>'insertadas')::int = 1);
+  perform pg_temp.espera('encola el resto', (public.rpc_wa_cron_enqueue_reactivacion()->>'insertadas')::int = 2);
   perform pg_temp.espera('no repite', (public.rpc_wa_cron_enqueue_reactivacion()->>'insertadas')::int = 0);
   perform pg_temp.espera('línea y plantilla de Ani para quien habla con Ani', exists (
     select 1 from public.wa_outbox w join t_id t on t.tel = w.to_phone_e164 where t.k = 'ok45'

@@ -328,15 +328,15 @@ as $$
       and (d.dias between cfg.dias_primero and cfg.dias_primero + cfg.ventana_dias
            or d.dias between cfg.dias_ultimo and cfg.dias_ultimo + cfg.ventana_dias)
   ),
-  charlas as (
+  charlas as materialized (
     select public.fn_wa_phone_e164(e.payload->'whatsappInboundMessage'->>'from') as phone,
-           e.payload->'whatsappInboundMessage'->>'to' as linea, e.received_at
+           e.payload->'whatsappInboundMessage'->>'to' as linea, e.received_at, true as es_entrada
     from public.wa_webhook_events e
     where e.type = 'whatsapp.inbound_message.received' and e.received_at >= now() - interval '120 days'
       and e.payload->'whatsappInboundMessage'->>'type' is distinct from 'system'
     union all
     select public.fn_wa_phone_e164(e.payload->'whatsappMessage'->>'to'),
-           e.payload->'whatsappMessage'->>'from', e.received_at
+           e.payload->'whatsappMessage'->>'from', e.received_at, false
     from public.wa_webhook_events e
     where e.type = 'whatsapp.smb.message.echoes' and e.received_at >= now() - interval '120 days'
   ),
@@ -347,12 +347,19 @@ as $$
     where c.phone in (select v.phone from en_ventana v)
     order by c.phone, c.received_at desc
   ),
+  ultima_entrada as (
+    select c.phone, max(c.received_at) as entrada_at
+    from charlas c
+    where c.es_entrada and c.phone in (select v.phone from en_ventana v)
+    group by c.phone
+  ),
   armada as (
-    select v.*, f.full_name, public.fn_wa_nombre_pila(f.full_name) as nombre,
+    select v.*, ue.entrada_at, f.full_name, public.fn_wa_nombre_pila(f.full_name) as nombre,
            coalesce(uc.owner_key, f.kanban_inbox_owner) as linea, uc.received_at as charla_at
     from en_ventana v
     join fichas f on f.id = v.customer_id
     left join ultima_charla uc on uc.phone = v.phone
+    left join ultima_entrada ue on ue.phone = v.phone
   )
   select a.customer_id, a.phone, a.nombre, a.linea, a.kind, a.fecha, a.dias,
     case
@@ -376,7 +383,9 @@ as $$
                    where w.to_phone_e164 = a.phone and w.kind like 'reactivacion\_%'
                      and w.kind <> 'reactivacion_prueba' and w.status not in ('skipped', 'failed')
                      and (w.created_at >= now() - make_interval(days => cfg.dias_entre_promos)
+                          -- La espera larga es solo si no contestó esa promoción.
                           or (w.created_at > a.fecha
+                              and (a.entrada_at is null or a.entrada_at < w.created_at)
                               and w.created_at >= now() - make_interval(days => cfg.dias_sin_respuesta))))
         then 'promo_reciente'
       when a.linea is null or a.linea not in ('ani', 'fati') then 'sin_linea'

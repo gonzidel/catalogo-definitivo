@@ -294,6 +294,20 @@ const MARKERS = [
     admin: true,
   },
   {
+    name: "Admin: promo 2x por pares exclusivos y total a la decena",
+    path: "/admin/orders-domain.js",
+    kind: "html",
+    expect: "computeOrderItemsPromoDiscount",
+    admin: true,
+  },
+  {
+    name: "Admin: cobertura de promo 2x por created_at e id",
+    path: "/admin/orders-domain.js",
+    kind: "html",
+    expect: "aHasId && bHasId",
+    admin: true,
+  },
+  {
     name: "Admin: Enviados recalcula promo 2x en ticket/rótulo",
     path: "/admin/sent-orders.js",
     kind: "html",

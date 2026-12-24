@@ -1,6 +1,6 @@
 # Total de pedido redondeado hacia abajo a la decena — 2026-12-24
 
-**Clasificación:** NEGOCIO CONFIRMADO (2026-12-24). El SQL `429` **está aplicado** en fyl-core el 2026-12-24. NJ **no** está publicado. La pantalla de `/orders` sigue mostrando el total guardado con el redondeo viejo hasta publicar el frontend o hasta que el pedido se vuelva a guardar.
+**Clasificación:** NEGOCIO CONFIRMADO (2026-12-24). El SQL `429` **está aplicado** en fyl-core el 2026-12-24. El admin de `app.fylmoda.com.ar` se publicó el 2026-12-24 (`c22661c`). NJ **no** está publicado. `/orders` de NJ sigue mostrando el total guardado hasta publicar ese frontend.
 
 ## Pedido que lo disparó
 
@@ -19,7 +19,7 @@ Al aplicar la función no se reescribieron pedidos. El 2026-12-24, con OK del du
 
 El mismo día el dueño pidió corregir todos los pedidos con ese descuento restado de más, y avisó que había eliminado la oferta extra. Quedó activa solo `3a4a995d` (2x $24.000). Se reescribieron 57 pedidos cuyo total guardado era el canónico menos el descuento vigente: 7 abiertos (`A60461`, `A60526`, `A60561`, `A60586`, `A60623`, `A60320`, `A60348`) y 50 enviados. Quedó 0 con ese patrón. Los cerrados A60451, A60510 y A60607 siguieron en 111000, 207300 y 293800.
 
-`closed-orders.html` no usa `orders.total_amount`: recalcula en el navegador. En vivo todavía promedia el sobrante, así que A60451 se ve $111.071 aunque en la base esté 111000. El arreglo local de `admin/closed-orders.js` y `admin/orders-domain.js` cobra el sobrante a su precio, no apila dos promos y baja el total a la decena. Ese admin no está publicado.
+`closed-orders.html` no usa `orders.total_amount`: recalcula en el navegador. El admin publicado el 2026-12-24 cobra el sobrante a su precio, no apila dos promos y baja el total a la decena.
 
 ## Auditoría más profunda (mismo día): 4 copias del cálculo, una sola corregida
 
@@ -29,13 +29,17 @@ El dueño notó que una promo 2x$24.000 "carga decimales" y pidió auditar a fon
 |---|---|---|
 | `admin/orders.js` (tablero Pedidos) | Línea "🔥 Descuento: -$X" bajo cada tarjeta | Monto con decimales; el **Total** de la tarjeta no se vio afectado porque usa `order.total_amount` directo, no este cálculo |
 | `admin/sent-orders.js` | Ticket y **rótulo de contra reembolso** (monto a cobrar al entregar) de pedidos Enviados | Plata real a cobrar con decimales y, si hubiera dos promos vigentes, cobrada de más |
-| `admin/orders-ops.js` (PAU) | Preview de total en PAU + `recalculateOrderTotalWithOffersAndPromos` (escribe `orders.total_amount` tras agregar/quitar ítems) | Preview con decimales; la escritura a `total_amount` no quedaba mal porque el trigger `trg_orders_total_exclude_missing` siempre pisa ese valor con el canónico al hacer `UPDATE ... SET total_amount`, pero sí se habían visto números con decimales en la previsualización antes de guardar |
+| `admin/orders-ops.js` (PAU) | Preview de total en PAU y el recálculo que escribe `orders.total_amount` tras agregar o quitar ítems | Preview con decimales; la escritura a `total_amount` no quedaba mal porque el trigger `trg_orders_total_exclude_missing` siempre pisa ese valor con el canónico, pero sí se veían decimales en la previsualización antes de guardar |
 
 Las 3 se corrigieron para llamar al mismo `computeOrderItemsPromoDiscount` de `orders-domain.js` (pares completos, sobrante a precio normal, una unidad en una sola promo). `sent-orders.js` y `orders-ops.js` además bajan el total final a la decena con `floorOrderTotalAr`, igual que `closed-orders.js`. `admin/order-creator.js` y `admin/pau.js` ya importaban la función compartida, así que no tenían una copia propia; solo se les subió la versión de caché (`?v=m261224`) para que el navegador no sirva la versión vieja de `orders-domain.js`.
 
 De paso se corrigió un bug de orden en `computeOrderItemsPromoDiscount`: sin `created_at` (pedidos nuevos armados en PAU, antes de guardar), el desempate ordenaba por `"idx:0", "idx:1", "idx:10", "idx:2", ...` (comparación de texto) en vez de por índice numérico, lo que podía cubrir el ítem equivocado con la promo si había 10 o más ítems elegibles. Test de regresión: `test/orders-domain-promo-exclusive.test.mjs`.
 
-**Nada de esto cambió el valor guardado en la base.** La escritura a `total_amount` siempre pasa por el trigger, que ya usa la función SQL `430` correcta. Ninguno de estos 4 archivos está publicado en `app.fylmoda.com.ar` todavía.
+**Nada de esto cambió el valor guardado en la base.** La escritura a `total_amount` siempre pasa por el trigger, que ya usa la función SQL `430` correcta.
+
+Al verificar el admin publicado apareció otro desfase: PostgREST no devuelve `order_items` en orden `created_at, id`. En A60451 el 16500 (`10d6c367-…`) y el 16000 (`a90d41a2-…`) tienen el mismo `created_at`; el array traía primero el 16000, el JS lo cubría y el sobrante pasaba a ser el 16500. El descuento JS daba 24000 y la pantalla 500 más que el canónico. `c22661c` desempata por `id` cuando el ítem ya está guardado. Con eso, A60451, A60510 y A60607 coinciden con `fn_order_canonical_total`. A60451 quedó en 135000 porque el 2026-12-24 se cargó `notes.shipping` 24000: 135500 − 24500 + 24000.
+
+Publicación admin: Firebase `catalogo-fyl-test`, 2026-12-24 12:10, rama `fix/order-total-redondeo-abajo` @ `c22661c`. NJ no se publicó.
 
 ## Lo que el redondeo no corrige
 

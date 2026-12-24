@@ -17,7 +17,7 @@
 | `/catalogo?sku=X` → `/producto/X` | Vigente |
 | `nj-gonzidel.vercel.app` | Apunta a `dpl_9YJFot7nBTEmUdzZYYkv72s15Gy9` (mismo deploy que `www`, sin `alias set`). |
 | Dónde vive el código | `nj-main` @ `e49b536` (PR #54, #55 y #56). SQL `428` aplicado el 2026-12-23. Firebase sin cambios. |
-| Admin legacy (Firebase `catalogo-fyl-test`, sirve `app.fylmoda.com.ar`) | **Última publicación 2026-12-19:** desde `feat/caja-manual-filas-color` @ `8f24a3f` (caja manual: filas por color, miniatura, precio tarjeta +24% como dato; extras % se aplican al elegir tarjeta). Contiene `origin/nj-main` @ `4bd4df2`. check-live OK (239). Smoke OK. Rollback: Firebase Hosting → historial → versión anterior (`11d9c23` / hoja de ruta). Integrado en `nj-main` por el [PR #51](https://github.com/gonzidel/catalogo-definitivo/pull/51) (`c5ea18e`). Antes: **2026-12-17 (tarde)** `11d9c23`. Antes: **2026-12-17** `aabc52b`. Antes: **2026-12-12** `e60b05b`. |
+| Admin legacy (Firebase `catalogo-fyl-test`, sirve `app.fylmoda.com.ar`) | **Última publicación 2026-12-24 12:10:** desde `fix/order-total-redondeo-abajo` @ `c22661c` (promo 2x por pares exclusivos, sobrante a su precio, cobertura `created_at, id`, total bajado a la decena). Contiene `origin/nj-main` @ `b8b389c` y `8f24a3f`. check-live OK (239). Smoke OK. Rollback: Firebase Hosting → historial → versión anterior a las 12:06 (caja manual 2026-12-19, `8f24a3f`). **Vive solo en esta rama hasta mergear a `nj-main`.** Antes: **2026-12-19** `8f24a3f`. Antes: **2026-12-17 (tarde)** `11d9c23`. Antes: **2026-12-17** `aabc52b`. Antes: **2026-12-12** `e60b05b`. |
 
 ## Funcionalidades que cualquier deploy debe conservar
 
@@ -62,12 +62,13 @@
 | 34 | Admin `/admin/public-sales.html` (y caja 2/3): carga manual en filas por color con hex y miniatura; debajo del precio de venta, dato chico de precio con tarjeta (+24%). Extra % pregunta tarjeta y aplica al confirmar. | `8f24a3f`, merge `c5ea18e` | `feat/caja-manual-filas-color` → `nj-main` (PR #51) | Sí (`manual-product-card-price`, `MANUAL_CARD_SURCHARGE_PCT`) |
 | 35 | TV local muestra el nombre del artículo en ingresos y ofertas. | `ea5dcaa` | `fix/tv-nombre-producto` → `nj-main` (PR #54) | Sí, `escapeHtml(row.Articulo)` dentro de `em` |
 | 36 | NJ: guarda en el navegador de qué campaña llega la visita (gclid/gbraid/wbraid/UTM, `fyl_attr_v1`) para copiarla al pedido web (SQL `428`). `utm_source=app_android` no pisa una campaña. Los pedidos que carga el equipo no llevan esa copia. No envía datos a Google, Meta ni TikTok. Nota Obsidian 88. | `2a3efb2`, `7c38837`, merge `e49b536` | `feat/medicion-campanas` (PR #55) y PR #56 → `nj-main` | Manual: abrir `/?utm_source=google&gclid=TEST123` y ver `fyl_attr_v1` en localStorage |
+| 37 | Admin: total de pedido bajado a la decena; promo 2x por pares exclusivos (el sobrante paga su precio; una unidad en una sola promo; cobertura `created_at, id`). SQL `429`/`430` ya aplicados. NJ `/orders` todavía no publicado. Nota Obsidian 89. | `16d61b1`, `599540f`, `c22661c` | `fix/order-total-redondeo-abajo` (aún no mergeada a `nj-main`) | Sí (`computeOrderItemsPromoDiscount`, `aHasId && bHasId`) |
 
 Cada vez que una funcionalidad llega a producción: agregar fila acá **y** su marcador en `test/smoke-prod-nj-markers.mjs`.
 
 ## Rama que reúne todo
 
-`nj-main` reúne las filas 1–36 y los afiches de `2041b8c` (PR #47 + PR #48 + PR #51 + PR #54 + PR #55 + PR #56). Antes de desplegar NJ, verificar que la rama contiene el commit publicado `e49b536`. Antes de desplegar el admin, la rama tiene que contener `8f24a3f` o se borra la caja nueva.
+`nj-main` reúne las filas 1–36 y los afiches de `2041b8c` (PR #47 + PR #48 + PR #51 + PR #54 + PR #55 + PR #56). La fila 37 vive solo en `fix/order-total-redondeo-abajo` hasta el merge. Antes de desplegar NJ, verificar que la rama contiene el commit publicado `e49b536`. Antes de desplegar el admin, la rama tiene que contener `c22661c` (o `8f24a3f` más la fila 37) o se pisa el cálculo de promos.
 
 ## Antes de publicar (resumen; el detalle está en la regla)
 

@@ -58,3 +58,10 @@ test("la firma cambia cuando cambia la campaña, para volver a enviarla", () => 
   const second = fromSearch("?utm_campaign=dos");
   assert.notEqual(attributionSignature(first), attributionSignature(second));
 });
+
+test("abrir la app instalada no borra la campaña guardada", () => {
+  const ad = fromSearch("?utm_source=google&utm_medium=cpc&utm_campaign=mayorista&gclid=g1");
+  const app = fromSearch("?utm_source=app_android");
+  assert.deepEqual(mergeAttribution(ad, app), ad);
+  assert.deepEqual(mergeAttribution(app, ad), ad);
+});

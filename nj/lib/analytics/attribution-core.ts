@@ -30,11 +30,15 @@ const AD_KEYS = [
   "wbraid",
 ] as const;
 
+/** La app instalada abre siempre con este utm_source (app/manifest.ts). No es un clic publicitario. */
+const APP_SOURCE = "app_android";
+
 export function hasAdvertisingParams(data: Partial<AttributionPayload> | null | undefined): boolean {
   if (!data) return false;
   return AD_KEYS.some((key) => {
     const value = data[key];
-    return typeof value === "string" && value.trim() !== "";
+    if (typeof value !== "string" || value.trim() === "") return false;
+    return !(key === "utm_source" && value.trim().toLowerCase() === APP_SOURCE);
   });
 }
 

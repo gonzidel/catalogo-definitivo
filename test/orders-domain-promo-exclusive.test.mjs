@@ -41,6 +41,24 @@ describe("computeOrderItemsPromoDiscount", () => {
     assert.equal(floorOrderTotalAr(135500 - discount), 111000);
   });
 
+  it("A60451: con el mismo created_at cubre por id, no por el orden del array", () => {
+    // PostgREST devolvió primero el 16000 (a90d…) y después el 16500 (10d6…).
+    // SQL ordena created_at, id: el 16500 entra al par y el sobrante es 16000.
+    const items = [
+      line("75070c03-7638-487e-bfba-fec0e9ec8ef8", "b120", 12000, "2026-12-19T20:33:56Z"),
+      line("75b965e7-9572-4d2c-89ba-5f9442fb44db", "regi", 11000, "2026-12-19T20:33:56Z"),
+      line("c5b4066f-f081-4bad-a9fb-4e448de4e12e", "v1", 16000, "2026-12-19T20:33:56Z"),
+      line("78173dd6-907b-45a2-a74f-abc42ff2bc33", "v2", 16000, "2026-12-19T20:33:56Z"),
+      line("7c227000-615b-49e7-99c3-4954bc4a5204", "v3", 16000, "2026-12-19T20:33:56Z"),
+      line("f7789027-0caa-4bb7-8592-7701afba541c", "v4", 16000, "2026-12-21T15:34:32Z"),
+      line("99054b46-99d1-48d4-a71c-a6b39ec246fd", "v5", 16000, "2026-12-21T15:34:32Z"),
+      line("a90d41a2-ebc0-45cd-9be6-c0ae020ef17c", "v6", 16000, "2026-12-21T15:36:05Z"),
+      line("10d6c367-33ea-4274-b517-a3618f69f871", "v7", 16500, "2026-12-21T15:36:05Z"),
+    ];
+    const discount = computeOrderItemsPromoDiscount(items, [promoA], (item) => item.price_snapshot);
+    assert.equal(discount, 24500);
+  });
+
   it("no suma dos promos sobre las mismas unidades", () => {
     const items = [
       line("1", "v1", 16000, "2026-12-19T20:33:56Z"),

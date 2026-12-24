@@ -338,9 +338,19 @@ export function computeOrderItemsPromoDiscount(items, promotions, getUnitPrice) 
       createdAt: item?.created_at ? String(item.created_at) : "",
     }))
     .filter((line) => line.variantId && line.remaining > 0 && line.price > 0)
-    // Sin created_at (ítems todavía no guardados, ej. borrador de PAU), conserva el
-    // orden original del array — Array.prototype.sort es estable.
-    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.index - b.index);
+    // Misma cobertura que fn_order_promo_discount: created_at, id.
+    // El índice solo desempata borradores de PAU que todavía no tienen id.
+    .sort((a, b) => {
+      const createdCmp = a.createdAt.localeCompare(b.createdAt);
+      if (createdCmp !== 0) return createdCmp;
+      const aHasId = a.item?.id != null && String(a.item.id).trim() !== "";
+      const bHasId = b.item?.id != null && String(b.item.id).trim() !== "";
+      if (aHasId && bHasId) {
+        const idCmp = String(a.item.id).localeCompare(String(b.item.id));
+        if (idCmp !== 0) return idCmp;
+      }
+      return a.index - b.index;
+    });
 
   if (lines.length === 0) return 0;
 

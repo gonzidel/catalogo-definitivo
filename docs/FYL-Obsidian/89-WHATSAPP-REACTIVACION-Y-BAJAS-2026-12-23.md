@@ -2,7 +2,7 @@
 
 **Clasificación:** TÉCNICA VERIFICADA. **Aplicada en fyl-core el 24/12/2026 con `modo = 'off'`: ninguna clienta recibe mensajes.** `wa-dispatch` v31 desplegado el 24/12/2026.
 
-Archivos: `supabase/canonical/429_wa_reactivacion_y_bajas.sql` (con `429_ROLLBACK_` y `_tests`), `431_wa_baja_texto_promociones.sql`, `432_wa_respuesta_pedir_por_whatsapp.sql` (con `432_ROLLBACK_` y `_tests`), `433_wa_reactivacion_solo_envios.sql` y `supabase/functions/wa-dispatch/index.ts`.
+Archivos: `supabase/canonical/429_wa_reactivacion_y_bajas.sql` (con `429_ROLLBACK_` y `_tests`), `431_wa_baja_texto_promociones.sql`, `432_wa_respuesta_pedir_por_whatsapp.sql` (con `432_ROLLBACK_` y `_tests`), `433_wa_reactivacion_solo_envios.sql`, `434_wa_consultas_sin_compra.sql` (con `434_ROLLBACK_` y `_tests`) y `supabase/functions/wa-dispatch/index.ts`.
 
 ## Reglas
 
@@ -63,6 +63,18 @@ En las dos ventanas de hoy había 116 clientas: 85 recibirían mensaje (44 el pr
 
 - YCloud aceptó `parameter_name`: los dos mensajes figuran entregados. Costo informado: US$ 0,0618 cada uno.
 - Los botones llegan como `type: "button"`. La baja quedó en `wa_bajas` y bloqueó las dos líneas; el chat quedó fuera de `rpc_wa_ai_pending_turns`.
+
+## Consultas sin compra (434, 24/12/2026)
+
+Aplicada en producción y APAGADA (`consultas_modo = 'off'`, independiente de `modo`).
+
+- A quién: preguntó por producto o condiciones a la línea de Fati, última charla hace 15 a 60 días, sin ningún pedido ni compra de mostrador, fuera de Gran Resistencia. Tocar el botón del anuncio o solo saludar no cuenta como pregunta.
+- Un mensaje por persona, plantilla `consulta_sin_compra_fati` (sin variables, aprobada por Meta el 24/12/2026), con los mismos tres botones y la misma respuesta fija de la 432.
+- Encendido, vacía la lista acumulada empezando por las charlas más recientes y después sigue con las que cumplen 15 días. Encola 9:55 de lunes a viernes; tope de 40 promociones por día contando las de clientas.
+- Por qué 15 días: de 183 compradoras nuevas de los últimos 80 días, solo 6 compraron después de un silencio de 15 días o más.
+- La clasificación es por palabras y es aproximada. Ver a quién le tocaría: `select motivo_exclusion, count(*) from fn_wa_consultas_candidatas() group by 1;` (24/12: 318 para enviar).
+- El texto dice "desde 1 producto": si cambia el mínimo, hay que editar la plantilla y el `preview_text` de la función.
+- Apagar: `update wa_reactivacion_settings set consultas_modo = 'off';`
 
 ## Pendiente de confirmar en la prueba
 

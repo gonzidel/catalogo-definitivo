@@ -2,7 +2,7 @@
 
 **Clasificación:** TÉCNICA VERIFICADA. **Aplicada en fyl-core el 24/12/2026 con `modo = 'off'`: ninguna clienta recibe mensajes.** `wa-dispatch` v31 desplegado el 24/12/2026.
 
-Archivos: `supabase/canonical/429_wa_reactivacion_y_bajas.sql` (con `429_ROLLBACK_` y `_tests`), `431_wa_baja_texto_promociones.sql`, `432_wa_respuesta_pedir_por_whatsapp.sql` (con `432_ROLLBACK_` y `_tests`) y `supabase/functions/wa-dispatch/index.ts`.
+Archivos: `supabase/canonical/429_wa_reactivacion_y_bajas.sql` (con `429_ROLLBACK_` y `_tests`), `431_wa_baja_texto_promociones.sql`, `432_wa_respuesta_pedir_por_whatsapp.sql` (con `432_ROLLBACK_` y `_tests`), `433_wa_reactivacion_solo_envios.sql` y `supabase/functions/wa-dispatch/index.ts`.
 
 ## Reglas
 
@@ -15,6 +15,7 @@ NEGOCIO CONFIRMADO por el dueño el 23/12/2026:
 - Sin otra promoción en 30 días. Si no respondió, 60 días.
 - Tocar `No recibir promociones` o escribir BAJA registra la baja. El botón decía `No recibir más`; se cambió el 24/12/2026 por pedido del dueño y los dos textos se reconocen (431).
 - Tocar `Pedir por WhatsApp` dispara en el momento una respuesta fija (una por promoción, a cualquier hora) y después sigue Fati o Ani, no el bot (432, decisión del 24/12/2026).
+- Solo clientas con envío: Gran Resistencia queda afuera (`zona_local`, 433, 24/12/2026). Vale la ciudad de la ficha; si está vacía, la característica 362.
 - Los mensajes salen a las 10:00, en horario de atención (24/12/2026).
 
 EN EVALUACIÓN, elegido al programar y cambiable:

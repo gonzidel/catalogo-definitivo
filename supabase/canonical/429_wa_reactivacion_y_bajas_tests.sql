@@ -1,5 +1,5 @@
 -- 429_wa_reactivacion_y_bajas_tests.sql
--- Ejecutar con la 429 y la 431 aplicadas.
+-- Ejecutar con 429, 431, 432 y 433 aplicadas.
 -- SOLO base de prueba: inserta clientas, pedidos y mensajes ficticios. NO ejecutar en producción.
 -- Todo queda dentro de una transacción que termina en ROLLBACK.
 
@@ -8,7 +8,7 @@ begin;
 create temp table t_id (k text primary key, id uuid default gen_random_uuid(), tel text);
 insert into t_id (k, tel) select k, '+549362900' || lpad(n::text, 4, '0')
 from unnest(array['ok45','ok105','dia44','dia60','abierto','charla','baja','piloto','sinnombre','sinlinea',
-                  'invalida','devol','mostrador','ficha2','recompro','respondio']) with ordinality as x(k, n);
+                  'invalida','devol','mostrador','ficha2','recompro','respondio','local']) with ordinality as x(k, n);
 
 insert into public.customers (id, full_name, phone, kanban_inbox_owner, whatsapp_invalid_at)
 select id, case when k = 'sinnombre' then 'GOMEZ LOPEZ' else 'GOMEZ MARIA LAURA' end, tel,
@@ -16,6 +16,7 @@ select id, case when k = 'sinnombre' then 'GOMEZ LOPEZ' else 'GOMEZ MARIA LAURA'
 from t_id;
 -- segunda ficha con el mismo teléfono y una compra reciente
 insert into public.customers (id, full_name, phone) select gen_random_uuid(), 'Laura Gomez', substr(tel, 5) from t_id where k = 'ficha2';
+update public.customers set city = case when phone = (select tel from t_id where k = 'local') then 'Resistencia' else 'Villa Angela' end where phone like '%362900%';
 
 insert into public.orders (customer_id, status, sent_at, created_at)
 select id, 'sent', now() - make_interval(days => d), now() - make_interval(days => d + 3)
@@ -64,7 +65,7 @@ select pg_temp.espera('motivo ' || k || ' = ' || esperado || ' (dio ' || pg_temp
 from (values ('ok45', 'enviar:reactivacion_primero'), ('ok105', 'enviar:reactivacion_ultimo'), ('dia44', 'fuera'), ('dia60', 'fuera'),
              ('abierto', 'pedido_abierto'), ('charla', 'charla_reciente'), ('baja', 'baja'), ('piloto', 'promo_reciente'), ('respondio', 'enviar:reactivacion_ultimo'),
              ('sinnombre', 'sin_nombre_claro'), ('sinlinea', 'sin_linea'), ('invalida', 'whatsapp_invalido'),
-             ('devol', 'devolucion_reciente'), ('mostrador', 'fuera'), ('ficha2', 'fuera'), ('recompro', 'fuera')) v(k, esperado);
+             ('devol', 'devolucion_reciente'), ('mostrador', 'fuera'), ('ficha2', 'fuera'), ('recompro', 'fuera'), ('local', 'zona_local')) v(k, esperado);
 
 -- Textos de baja
 select pg_temp.espera('baja reconoce ' || t, public.fn_wa_es_pedido_de_baja(t))

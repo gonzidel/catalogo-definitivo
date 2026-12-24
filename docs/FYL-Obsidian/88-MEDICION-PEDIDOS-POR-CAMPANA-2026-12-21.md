@@ -1,6 +1,6 @@
 # Medición de pedidos por campaña publicitaria — 2026-12-21
 
-**Clasificación:** TÉCNICA VERIFICADA. **SQL 428 aplicado en fyl-core el 2026-12-23 (21:12 ART).** La captura web todavía no está publicada, así que no entran datos.
+**Clasificación:** TÉCNICA VERIFICADA. **SQL 428 aplicado en fyl-core el 2026-12-23 (21:12 ART).** **Captura web publicada en `www` el 2026-12-23** (`dpl_9YJFot7nBTEmUdzZYYkv72s15Gy9`, `e49b536`). Falta confirmarla con un pedido real que llegue por un anuncio.
 
 Rama `feat/medicion-campanas`, worktree `E:\PROYECTOS\fyl-medicion-campanas`, base `origin/nj-main` @ `136af5a`.
 
@@ -48,7 +48,7 @@ Esta implementación no envía eventos de compra a Meta Pixel, Meta CAPI ni Goog
 
 El 2026-12-21 se pidió aplicar la propuesta de medición de la auditoría, que incluye guardar la campaña de cada pedido con UTM, fbclid y gclid. El código queda preparado en esta rama.
 
-**NEGOCIO CONFIRMADO, dueño, 2026-12-23:** ante la pregunta «¿Autorizás capturar gclid y UTM en la web para medir ventas?» respondió «sí». Eso reemplaza la decisión del 17/11 **solo para capturar y guardar `gclid`, `gbraid`, `wbraid` y UTM en la base propia**. No autoriza enviar datos ni clientas a Google, Meta o TikTok, ni subir conversiones, ni cambiar el consentimiento. Quedan pendientes, con autorización aparte: aplicar `428` en producción y publicar NJ. Registro: `docs/GOOGLE_ADS/PLAN_ENERO_2027_Y_COORDINACION_2026-12-23.md`.
+**NEGOCIO CONFIRMADO, dueño, 2026-12-23:** ante la pregunta «¿Autorizás capturar gclid y UTM en la web para medir ventas?» respondió «sí». Eso reemplaza la decisión del 17/11 **solo para capturar y guardar `gclid`, `gbraid`, `wbraid` y UTM en la base propia**. No autoriza enviar datos ni clientas a Google, Meta o TikTok, ni subir conversiones, ni cambiar el consentimiento. Aplicar `428` y publicar NJ se autorizaron aparte y se hicieron el 2026-12-23. Registro: `docs/GOOGLE_ADS/PLAN_ENERO_2027_Y_COORDINACION_2026-12-23.md`.
 
 **Límite conocido:** la copia por pedido (`order_attribution`) cubre solo pedidos web. Los que carga el equipo, unos 3 de cada 4 enviados en los últimos 60 días, quedan sin copia y habría que unirlos por la clienta (`customer_attribution`, última campaña guardada).
 

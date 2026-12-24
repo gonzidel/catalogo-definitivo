@@ -4,19 +4,19 @@
 **Por qué existe:** el 2026-11-24 y el 2026-11-26 se publicaron deploys construidos sobre `nj-main` pelado y borraron funcionalidades ya publicadas. Auditoría: `FYL-Obsidian/77-AUDITORIA-DEPLOYS-QUE-SE-PISAN-2026-11-26.md`.
 **Clasificación:** TÉCNICA VERIFICADA el 2026-11-26 (git + HTML en vivo). Lo marcado *no verificado* no se comprobó.
 
-## Estado en vivo (2026-12-22, verificado con `vercel inspect` y `npm run smoke:prod-nj` contra `www`)
+## Estado en vivo (2026-12-23, verificado con `vercel inspect` y `npm run smoke:prod-nj` contra `www`)
 
 | Dato | Valor |
 |---|---|
-| Deploy en `www` | **TÉCNICA VERIFICADA** · `dpl_DkHSKKVwpC32mRkF4yg7Hxe6kSFU` (`nj-3p2qosb4i-gonzidel.vercel.app`), 2026-12-22. Rama `fix/tv-nombre-producto` @ `ea5dcaa` sobre `136af5a`. Pasaron los 44 marcadores y la verificación de 36 tarjetas en Chrome antes y después de promover. |
+| Deploy en `www` | **TÉCNICA VERIFICADA** · `dpl_9YJFot7nBTEmUdzZYYkv72s15Gy9` (`nj-h3ur71z14-gonzidel.vercel.app`), 2026-12-23. `nj-main` @ `e49b536`, contiene `ea5dcaa`. Pasaron los 44 marcadores y la prueba de captura de campaña en navegador antes y después de promover. |
 | `www` tras `promote` | Cambió solo, sin `alias set` (confirmado otra vez ARQ-11). `nj-gonzidel.vercel.app` quedó en el mismo deploy. |
-| Rollback | Promover `dpl_7ThsQQFPhFuWLXQoVrwLhaYroncr` (`nj-n110f9x96-gonzidel.vercel.app`, 2026-12-17, `9565d08`). Conserva la TV y vuelve a mostrar descripciones. |
+| Rollback | Promover `dpl_DkHSKKVwpC32mRkF4yg7Hxe6kSFU` (`nj-3p2qosb4i-gonzidel.vercel.app`, 2026-12-22, `ea5dcaa`). Conserva todo salvo la captura de campañas (fila 36). El SQL `428` puede quedar aplicado. |
 | Banner de ofertas | Presente, con afiches (`data-ofertas-promos="1"`) |
 | Banner de promo | Presente, etiqueta `PROMO` (ya no dice Cyber Monday) |
 | Mínimo 1 producto | Vigente |
 | `/catalogo?sku=X` → `/producto/X` | Vigente |
-| `nj-gonzidel.vercel.app` | Apunta a `dpl_DkHSKKVwpC32mRkF4yg7Hxe6kSFU` (mismo deploy que `www`, sin `alias set`). |
-| Dónde vive el código | El cambio de nombre en TV (`ea5dcaa`) se integra en `nj-main` por el [PR #54](https://github.com/gonzidel/catalogo-definitivo/pull/54). Firebase y SQL sin cambios. |
+| `nj-gonzidel.vercel.app` | Apunta a `dpl_9YJFot7nBTEmUdzZYYkv72s15Gy9` (mismo deploy que `www`, sin `alias set`). |
+| Dónde vive el código | `nj-main` @ `e49b536` (PR #54, #55 y #56). SQL `428` aplicado el 2026-12-23. Firebase sin cambios. |
 | Admin legacy (Firebase `catalogo-fyl-test`, sirve `app.fylmoda.com.ar`) | **Última publicación 2026-12-19:** desde `feat/caja-manual-filas-color` @ `8f24a3f` (caja manual: filas por color, miniatura, precio tarjeta +24% como dato; extras % se aplican al elegir tarjeta). Contiene `origin/nj-main` @ `4bd4df2`. check-live OK (239). Smoke OK. Rollback: Firebase Hosting → historial → versión anterior (`11d9c23` / hoja de ruta). Integrado en `nj-main` por el [PR #51](https://github.com/gonzidel/catalogo-definitivo/pull/51) (`c5ea18e`). Antes: **2026-12-17 (tarde)** `11d9c23`. Antes: **2026-12-17** `aabc52b`. Antes: **2026-12-12** `e60b05b`. |
 
 ## Funcionalidades que cualquier deploy debe conservar
@@ -61,12 +61,13 @@
 | 33 | Admin `/admin/sent-orders.html`: editar enviado guarda envío/descuento/extras sin productos nuevos (SQL `423`); ticket/rótulo restan promos 2x; UI Extra Especial. Hoja de ruta / lista guardada (SEDE etc.) recalcula totales en vivo al ver/imprimir (`loadSavedListOrdersWithLiveTotals`). | `6521bf0`, `11d9c23`, merge `8552277` | `fix/sent-orders-extras-promo-reprint` → `nj-main` (PR #48) | Sí (`getOffersAndPromotionsForSentOrder`, `special-extra-name`, `loadSavedListOrdersWithLiveTotals`) |
 | 34 | Admin `/admin/public-sales.html` (y caja 2/3): carga manual en filas por color con hex y miniatura; debajo del precio de venta, dato chico de precio con tarjeta (+24%). Extra % pregunta tarjeta y aplica al confirmar. | `8f24a3f`, merge `c5ea18e` | `feat/caja-manual-filas-color` → `nj-main` (PR #51) | Sí (`manual-product-card-price`, `MANUAL_CARD_SURCHARGE_PCT`) |
 | 35 | TV local muestra el nombre del artículo en ingresos y ofertas. | `ea5dcaa` | `fix/tv-nombre-producto` → `nj-main` (PR #54) | Sí, `escapeHtml(row.Articulo)` dentro de `em` |
+| 36 | NJ: guarda en el navegador de qué campaña llega la visita (gclid/gbraid/wbraid/UTM, `fyl_attr_v1`) para copiarla al pedido web (SQL `428`). `utm_source=app_android` no pisa una campaña. Los pedidos que carga el equipo no llevan esa copia. No envía datos a Google, Meta ni TikTok. Nota Obsidian 88. | `2a3efb2`, `7c38837`, merge `e49b536` | `feat/medicion-campanas` (PR #55) y PR #56 → `nj-main` | Manual: abrir `/?utm_source=google&gclid=TEST123` y ver `fyl_attr_v1` en localStorage |
 
 Cada vez que una funcionalidad llega a producción: agregar fila acá **y** su marcador en `test/smoke-prod-nj-markers.mjs`.
 
 ## Rama que reúne todo
 
-`nj-main` reúne las filas 1–35 y los afiches de `2041b8c` (PR #47 + PR #48 + PR #51 + PR #54). Antes de desplegar NJ, verificar que la rama contiene el commit publicado `ea5dcaa`. Antes de desplegar el admin, la rama tiene que contener `8f24a3f` o se borra la caja nueva.
+`nj-main` reúne las filas 1–36 y los afiches de `2041b8c` (PR #47 + PR #48 + PR #51 + PR #54 + PR #55 + PR #56). Antes de desplegar NJ, verificar que la rama contiene el commit publicado `e49b536`. Antes de desplegar el admin, la rama tiene que contener `8f24a3f` o se borra la caja nueva.
 
 ## Antes de publicar (resumen; el detalle está en la regla)
 

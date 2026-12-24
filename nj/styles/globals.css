@@ -12295,6 +12295,12 @@ body.modal-open nextjs-portal {
   font-size: 16px;
 }
 
+.login-options__hint {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: #6f6257;
+}
+
 .login-options__input--code {
   text-align: center;
   font-size: 22px;

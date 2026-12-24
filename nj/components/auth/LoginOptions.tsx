@@ -199,7 +199,12 @@ export default function LoginOptions({ next }: { next: string }) {
               placeholder="nombre@gmail.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              aria-describedby="login-email-hint"
             />
+            {/* Mismo email = misma cuenta en Supabase; con otro se crea una segunda. */}
+            <p id="login-email-hint" className="login-options__hint">
+              Si ya entraste con Google, usá el mismo email.
+            </p>
             <button type="submit" className="login-options__primary" disabled={busy !== null}>
               {busy === "send" ? "Enviando..." : "Recibir código por email"}
             </button>

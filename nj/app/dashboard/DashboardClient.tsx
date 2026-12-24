@@ -9,6 +9,7 @@ import {
   isLocalPickupOrderFulfilled,
   localPickupFulfilledDismissKey,
   isSpecialExtraItem,
+  floorOrderTotalAr,
 } from "@/lib/orders/domain";
 import {
   calendarDaysUntil,
@@ -279,7 +280,7 @@ function OrderCard({ order, expanded, onToggle }: {
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
           <span style={{ fontSize: 15, fontWeight: 700, color: "#CD844D" }}>
-            {formatARS(order.total_amount)}
+            {formatARS(floorOrderTotalAr(order.total_amount))}
           </span>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
             stroke="#aaa" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"

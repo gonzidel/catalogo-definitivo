@@ -117,6 +117,21 @@ export function formatPriceAr(amount: number | null | undefined): string {
   return `$${n.toLocaleString("es-AR", { maximumFractionDigits: 0 })}`;
 }
 
+/**
+ * Total de pedido en pesos enteros, siempre hacia abajo a la decena.
+ * 48857 → 48850. 86642.86 → 86640. Un monto ya múltiplo de 10 no cambia.
+ */
+export function floorOrderTotalAr(amount: number | null | undefined): number {
+  const n = Number(amount);
+  if (!Number.isFinite(n) || n === 0) return 0;
+  if (n < 0) return n;
+  return Math.floor(n / 10) * 10;
+}
+
+export function formatOrderTotalAr(amount: number | null | undefined): string {
+  return formatPriceAr(floorOrderTotalAr(amount));
+}
+
 export function getOrderItemLineTotal(item: {
   price_snapshot?: number | null;
   quantity?: number | null;
@@ -618,12 +633,12 @@ export function computeOrderTotalFromItems(
     notesExtras.extras_percentage > 0
       ? (subtotal * notesExtras.extras_percentage) / 100
       : 0;
-  return (
+  return floorOrderTotalAr(
     subtotal +
-    notesExtras.shipping -
-    notesExtras.discount +
-    notesExtras.extras_amount +
-    fromPercentage
+      notesExtras.shipping -
+      notesExtras.discount +
+      notesExtras.extras_amount +
+      fromPercentage
   );
 }
 

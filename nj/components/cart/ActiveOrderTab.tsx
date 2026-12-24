@@ -11,6 +11,7 @@ import {
   isSpecialExtraItem,
   buildCustomerOrderNoteExtras,
   computeItemsLineSubtotal,
+  floorOrderTotalAr,
   type OrderNoteExtraRow,
 } from "@/lib/orders/domain";
 import { getCustomerFacingItemStatus } from "@/lib/orders/waiting-source";
@@ -1197,9 +1198,10 @@ export default function ActiveOrderTab({
       order.notes,
       computeItemsLineSubtotal(prepBillable)
     );
-    const totalAmt =
+    const totalAmt = floorOrderTotalAr(
       sumPromoAwareTotal(prepPromoBuilt.groups, prepPromoBuilt.ungrouped) +
-      prepNoteExtras.net;
+      prepNoteExtras.net
+    );
     const prepOperationalItems = prepBillable;
     const allPrepItemsPicked =
       prepOperationalItems.length > 0 &&
@@ -1579,9 +1581,10 @@ export default function ActiveOrderTab({
     order.notes,
     computeItemsLineSubtotal(regularItems)
   );
-  const totalAmount =
+  const totalAmount = floorOrderTotalAr(
     sumPromoAwareTotal(regularPromoBuilt.groups, regularPromoBuilt.ungrouped) +
-    noteExtras.net;
+    noteExtras.net
+  );
   // Block send if there are unresolved missing items
   const hasMissing      = missingItems.length > 0;
   /** Todo el pedido sin stock: se elimina solo a los 5 días (SQL 411). */

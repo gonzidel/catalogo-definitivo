@@ -3,7 +3,7 @@
  * Paridad con fn_build_closed_order_* en migración 320.
  */
 
-import { formatPriceAr, isCustomerSourcedOrder } from "@/lib/orders/domain";
+import { floorOrderTotalAr, formatOrderTotalAr, formatPriceAr, isCustomerSourcedOrder } from "@/lib/orders/domain";
 import { canonicalizeTransportName } from "@/lib/transport/index";
 
 export const FYL_TRANSFER_ALIAS = "calzados.fyl.2025";
@@ -78,7 +78,7 @@ export function buildClosedOrderCodMessage(opts: {
 
 🚚 El transporte asignado para tu envío es *${transporte}*.
 
-El total de tu pedido es de *${formatPriceAr(opts.totalPedido)}*. Este monto deberás abonarlo *en efectivo al transportista al momento de recibir el paquete*, junto con el costo del envío.
+El total de tu pedido es de *${formatOrderTotalAr(opts.totalPedido)}*. Este monto deberás abonarlo *en efectivo al transportista al momento de recibir el paquete*, junto con el costo del envío.
 
 Cualquier duda que tengas sobre tu envío o el pago, podés escribirnos 😊`;
 }
@@ -92,7 +92,7 @@ export function buildClosedOrderTransferMessage(opts: {
 
 🚚 El transporte asignado para tu envío es *${transporte}*.
 
-El total de tu pedido es de *${formatPriceAr(opts.totalPedido)}* y deberá abonarse por transferencia antes del envío.
+El total de tu pedido es de *${formatOrderTotalAr(opts.totalPedido)}* y deberá abonarse por transferencia antes del envío.
 
 🏦 *Datos para la transferencia*
 Alias: ${FYL_TRANSFER_ALIAS}
@@ -108,14 +108,15 @@ export function buildClosedOrderCorreoMessage(opts: {
   totalPedido: number;
   costoEnvio: number;
 }): string {
-  const totalTransferir = opts.totalPedido + opts.costoEnvio;
+  const totalPedido = floorOrderTotalAr(opts.totalPedido);
+  const totalTransferir = totalPedido + opts.costoEnvio;
   return `Hola 👋 Tu pedido fue finalizado correctamente.
 
 📦 El envío se realizará por *Correo Argentino*.
 
 Para realizar el despacho, deberás abonar previamente el valor del pedido y el costo del envío.
 
-Productos: *${formatPriceAr(opts.totalPedido)}*
+Productos: *${formatPriceAr(totalPedido)}*
 Envío: *${formatPriceAr(opts.costoEnvio)}*
 *Total a transferir: ${formatPriceAr(totalTransferir)}*
 

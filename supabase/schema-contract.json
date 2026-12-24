@@ -44,6 +44,14 @@
     {
       "signature": "public.rpc_cod_mark_order_rendido(uuid,uuid,jsonb)",
       "why": "Marcar un pendiente COD como rendido sin planilla ni stock (427)."
+    },
+    {
+      "signature": "public.fn_order_canonical_total(uuid,text)",
+      "why": "Total canónico del pedido (377/423/429). El trigger lo escribe en active/closing_soon/closed/sent."
+    },
+    {
+      "signature": "public.fn_order_floor_ten(numeric)",
+      "why": "Piso a la decena del total del pedido (429, aplicado en fyl-core 2026-12-24)."
     }
   ]
 }

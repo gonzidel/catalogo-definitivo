@@ -10,7 +10,7 @@ import {
   countPickedOrderItems,
   countRegularProductUnits,
   formatOrderNotesExtras,
-  formatPriceAr,
+  formatOrderTotalAr,
   appendExtrasToOrderCardItems,
   getCancelledItemsPendingStockReturn,
   getCancelledOrderItems,
@@ -103,7 +103,7 @@ function OrderCardFooter({
           {productCount} producto{productCount === 1 ? "" : "s"}
         </span>
         {showTotal ? (
-          <span className="order-card__total">{formatPriceAr(order.total_amount)}</span>
+          <span className="order-card__total">{formatOrderTotalAr(order.total_amount)}</span>
         ) : null}
         {extrasLines.length > 0 ? (
           <div className="order-card__extras">
@@ -761,7 +761,7 @@ export default function OrderCard({ order }: OrderCardProps) {
               </span>
               {column !== "cancelled" && column !== "expired" ? (
                 <span className="order-card__header-price">
-                  {formatPriceAr(order.total_amount)}
+                  {formatOrderTotalAr(order.total_amount)}
                 </span>
               ) : null}
             </span>
@@ -890,7 +890,7 @@ export default function OrderCard({ order }: OrderCardProps) {
           ) : null}
           {showWaitingHeaderTotals && column !== "cancelled" && column !== "expired" ? (
             <span className="order-card__meta-price">
-              {formatPriceAr(order.total_amount)}
+              {formatOrderTotalAr(order.total_amount)}
             </span>
           ) : null}
         </div>

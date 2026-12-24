@@ -280,18 +280,45 @@ export function clampIncidentPoints(value) {
   return Math.min(3, Math.floor(n));
 }
 
+const PROMO_TIMEZONE = "America/Argentina/Buenos_Aires";
+
+/** Total de pedido: pesos enteros, siempre hacia abajo a la decena (48857 → 48850). */
+export function floorOrderTotalAr(value) {
+  const amount = Number(value) || 0;
+  if (amount <= 0) return 0;
+  return Math.floor(amount / 10) * 10;
+}
+
+function promoItemKey(item, index) {
+  if (item?.id != null && String(item.id).trim()) return String(item.id);
+  return `idx:${index}`;
+}
+
+function promoLoadedOn(createdAt) {
+  if (!createdAt) return null;
+  const raw = String(createdAt);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) return raw.slice(0, 10);
+  return date.toLocaleDateString("en-CA", { timeZone: PROMO_TIMEZONE });
+}
+
+function promoItemEligibleForDates(item, promo) {
+  const start = promo?.start_date ? String(promo.start_date).slice(0, 10) : "";
+  const end = promo?.end_date ? String(promo.end_date).slice(0, 10) : "";
+  if (!start || !end) return true;
+  const loaded = promoLoadedOn(item?.created_at);
+  if (!loaded) return true;
+  return loaded >= start && loaded <= end;
+}
+
 /**
- * Calcula el descuento total de promociones 2x1/2xMonto para un conjunto de items de pedido.
- * Función pura (sin I/O): recibe las promociones activas ya resueltas
- * (rpc get_active_promotions_for_variants) y una función para resolver el precio unitario
- * de cada item (ya con oferta por color aplicada, ej. price_snapshot).
+ * Descuento 2x1/2xMonto de un pedido. Pares completos; el sobrante paga su propio
+ * precio. Cada unidad entra en una sola promo. El orden de cobertura es
+ * created_at, id, igual que fn_order_promo_discount.
  *
- * Misma fórmula que orders.js / closed-orders.js / orders-ops.js (fix 2026-07-21/23: las
- * unidades que no completan pareja en 2xMonto pagan precio normal, no se descuentan como si
- * formaran un par completo).
- *
- * @param {Array<{variant_id: string, quantity: number}>} items
- * @param {Array<{promotion_id: string, variant_ids: string[], promo_type: string, fixed_amount?: number}>} promotions
+ * @param {Array<{id?: string, variant_id: string, quantity: number, created_at?: string}>} items
+ * @param {Array<{promotion_id: string, variant_ids: string[], promo_type: string, fixed_amount?: number, start_date?: string, end_date?: string}>} promotions
  * @param {(item: object) => number} getUnitPrice
  * @returns {number} descuento total (positivo) a restar del subtotal bruto
  */
@@ -300,53 +327,73 @@ export function computeOrderItemsPromoDiscount(items, promotions, getUnitPrice) 
     return 0;
   }
 
-  const itemVariantMap = new Map();
-  for (const item of items) {
-    const variantId = item?.variant_id;
-    if (!variantId) continue;
-    if (!itemVariantMap.has(variantId)) itemVariantMap.set(variantId, []);
-    itemVariantMap.get(variantId).push(item);
-  }
-  if (itemVariantMap.size === 0) return 0;
+  const lines = items
+    .map((item, index) => ({
+      item,
+      key: promoItemKey(item, index),
+      index,
+      variantId: item?.variant_id != null ? String(item.variant_id) : "",
+      remaining: Number(item?.quantity) || 0,
+      price: Number(getUnitPrice(item)) || 0,
+      createdAt: item?.created_at ? String(item.created_at) : "",
+    }))
+    .filter((line) => line.variantId && line.remaining > 0 && line.price > 0)
+    // Sin created_at (ítems todavía no guardados, ej. borrador de PAU), conserva el
+    // orden original del array — Array.prototype.sort es estable.
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.index - b.index);
+
+  if (lines.length === 0) return 0;
+
+  const orderedPromos = [...promotions].sort((a, b) => {
+    const startCmp = String(a?.start_date || "").localeCompare(String(b?.start_date || ""));
+    if (startCmp !== 0) return startCmp;
+    return String(a?.promotion_id || "").localeCompare(String(b?.promotion_id || ""));
+  });
 
   let totalDiscount = 0;
 
-  for (const promo of promotions) {
-    const variantIdsInPromo = promo?.variant_ids || [];
-    const itemsInPromo = [];
-    for (const variantId of variantIdsInPromo) {
-      const variantItems = itemVariantMap.get(variantId) || [];
-      itemsInPromo.push(...variantItems);
+  for (const promo of orderedPromos) {
+    const variantIds = new Set((promo?.variant_ids || []).map((id) => String(id)));
+    if (variantIds.size === 0) continue;
+
+    let eligibleQty = 0;
+    for (const line of lines) {
+      if (line.remaining <= 0) continue;
+      if (!variantIds.has(line.variantId)) continue;
+      if (!promoItemEligibleForDates(line.item, promo)) continue;
+      eligibleQty += line.remaining;
     }
-    if (itemsInPromo.length === 0) continue;
 
-    let totalQuantity = 0;
-    let totalPrice = 0;
-    for (const item of itemsInPromo) {
-      const qty = Number(item?.quantity) || 0;
-      const price = Number(getUnitPrice(item)) || 0;
-      totalQuantity += qty;
-      totalPrice += qty * price;
+    const pairs = Math.floor(eligibleQty / 2);
+    if (pairs < 1) continue;
+
+    let toCover = pairs * 2;
+    let covered = 0;
+    for (const line of lines) {
+      if (toCover <= 0) break;
+      if (line.remaining <= 0) continue;
+      if (!variantIds.has(line.variantId)) continue;
+      if (!promoItemEligibleForDates(line.item, promo)) continue;
+      const take = Math.min(line.remaining, toCover);
+      covered += take * line.price;
+      line.remaining -= take;
+      toCover -= take;
     }
-    if (totalQuantity < 2) continue;
+    if (toCover > 0) continue;
 
-    const groups = Math.floor(totalQuantity / 2);
-    const averagePrice = totalPrice / totalQuantity;
-    let discount = 0;
-
+    let promoPrice = 0;
     if (promo.promo_type === "2x1") {
-      discount = groups * averagePrice;
-    } else if (promo.promo_type === "2xMonto" && promo.fixed_amount) {
-      // Unidades que no completan un par de 2 pagan precio normal (no se descuentan).
-      const remainderQty = totalQuantity - groups * 2;
-      const promoPrice = groups * Number(promo.fixed_amount) + remainderQty * averagePrice;
-      discount = totalPrice - promoPrice;
+      promoPrice = Math.round(covered / 2);
+    } else if (promo.promo_type === "2xMonto" && Number(promo.fixed_amount) > 0) {
+      promoPrice = Math.round(pairs * Number(promo.fixed_amount));
+    } else {
+      continue;
     }
 
-    if (discount > 0) totalDiscount += discount;
+    totalDiscount += Math.max(0, covered - promoPrice);
   }
 
-  return totalDiscount;
+  return Math.max(0, Math.round(totalDiscount * 100) / 100);
 }
 
 // Reparto depósito general vs venta (misma prioridad que grilla / RPC).

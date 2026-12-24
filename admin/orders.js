@@ -16,7 +16,8 @@ import {
   describeStockPendingConflict,
   isNetworkStockPendingReason,
   clampIncidentPoints,
-} from "./orders-domain.js?v=m260607";
+  computeOrderItemsPromoDiscount,
+} from "./orders-domain.js?v=m261224";
 
 /**
  * Scope de pedidos: libera el spinner de "#orders-content" cuando la primera
@@ -3055,49 +3056,25 @@ async function getOffersAndPromotionsForOrder(order) {
     }
   }
   
-  // Calcular descuentos totales
-  let totalDiscount = 0;
+  // Descuento real: pares completos, el sobrante paga su precio, cada unidad entra
+  // en una sola promo vigente (misma regla que fn_order_promo_discount / 430).
+  // La fórmula anterior promediaba el sobrante y sumaba cada promo por separado,
+  // lo que mostraba decimales y, con dos promos vigentes sobre las mismas unidades,
+  // descontaba dos veces (incidente A60451, 2026-12-24).
+  const totalDiscount = computeOrderItemsPromoDiscount(
+    items,
+    promotions,
+    (item) => item.price_snapshot || 0
+  );
+
+  // Solo para la etiqueta "X items en 2x..." del resumen — no es el monto cobrado.
   const appliedPromotions = new Map(); // promo_type -> { count, discount, fixed_amount }
-  
-  // Calcular descuentos de promociones (solo las que cumplen la condición mínima)
   for (const [promo, promoData] of validPromotions.entries()) {
-    const itemsInPromo = promoData.itemsInPromo;
-    const totalQuantity = promoData.totalQuantity;
-    
-    // Calcular precio total
-    let totalPrice = 0;
-    for (const item of itemsInPromo) {
-      const qty = item.quantity || 0;
-      const price = item.price_snapshot || 0;
-      totalPrice += qty * price;
-    }
-    
-    // Ya verificamos que groups > 0 antes de agregar a validPromotions
-    const groups = Math.floor(totalQuantity / 2);
-    const averagePrice = totalQuantity > 0 ? totalPrice / totalQuantity : 0;
-    let discount = 0;
-    
-    if (promo.promo_type === '2x1') {
-      // En 2x1, se cobra solo la mitad (redondeando hacia arriba)
-      // Descuento = precio de la mitad de los items
-      discount = groups * averagePrice;
-    } else if (promo.promo_type === '2xMonto' && promo.fixed_amount) {
-      // En 2xMonto, se cobra el monto fijo por cada grupo de 2.
-      // Los items que no completan un par pagan precio normal (no se descuentan).
-      const remainderQty = totalQuantity - groups * 2;
-      const promoPrice = groups * promo.fixed_amount + remainderQty * averagePrice;
-      discount = totalPrice - promoPrice;
-    }
-    
-    totalDiscount += discount;
-    
     const promoKey = promo.promo_type === '2x1' ? '2x1' : `2x$${promo.fixed_amount}`;
     if (!appliedPromotions.has(promoKey)) {
-      appliedPromotions.set(promoKey, { count: 0, discount: 0 });
+      appliedPromotions.set(promoKey, { count: 0 });
     }
-    const promoInfo = appliedPromotions.get(promoKey);
-    promoInfo.count += totalQuantity;
-    promoInfo.discount += discount;
+    appliedPromotions.get(promoKey).count += promoData.totalQuantity;
   }
   
   // Calcular descuentos de ofertas
@@ -3939,7 +3916,7 @@ async function renderOrderCard(order) {
       </div>
       <div class="order-total">
         <span>Total</span>
-        <span>${formatCurrency(total)}</span>
+        <span>${formatCurrency(floorOrderTotal(total))}</span>
       </div>
       <div class="order-actions" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
         <div style="display: flex; gap: 8px; flex-wrap: wrap;">
@@ -4082,7 +4059,7 @@ function generateOrderSummary(order) {
     <div class="order-summary-total">
       <div style="display: flex; justify-content: space-between; align-items: center;">
         <span style="font-size: 14px; color: #666;">Total de productos: <strong>${totalQuantity}</strong></span>
-        <span>Total: ${formatCurrency(total)}</span>
+        <span>Total: ${formatCurrency(floorOrderTotal(total))}</span>
       </div>
     </div>
   `;
@@ -6624,6 +6601,13 @@ async function loadClosedOrders() {
 function formatCurrency(value) {
   const amount = Number(value) || 0;
   return `$${amount.toLocaleString("es-AR")}`;
+}
+
+/** Total de pedido: pesos enteros, siempre hacia abajo a la decena (48857 → 48850). */
+function floorOrderTotal(value) {
+  const amount = Number(value) || 0;
+  if (amount <= 0) return 0;
+  return Math.floor(amount / 10) * 10;
 }
 
 // Legacy solo con decimales (ej. 16.5 → 16500). Enteros < 1000 son pesos reales; no multiplicar.

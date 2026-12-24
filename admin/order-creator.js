@@ -14,7 +14,7 @@ import {
   computeOrderItemsPromoDiscount,
   isRetiroBoardOrderForLegacyPedidos,
   isTransientNetworkError,
-} from "./orders-domain.js?v=m260607";
+} from "./orders-domain.js?v=m261224";
 import { hasCatalogPrice, catalogPriceGuardMessage } from "../scripts/utils/price.js?v=m260607";
 
 console.log("📦 order-creator.js: Importación de supabase-client completada");

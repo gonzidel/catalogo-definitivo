@@ -4,9 +4,11 @@ import { supabase as supabaseClient } from "../scripts/supabase-client.js?v=m260
 import { normalizeSize } from "../scripts/utils/size-normalizer.js?v=m260607";
 import { hasCatalogPrice, catalogPriceGuardMessage } from "../scripts/utils/price.js?v=m260607";
 import {
+  computeOrderItemsPromoDiscount,
   computeWarehouseQtySplitForOrderItem,
   countsAsOpenOrderForCustomer,
-} from "./orders-domain.js?v=m260607";
+  floorOrderTotalAr,
+} from "./orders-domain.js?v=m261224";
 import {
   createNewOrder,
   addItemsToExistingOrder,
@@ -379,39 +381,28 @@ export async function computeOffersAndPromotionsForItems(items) {
     });
   }
 
-  let totalDiscount = 0;
+  // Pares completos, el sobrante paga su precio, cada unidad entra en una sola promo
+  // vigente (misma regla que fn_order_promo_discount / 430). La fórmula anterior
+  // promediaba el sobrante y sumaba cada promo por separado sobre las mismas unidades:
+  // mostraba decimales en PAU y, con dos promos vigentes, cobraba de más
+  // (incidente A60451, 2026-12-24).
+  let totalDiscount = computeOrderItemsPromoDiscount(
+    list,
+    promotions,
+    (item) => Number(item.price_snapshot) || 0
+  );
+
+  // Solo para la etiqueta "X items en 2x..." — no es el monto cobrado.
   const appliedPromotions = new Map();
-
   for (const [promo, promoData] of validPromotions.entries()) {
-    const { itemsInPromo, totalQuantity } = promoData;
-    let totalPrice = 0;
-    for (const item of itemsInPromo) {
-      totalPrice +=
-        (Number(item.quantity) || 0) * (Number(item.price_snapshot) || 0);
-    }
-    const groups = Math.floor(totalQuantity / 2);
-    const averagePrice = totalQuantity > 0 ? totalPrice / totalQuantity : 0;
-    let discount = 0;
-    if (promo.promo_type === "2x1") {
-      discount = groups * averagePrice;
-    } else if (promo.promo_type === "2xMonto" && promo.fixed_amount) {
-      // Ítems que no completan un par de 2 pagan precio normal (no entran en el descuento).
-      const remainderQty = totalQuantity - groups * 2;
-      const chargedAmount =
-        groups * Number(promo.fixed_amount) + remainderQty * averagePrice;
-      discount = totalPrice - chargedAmount;
-    }
-    if (discount > 0) totalDiscount += discount;
-
     const promoKey =
       promo.promo_type === "2x1" ? "2x1" : `2x$${promo.fixed_amount}`;
     if (!appliedPromotions.has(promoKey)) {
-      appliedPromotions.set(promoKey, { count: 0, discount: 0, groups: 0 });
+      appliedPromotions.set(promoKey, { count: 0, groups: 0 });
     }
     const info = appliedPromotions.get(promoKey);
-    info.count += totalQuantity;
-    info.discount += Math.max(0, discount);
-    info.groups += groups;
+    info.count += promoData.totalQuantity;
+    info.groups += Math.floor(promoData.totalQuantity / 2);
   }
 
   for (const [itemId, offerInfo] of itemOffersMap.entries()) {
@@ -423,7 +414,7 @@ export async function computeOffersAndPromotionsForItems(items) {
     }
   }
 
-  const payable = subtotal - totalDiscount;
+  const payable = floorOrderTotalAr(subtotal - totalDiscount);
 
   return {
     offers: Array.from(itemOffersMap.values()),

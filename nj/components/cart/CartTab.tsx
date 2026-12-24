@@ -70,15 +70,17 @@ function buildStockConflictMessage(
 // ─── Props ────────────────────────────────────────────────────────────────────
 
 interface CartTabProps {
-  customerId: string;
+  /** null = sin sesión: se ve y edita el carrito local, pero no se arma el pedido. */
+  customerId: string | null;
   onOrderCreated: () => void;
   activeOrderStatus?: string | null; // "closed" = envío pendiente; no usar si retiro ya cobrado
   onGoToOrder?: () => void;
+  onLoginRequired?: () => void;
 }
 
 // ─── Component ────────────────────────────────────────────────────────────────
 
-export default function CartTab({ customerId, onOrderCreated, activeOrderStatus, onGoToOrder }: CartTabProps) {
+export default function CartTab({ customerId, onOrderCreated, activeOrderStatus, onGoToOrder, onLoginRequired }: CartTabProps) {
   const items            = useCartStore((s) => s.items);
   const removeItem       = useCartStore((s) => s.removeItem);
   const updateQty        = useCartStore((s) => s.updateQty);
@@ -179,7 +181,8 @@ export default function CartTab({ customerId, onOrderCreated, activeOrderStatus,
   }, [items]);
 
   async function handleRemove(item: CartItem) {
-    const removed = await removeFromSupabase(item.id);
+    // Sin sesión el carrito es solo local: no hay fila propia que borrar.
+    const removed = customerId ? await removeFromSupabase(item.id) : true;
     if (!removed) {
       setCheckoutError("No pudimos quitar el producto. Intentá nuevamente.");
       return;
@@ -242,6 +245,10 @@ export default function CartTab({ customerId, onOrderCreated, activeOrderStatus,
   }
 
   async function handleCheckout() {
+    if (!customerId) {
+      onLoginRequired?.();
+      return;
+    }
     if (checkoutLock.current || useCartStore.getState().isCheckingOut) return;
     checkoutLock.current = true;
     setCheckingOut(true);
@@ -633,7 +640,9 @@ export default function CartTab({ customerId, onOrderCreated, activeOrderStatus,
         type="button"
         onClick={async () => {
           const ok = await requireProfileComplete();
-          if (ok && (await assertSellableBeforeCheckout())) setShowConfirm(true);
+          if (!ok || !(await assertSellableBeforeCheckout())) return;
+          if (customerId) setShowConfirm(true);
+          else onLoginRequired?.();
         }}
         disabled={submitBusy}
         className={[

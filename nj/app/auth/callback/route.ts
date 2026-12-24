@@ -4,6 +4,7 @@ import { cookies } from "next/headers";
 import type { NextRequest } from "next/server";
 import { isInitialProfileComplete } from "@/lib/auth/profile-complete";
 import { resolveAuthRedirectBase } from "@/lib/site-url";
+import { DASHBOARD_CART_PATH, safeNextPath } from "@/lib/auth/login-flow";
 import { EXPERIENCE_MIRROR_COOKIE, VISITOR_COOKIE } from "@/lib/rollout/constants";
 import { rolloutDay } from "@/lib/rollout/day";
 import { isVisitorId } from "@/lib/rollout/decide";
@@ -50,9 +51,7 @@ export async function GET(request: NextRequest) {
 
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (!error) {
-      let safeNext = next.startsWith("/") ? next : "/dashboard";
-      if (safeNext.startsWith("/nj/")) safeNext = safeNext.slice(3) || "/";
-      else if (safeNext === "/nj") safeNext = "/";
+      let safeNext = safeNextPath(next);
 
       const {
         data: { user },
@@ -107,7 +106,11 @@ export async function GET(request: NextRequest) {
           .eq("id", user.id)
           .maybeSingle();
         if (!isInitialProfileComplete(customer)) {
-          safeNext = "/dashboard?onboarding=1";
+          // Si venía del carrito, vuelve al carrito: el formulario se abre igual encima.
+          safeNext =
+            safeNext === DASHBOARD_CART_PATH
+              ? `${DASHBOARD_CART_PATH}&onboarding=1`
+              : "/dashboard?onboarding=1";
         }
       }
 

@@ -37,7 +37,7 @@ export default function CartFloatingBar() {
   // búsqueda/categorías, PDP). No tiene sentido — y no debe aparecer — en
   // /dashboard (carrito, mi pedido, perfil), /admin (panel interno), /login
   // ni en las páginas institucionales.
-  const EXCLUDED_SECTIONS = ["/dashboard", "/admin", "/login", "/como-comprar", "/quienes-somos"];
+  const EXCLUDED_SECTIONS = ["/carrito", "/dashboard", "/admin", "/login", "/como-comprar", "/quienes-somos"];
   const isExcludedSection = EXCLUDED_SECTIONS.some((p) => pathname?.startsWith(p));
   const isFlash = flash;
   if (!visible || (isOnPdp && (pdpOwnBarActive || isFlash)) || isExcludedSection) return null;

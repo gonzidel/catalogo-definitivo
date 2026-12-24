@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { stripPublicAppPrefix } from "@/lib/site-url";
+import { GUEST_CART_PATH, isGuestCartRequest } from "@/lib/auth/login-flow";
 import {
   EXPERIENCE_COOKIE,
   EXPERIENCE_MIRROR_COOKIE,
@@ -90,6 +91,10 @@ async function legacyMiddleware(request: NextRequest) {
   const auth = createAuthSession(request);
   const userId = await auth.getUserId();
   const prefix = pathname === request.nextUrl.pathname ? "" : "/nj";
+
+  if (!userId && isGuestCartRequest(pathname, request.nextUrl.search)) {
+    return auth.apply(redirectTo(request, `${prefix}${GUEST_CART_PATH}`, false));
+  }
 
   if ((pathname.startsWith("/dashboard") || pathname.startsWith("/admin")) && !userId) {
     const loginUrl = request.nextUrl.clone();
@@ -245,11 +250,19 @@ async function rolloutMiddleware(request: NextRequest, env: RolloutEnv) {
 
   if (pathname.startsWith("/dashboard")) {
     if (!userId) {
+      if (display === "full" && isGuestCartRequest(pathname, request.nextUrl.search)) {
+        return withCookies(redirectTo(request, GUEST_CART_PATH, false));
+      }
       return withCookies(redirectToLogin(request, pathname + request.nextUrl.search));
     }
     if (!(await fullAreaAllowed(userId))) {
       return withCookies(redirectTo(request, "/", false), true);
     }
+  }
+
+  // En catalog no se compra por la web: el carrito no existe.
+  if (pathname === GUEST_CART_PATH && display !== "full") {
+    return withCookies(redirectTo(request, "/", false));
   }
 
   if (pathname === "/login" && userId) {

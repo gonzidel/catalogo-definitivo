@@ -89,3 +89,12 @@ Verificado después: columnas, RLS, permisos, los dos triggers activos y la vist
 - Riesgo: medio. Cambia el comportamiento first-touch de `fn_register_attribution` y agrega triggers sobre la creación de pedidos. Los errores de atribución quedan capturados para no impedir crear pedidos.
 - Rollback: `supabase/canonical/428_ROLLBACK_order_campaign_measurement.sql`. Restaura la función first-touch de la migración 404 y elimina la tabla, la vista, los triggers y las columnas de Google.
 - Verificación posterior: `npm run check:prod-schema`, consultar columnas nuevas, crear un pedido de prueba solo si se autoriza, y revisar `vw_campaign_order_measurement`.
+
+## Link de la bio de Instagram (SQL 430, 2026-12-24)
+
+Instagram agrega `utm_source=ig`, `utm_medium=social`, `utm_content=link_in_bio` y `fbclid` al link de la bio. Con la 428 esas visitas quedaban como `paid_meta` e inflaban la pauta. La `430` cuenta `utm_medium=social` como `organic` y corrige la etiqueta de lo ya guardado. Un clic con `gclid` sigue siendo `paid_google`.
+
+- **Aplicada** en fyl-core el 2026-12-24 con autorización del dueño. No repetir. Rollback: `430_ROLLBACK_attribution_social_organic.sql`.
+- **Anuncios:** el clic pago de Meta observado llega con `utm_medium=paid` y el id de campaña. No usar `utm_medium=social` en anuncios.
+- **Límite:** una visita desde la bio sigue contando como último toque y reemplaza la campaña anterior de la clienta.
+- El número 429 está reservado por el PR #57.

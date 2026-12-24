@@ -1,8 +1,8 @@
 # WhatsApp: bajas y mensaje automático a clientas que dejaron de comprar — 2026-12-23
 
-**Clasificación:** TÉCNICA VERIFICADA. **Aplicada en fyl-core el 24/12/2026 con `modo = 'off'`: ninguna clienta recibe mensajes.** `wa-dispatch` v30 desplegado el 23/12/2026.
+**Clasificación:** TÉCNICA VERIFICADA. **Aplicada en fyl-core el 24/12/2026 con `modo = 'off'`: ninguna clienta recibe mensajes.** `wa-dispatch` v31 desplegado el 24/12/2026.
 
-Archivos: `supabase/canonical/429_wa_reactivacion_y_bajas.sql` (con `429_ROLLBACK_` y `_tests`), `431_wa_baja_texto_promociones.sql` y `supabase/functions/wa-dispatch/index.ts`.
+Archivos: `supabase/canonical/429_wa_reactivacion_y_bajas.sql` (con `429_ROLLBACK_` y `_tests`), `431_wa_baja_texto_promociones.sql`, `432_wa_respuesta_pedir_por_whatsapp.sql` (con `432_ROLLBACK_` y `_tests`) y `supabase/functions/wa-dispatch/index.ts`.
 
 ## Reglas
 
@@ -14,6 +14,8 @@ NEGOCIO CONFIRMADO por el dueño el 23/12/2026:
 - Si no entraron modelos nuevos en la semana, se espera.
 - Sin otra promoción en 30 días. Si no respondió, 60 días.
 - Tocar `No recibir promociones` o escribir BAJA registra la baja. El botón decía `No recibir más`; se cambió el 24/12/2026 por pedido del dueño y los dos textos se reconocen (431).
+- Tocar `Pedir por WhatsApp` dispara en el momento una respuesta fija (una por promoción, a cualquier hora) y después sigue Fati o Ani, no el bot (432, decisión del 24/12/2026).
+- Los mensajes salen a las 10:00, en horario de atención (24/12/2026).
 
 EN EVALUACIÓN, elegido al programar y cambiable:
 
@@ -28,8 +30,8 @@ EN EVALUACIÓN, elegido al programar y cambiable:
 
 ## Cómo funciona
 
-1. Lunes a viernes a las 9:05, `rpc_wa_cron_enqueue_reactivacion` pone los mensajes en `wa_outbox`. Saltea los feriados de `wa_ai_settings.closed_dates`.
-2. `wa-notifications-dispatch`, que ya corre cada 15 minutos, llama a `wa-dispatch`.
+1. Lunes a viernes a las 9:50, `rpc_wa_cron_enqueue_reactivacion` pone los mensajes en `wa_outbox`. Saltea los feriados de `wa_ai_settings.closed_dates`.
+2. `wa-notifications-dispatch`, que ya corre cada 15 minutos, llama a `wa-dispatch`: 20 mensajes a las 10:00 y el resto cada 15 minutos.
 3. Antes de cada envío, `fn_wa_reactivacion_revisar` controla otra vez baja, pedido abierto, conversación nueva y que siga encendido.
 
 - La compra se busca por teléfono: junta fichas repetidas y ventas de mostrador.
@@ -52,16 +54,16 @@ En las dos ventanas de hoy había 116 clientas: 85 recibirían mensaje (44 el pr
 1. HECHO (23/12). Desplegar `wa-dispatch`. Va primero: la versión anterior no manda `{{nombre}}` ni revisa bajas.
 2. HECHO (24/12, la ejecutó el dueño en el SQL Editor; no figura en el historial de migraciones de Supabase). Aplicar 429. Desde ahí se registran bajas; no se envía nada.
 3. En YCloud, confirmar que el webhook incluya `whatsapp.user.preferences` y `contact.unsubscribe.created`. Nunca llegó ninguno de esos eventos.
-4. EN CURSO (24/12: los dos mensajes llegaron; faltan botones y bot). Cargar el número propio en `telefonos_prueba` y ejecutar `rpc_wa_reactivacion_prueba` para cada línea. Comprobar que llegue el nombre, que la baja aparezca en `wa_bajas` y que el bot no conteste.
+4. EN CURSO (24/12: mensajes y baja verificados; falta el bot en vivo fuera de horario). Cargar el número propio en `telefonos_prueba` y ejecutar `rpc_wa_reactivacion_prueba` para cada línea. Comprobar que llegue el nombre, que la baja aparezca en `wa_bajas` y que el bot no conteste.
 5. Enviar y medir el piloto.
 6. Apagar el Journey "Cliente inactivo" de YCloud y poner `modo = 'live'`.
 
 ## Resultado de la prueba (24/12/2026)
 
 - YCloud aceptó `parameter_name`: los dos mensajes figuran entregados. Costo informado: US$ 0,0618 cada uno.
+- Los botones llegan como `type: "button"`. La baja quedó en `wa_bajas` y bloqueó las dos líneas; el chat quedó fuera de `rpc_wa_ai_pending_turns`.
 
 ## Pendiente de confirmar en la prueba
 
-- El formato real del botón de baja: está hecho según la documentación, todavía no llegó ninguno.
 - Las respuestas automáticas propias de la app WhatsApp Business pueden dispararse cuando la clienta contesta; no pasan por este código.
 - Un envío rechazado (por ejemplo, por falta de saldo en YCloud) no se reintenta en ese ciclo.

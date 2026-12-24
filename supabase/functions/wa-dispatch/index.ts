@@ -3,7 +3,8 @@
  *
  * Despacha avisos encolados en public.wa_outbox (status='queued') hacia la API de YCloud
  * (WhatsApp Cloud API): avisos de vencimiento de pedidos, avisos de Mercado Libre al dueño (394) y mensajes a
- * clientas que dejaron de comprar (429, kind reactivacion_*).
+ * clientas que dejaron de comprar (429, kind reactivacion_*). reactivacion_respuesta (432) es texto libre, no
+ * plantilla: contesta el toque de "Pedir por WhatsApp", con la ventana de 24 h abierta.
  * NO la llama el navegador ni ningún cliente público — la dispara pg_cron vía rpc_wa_dispatch_trigger()
  * (net.http_post) con un secreto propio, no la firma de YCloud (esa es para wa-webhook).
  *
@@ -33,6 +34,7 @@ interface OutboxRow {
   to_phone_e164: string;
   template_name: string;
   template_params: unknown;
+  preview_text: string | null;
 }
 
 /** Variable posicional ("texto") o con nombre ({ name, text }), según cómo se creó la plantilla. */
@@ -71,7 +73,7 @@ Deno.serve(async (req: Request) => {
 
   const { data: rows, error: fetchError } = await supabase
     .from("wa_outbox")
-    .select("id, order_id, kind, channel_owner, to_phone_e164, template_name, template_params")
+    .select("id, order_id, kind, channel_owner, to_phone_e164, template_name, template_params, preview_text")
     .eq("status", "queued")
     .order("created_at", { ascending: true })
     .limit(FETCH_LIMIT);
@@ -179,24 +181,28 @@ Deno.serve(async (req: Request) => {
         body: JSON.stringify({
           from: channel.phone_e164,
           to: row.to_phone_e164,
-          type: "template",
           externalId: row.id,
-          filterUnsubscribed: true,
-          template: {
-            name: row.template_name,
-            language: { code: "es_AR" },
-            // Las plantillas sin variables omiten 'components' (un body con parameters:[] puede ser rechazado).
-            ...(params.length > 0
-              ? {
-                  components: [
-                    {
-                      type: "body",
-                      parameters: params.map(toTemplateParameter),
-                    },
-                  ],
-                }
-              : {}),
-          },
+          ...(row.kind === "reactivacion_respuesta"
+            ? { type: "text", text: { body: row.preview_text } }
+            : {
+                type: "template",
+                filterUnsubscribed: true,
+                template: {
+                  name: row.template_name,
+                  language: { code: "es_AR" },
+                  // Las plantillas sin variables omiten 'components' (un body con parameters:[] puede ser rechazado).
+                  ...(params.length > 0
+                    ? {
+                        components: [
+                          {
+                            type: "body",
+                            parameters: params.map(toTemplateParameter),
+                          },
+                        ],
+                      }
+                    : {}),
+                },
+              }),
         }),
       });
     } catch (err) {

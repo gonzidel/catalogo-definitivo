@@ -303,12 +303,23 @@ export async function searchOrdersGlobal(
  * se puede usar `notes->>campo` en el filtro SQL) que replican, uno a uno, las
  * señales de `isLocalPickupBoardOrder()` en board-scope.ts. Si se agrega una
  * señal nueva ahí, agregarla también aquí.
+ *
+ * Cada señal va en dos formas: compacta (`JSON.stringify` del front) y con
+ * espacio después de `:` (`jsonb::text` de Postgres). Al agregar productos,
+ * `rpc_admin_add_order_items_atomic` reescribe `notes` con `v_notes::text`.
+ * Si solo se busca la forma compacta, un pedido de Retiro desaparece del
+ * tablero (A59969, Maria Elena Diaz, 2026-12-22). El filtro final sigue siendo
+ * `filterOrdersByBoardScope`, que lee el JSON parseado.
  */
-const RETIRO_NOTES_ILIKE_PATTERNS = [
+export const RETIRO_NOTES_ILIKE_PATTERNS = [
   '%"kanban_scope":"local_pickup"%',
+  '%"kanban_scope": "local_pickup"%',
   '%"retiro_origin":"%',
+  '%"retiro_origin": "%',
   '%"mirrored_from_local_order":true%',
+  '%"mirrored_from_local_order": true%',
   '%"local_pickup_fulfilled_at":"%',
+  '%"local_pickup_fulfilled_at": "%',
 ];
 
 /**

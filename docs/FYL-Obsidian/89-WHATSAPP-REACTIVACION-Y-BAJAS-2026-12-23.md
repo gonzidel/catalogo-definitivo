@@ -66,7 +66,7 @@ En las dos ventanas de hoy había 116 clientas: 85 recibirían mensaje (44 el pr
 
 ## Consultas sin compra (434, 24/12/2026)
 
-Aplicada en producción y APAGADA (`consultas_modo = 'off'`, independiente de `modo`).
+Aplicada en producción. Tanda autorizada por el dueño (24/12/2026): 28 al 30/12, 40 por día. En producción el cron `wa-consultas-enqueue` quedó en `55 12 28-30 12 *` y `wa-consultas-apagar` pone `consultas_modo = 'off'` el 31/12 a las 0:00. Dejarla automática (cron original `55 12 * * 1-5`) requiere otra autorización.
 
 - A quién: preguntó por producto o condiciones a la línea de Fati, última charla hace 15 a 60 días, sin ningún pedido ni compra de mostrador, fuera de Gran Resistencia. Tocar el botón del anuncio o solo saludar no cuenta como pregunta.
 - Un mensaje por persona, plantilla `consulta_sin_compra_fati` (sin variables, aprobada por Meta el 24/12/2026), con los mismos tres botones y la misma respuesta fija de la 432.

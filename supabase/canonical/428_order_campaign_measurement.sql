@@ -1,6 +1,6 @@
 -- 428: medición interna de pedidos por campaña publicitaria.
 -- No envía eventos a Meta ni a Google Ads.
--- No aplicar en producción sin aprobación explícita del SQL exacto.
+-- Estado: APLICADA en fyl-core el 2026-12-23. No volver a aplicar.
 -- Requiere public.customer_attribution y public.fn_register_attribution (migración 404, ya presentes en fyl-core).
 -- Rollback: 428_ROLLBACK_order_campaign_measurement.sql
 

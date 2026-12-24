@@ -1,6 +1,6 @@
 # Medición de pedidos por campaña publicitaria — 2026-12-21
 
-**Clasificación:** TÉCNICA VERIFICADA en local. **No aplicada en producción.**
+**Clasificación:** TÉCNICA VERIFICADA. **SQL 428 aplicado en fyl-core el 2026-12-23 (21:12 ART).** La captura web todavía no está publicada, así que no entran datos.
 
 Rama `feat/medicion-campanas`, worktree `E:\PROYECTOS\fyl-medicion-campanas`, base `origin/nj-main` @ `136af5a`.
 
@@ -79,9 +79,11 @@ No se ejecutó SQL de escritura, no hubo commit, push ni deploy.
 - **Límite:** Facebook e Instagram agregan `fbclid` también a enlaces no pagos. Sin UTM, esas visitas quedan como `paid_meta`. Los anuncios y los enlaces propios tienen que llevar UTM.
 - **Límite:** la campaña guardada no vence. `attribution_seen_at` permite filtrar por antigüedad, pero la vista no lo hace.
 
-## Aplicación propuesta en producción
+## Aplicación en producción
 
-Requiere aprobación explícita del archivo exacto `supabase/canonical/428_order_campaign_measurement.sql`.
+Aplicada el 2026-12-23 con autorización del dueño, desde `nj-main` @ `e49b536`. No hay que volver a aplicarla.
+
+Verificado después: columnas, RLS, permisos, los dos triggers activos y la vista con los 9.790 pedidos. No se creó un pedido de prueba.
 
 - Objetos afectados: `customer_attribution`, `fn_register_attribution`, `orders` (trigger nuevo), `order_attribution`, `vw_campaign_order_measurement`.
 - Riesgo: medio. Cambia el comportamiento first-touch de `fn_register_attribution` y agrega triggers sobre la creación de pedidos. Los errores de atribución quedan capturados para no impedir crear pedidos.

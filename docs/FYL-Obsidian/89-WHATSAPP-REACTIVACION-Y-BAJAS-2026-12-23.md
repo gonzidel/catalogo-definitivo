@@ -1,8 +1,8 @@
 # WhatsApp: bajas y mensaje automático a clientas que dejaron de comprar — 2026-12-23
 
-**Clasificación:** TÉCNICA VERIFICADA en base de prueba. **No aplicada en producción. Nace apagada.**
+**Clasificación:** TÉCNICA VERIFICADA. **Aplicada en fyl-core el 24/12/2026 con `modo = 'off'`: ninguna clienta recibe mensajes.** `wa-dispatch` v30 desplegado el 23/12/2026.
 
-Archivos: `supabase/canonical/429_wa_reactivacion_y_bajas.sql` (con `429_ROLLBACK_` y `_tests`) y `supabase/functions/wa-dispatch/index.ts`.
+Archivos: `supabase/canonical/429_wa_reactivacion_y_bajas.sql` (con `429_ROLLBACK_` y `_tests`), `431_wa_baja_texto_promociones.sql` y `supabase/functions/wa-dispatch/index.ts`.
 
 ## Reglas
 
@@ -13,7 +13,7 @@ NEGOCIO CONFIRMADO por el dueño el 23/12/2026:
 - Firma Fati o Ani, según con quién habla la clienta.
 - Si no entraron modelos nuevos en la semana, se espera.
 - Sin otra promoción en 30 días. Si no respondió, 60 días.
-- Tocar `No recibir más` o escribir BAJA registra la baja.
+- Tocar `No recibir promociones` o escribir BAJA registra la baja. El botón decía `No recibir más`; se cambió el 24/12/2026 por pedido del dueño y los dos textos se reconocen (431).
 
 EN EVALUACIÓN, elegido al programar y cambiable:
 
@@ -49,16 +49,19 @@ En las dos ventanas de hoy había 116 clientas: 85 recibirían mensaje (44 el pr
 
 ## Activación (cada paso requiere autorización)
 
-1. Desplegar `wa-dispatch`. Va primero: la versión anterior no manda `{{nombre}}` ni revisa bajas.
-2. Aplicar 429. Desde ahí se registran bajas; no se envía nada.
+1. HECHO (23/12). Desplegar `wa-dispatch`. Va primero: la versión anterior no manda `{{nombre}}` ni revisa bajas.
+2. HECHO (24/12, la ejecutó el dueño en el SQL Editor; no figura en el historial de migraciones de Supabase). Aplicar 429. Desde ahí se registran bajas; no se envía nada.
 3. En YCloud, confirmar que el webhook incluya `whatsapp.user.preferences` y `contact.unsubscribe.created`. Nunca llegó ninguno de esos eventos.
-4. Cargar el número propio en `telefonos_prueba` y ejecutar `rpc_wa_reactivacion_prueba` para cada línea. Comprobar que llegue el nombre, que `No recibir más` aparezca en `wa_bajas` y que el bot no conteste.
+4. EN CURSO (24/12: los dos mensajes llegaron; faltan botones y bot). Cargar el número propio en `telefonos_prueba` y ejecutar `rpc_wa_reactivacion_prueba` para cada línea. Comprobar que llegue el nombre, que la baja aparezca en `wa_bajas` y que el bot no conteste.
 5. Enviar y medir el piloto.
 6. Apagar el Journey "Cliente inactivo" de YCloud y poner `modo = 'live'`.
 
+## Resultado de la prueba (24/12/2026)
+
+- YCloud aceptó `parameter_name`: los dos mensajes figuran entregados. Costo informado: US$ 0,0618 cada uno.
+
 ## Pendiente de confirmar en la prueba
 
-- YCloud: que acepte `parameter_name`. Es el formato documentado por Meta; no se encontró en la documentación de YCloud.
-- El formato real del botón `No recibir más`: está hecho según la documentación, todavía no llegó ninguno.
+- El formato real del botón de baja: está hecho según la documentación, todavía no llegó ninguno.
 - Las respuestas automáticas propias de la app WhatsApp Business pueden dispararse cuando la clienta contesta; no pasan por este código.
 - Un envío rechazado (por ejemplo, por falta de saldo en YCloud) no se reintenta en ese ciclo.

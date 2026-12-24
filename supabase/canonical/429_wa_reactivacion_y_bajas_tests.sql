@@ -1,4 +1,5 @@
 -- 429_wa_reactivacion_y_bajas_tests.sql
+-- Ejecutar con la 429 y la 431 aplicadas.
 -- SOLO base de prueba: inserta clientas, pedidos y mensajes ficticios. NO ejecutar en producción.
 -- Todo queda dentro de una transacción que termina en ROLLBACK.
 
@@ -67,7 +68,7 @@ from (values ('ok45', 'enviar:reactivacion_primero'), ('ok105', 'enviar:reactiva
 
 -- Textos de baja
 select pg_temp.espera('baja reconoce ' || t, public.fn_wa_es_pedido_de_baja(t))
-from unnest(array['BAJA', ' baja. ', 'No recibir más', 'Stop!']) t;
+from unnest(array['BAJA', ' baja. ', 'No recibir más', 'No recibir promociones', 'Stop!']) t;
 select pg_temp.espera('baja ignora ' || t, not public.fn_wa_es_pedido_de_baja(t))
 from unnest(array['dar de baja el pedido', 'es baja la plataforma?', '', 'trabaja']) t;
 select pg_temp.espera('pedir la baja de un pedido no registra baja', not exists (select 1 from public.wa_bajas b join t_id t on t.tel = b.phone_e164 where t.k = 'ok45'));

@@ -62,9 +62,9 @@ Fuente: nota local sin seguimiento `docs/FYL-Obsidian/70-ASISTENTE-FYL-CHATBOT-R
 
 ### Bajas y mensaje a clientas que dejaron de comprar (429)
 
-Estado: Programado y probado en base de prueba; **no aplicado en producción y apagado por defecto**  
-Fuente: decisión del responsable del negocio (45 y 105 días) y migración 429  
-Última revisión: 2026-12-23
+Estado: Aplicado en producción el 2026-12-24, **apagado** (`modo = 'off'`); el registro de bajas ya funciona  
+Fuente: decisión del responsable del negocio (45 y 105 días) y migraciones 429 y 431  
+Última revisión: 2026-12-24
 
 Registro de bajas de WhatsApp y mensaje automático a los 45 y 105 días de la última compra. Reglas, límites y pasos de activación en `docs/FYL-Obsidian/89-WHATSAPP-REACTIVACION-Y-BAJAS-2026-12-23.md`.
 

@@ -12119,15 +12119,32 @@ body.modal-open nextjs-portal {
   padding: 2px 10px 4px 0;
 }
 
-.ofertas-card {
+.ofertas-banner .ofertas-card {
+  flex: 0 0 96px;
+  align-self: stretch;
   border: 2px solid #fff;
   box-shadow: 0 4px 10px rgba(60, 0, 0, 0.32);
   text-decoration: none;
   color: inherit;
 }
 
-.ofertas-card .fyl-originals-card-image {
+/* Los afiches se cargan en 4:5: con esta proporción se ven enteros. */
+.ofertas-banner .ofertas-card .fyl-originals-card-image {
   position: relative;
+  aspect-ratio: 4 / 5;
+}
+
+.ofertas-card__discount {
+  position: absolute;
+  left: 5px;
+  bottom: 5px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  color: #fff;
+  background: #c62828;
 }
 
 /* Código del artículo legible sobre la foto, sin competir con el rojo del banner. */
@@ -12135,9 +12152,21 @@ body.modal-open nextjs-portal {
   background: rgba(26, 21, 16, 0.86);
 }
 
-.ofertas-card__content {
-  padding: 4px 6px 6px;
+.ofertas-banner .ofertas-card__content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 42px;
+  box-sizing: border-box;
+  padding: 4px 3px 5px;
   text-align: center;
+}
+
+.ofertas-card__old-price {
+  font-size: 11px;
+  line-height: 1.1;
+  color: #6b6b6b;
 }
 
 .ofertas-card__price {
@@ -12169,13 +12198,15 @@ body.modal-open nextjs-portal {
   line-height: 1.15;
   color: #ffe14a;
   max-width: 100%;
-  white-space: nowrap;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .home-banner-slot.home-banner-slot--ofertas {
-  min-height: 178px;
+  min-height: 222px;
 }
 
 @media (max-width: 480px) {

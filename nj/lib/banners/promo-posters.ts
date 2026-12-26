@@ -25,6 +25,15 @@ export function promoPosterTitle(
   return "Promoción";
 }
 
+/** Los títulos se escriben a mano en el admin: "$9500" se muestra como "$9.500". */
+export function formatPosterTitle(title: string): string {
+  return title.replace(
+    /\$\s?(\d{4,})(?![\d.,])/g,
+    (_match, digits: string) =>
+      "$" + new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 }).format(Number(digits))
+  );
+}
+
 /** Promos vigentes con imagen. La vigencia la filtra la policy de lectura pública. */
 export async function fetchActivePromoPosters(
   supabase: SupabaseClient

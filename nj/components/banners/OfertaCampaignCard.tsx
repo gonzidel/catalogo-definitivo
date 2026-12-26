@@ -1,6 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { resolveImageSrc } from "@/lib/cloudinary";
+import { formatPosterTitle } from "@/lib/banners/promo-posters";
 import type { OfertaCampaignBanner } from "@/lib/banners/ofertas-destacadas";
 
 /** Afiche de una oferta. Abre la lista filtrada a los productos de esa campaña. */
@@ -25,7 +26,7 @@ export function OfertaCampaignCard({ campaign }: { campaign: OfertaCampaignBanne
         />
       </div>
       <div className="fyl-originals-card-content ofertas-card__content">
-        <div className="ofertas-campaign-card__title">{campaign.title}</div>
+        <div className="ofertas-campaign-card__title">{formatPosterTitle(campaign.title)}</div>
       </div>
     </Link>
   );

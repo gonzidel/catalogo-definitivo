@@ -30,7 +30,8 @@ export default function HeaderActions() {
   const searchParams = useSearchParams();
   const isDashboard = pathname?.includes("/dashboard");
   const dashboardTab = searchParams.get("tab");
-  const cartActive = !!isDashboard && (dashboardTab === "cart" || !dashboardTab);
+  const cartActive =
+    pathname === "/carrito" || (!!isDashboard && (dashboardTab === "cart" || !dashboardTab));
   const orderActive = !!isDashboard && dashboardTab === "active-order";
 
   useEffect(() => {

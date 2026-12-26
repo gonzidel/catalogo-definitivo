@@ -69,6 +69,19 @@ const MARKERS = [
     expect: "/producto/B6180",
   },
   {
+    name: "Ingreso con código por email en /login",
+    path: "/login",
+    kind: "html",
+    expect: 'data-email-code="1"',
+  },
+  {
+    // Este smoke entra como bot (vista catálogo): /carrito existe y lo manda al inicio. Sin la ruta da 404.
+    name: "Carrito sin iniciar sesión (/carrito)",
+    path: "/carrito",
+    kind: "redirect",
+    expect: "/",
+  },
+  {
     name: "App Android: manifest con el nombre FyL Moda",
     path: "/manifest.webmanifest",
     kind: "html",

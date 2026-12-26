@@ -10,7 +10,9 @@ import { EXP_CATALOG_ONLY, EXP_FULL_ONLY } from "@/lib/rollout/client";
 /** Rutas donde "Pedido" es el tab activo. */
 function isPedidoPath(pathname: string | null | undefined): boolean {
   if (!pathname) return false;
-  return pathname === "/dashboard" || pathname.startsWith("/dashboard/");
+  return (
+    pathname === "/carrito" || pathname === "/dashboard" || pathname.startsWith("/dashboard/")
+  );
 }
 
 /**
@@ -22,6 +24,7 @@ function isHomePath(pathname: string | null | undefined): boolean {
   if (pathname === "/") return true;
 
   const excludedPrefixes = [
+    "/carrito",
     "/dashboard",
     "/admin",
     "/login",

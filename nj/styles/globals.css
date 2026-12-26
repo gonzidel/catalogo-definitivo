@@ -843,50 +843,72 @@ html[data-exp="full"] .exp-catalog-only {
   }
 }
 
-/* Banner Cyber Monday (TEMPORAL — ver nj/lib/config/temp-order-min.ts) */
-.info-banner-top.info-banner-top--cyber {
-  border: 1px solid rgba(94, 240, 255, 0.35);
-  background: linear-gradient(135deg, #141a2a 0%, #1a1030 55%, #0d1220 100%);
-  box-shadow: 0 4px 14px rgba(8, 12, 28, 0.35);
+/* Banner promo "desde 1 producto" (TEMPORAL — ver nj/lib/config/temp-order-min.ts) */
+.info-banner-top.info-banner-top--visual.info-banner-top--promo {
+  padding: 12px 8px 12px 14px;
+  background: #fffaee;
+  overflow: hidden;
 }
 
-.info-banner-top--cyber .info-banner-top__title {
-  color: #f5f7fb;
+.info-banner-top--promo .info-banner-top__title {
+  margin: 0 0 4px;
 }
 
-.info-banner-top--cyber .info-banner-top__title strong {
-  color: #ffffff;
-  font-weight: 700;
-}
-
-.info-banner-top--cyber .info-banner-top__cyber-pill {
+.info-banner-top--promo .info-banner-top__title .info-banner-top__title-main {
   display: inline-block;
-  margin-bottom: 2px;
-  padding: 2px 8px;
+  margin-right: 6px;
+  font-size: 15px;
+  line-height: 1.15;
+}
+
+.info-banner-top--promo .info-banner-top__title strong {
+  font-size: 21px;
+  line-height: 1.1;
+  color: #9a5a2b;
+}
+
+.info-banner-top--promo .info-banner-top__promo-pill {
+  display: inline-block;
+  padding: 3px 7px;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: 9px;
   font-weight: 700;
+  line-height: 1;
   letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #0d1220;
-  background: linear-gradient(90deg, #5ef0ff, #ff4fd8);
-}
-
-.info-banner-top--cyber .info-banner-top__line {
-  color: rgba(245, 247, 251, 0.86);
-}
-
-.info-banner-top--cyber .info-banner-top__cta {
-  background: linear-gradient(90deg, #CD844D, #d99a66);
   color: #fff;
-  min-height: 32px;
-  height: 32px;
-  box-shadow: 0 2px 10px rgba(205, 132, 77, 0.35);
+  background: #9a5a2b;
 }
 
-.info-banner-top--cyber .info-banner-top__iconWrap {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(94, 240, 255, 0.2);
+.info-banner-top--promo .info-banner-top__line {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  line-height: 1.3;
+}
+
+.info-banner-top--promo .info-banner-top__cta {
+  display: inline-flex;
+  width: auto;
+  height: 36px;
+  padding: 0 14px;
+  font-size: 13px;
+  background: #9a5a2b;
+}
+
+.info-banner-top--promo .info-banner-top__promo-img {
+  flex: 0 0 104px;
+  width: 104px;
+  height: auto;
+}
+
+@media (max-width: 374px) {
+  .info-banner-top--promo .info-banner-top__line {
+    font-size: 12px;
+  }
+
+  .info-banner-top--promo .info-banner-top__promo-img {
+    flex-basis: 92px;
+    width: 92px;
+  }
 }
 
 /* ── Zona categoría (chips + head): sin solapamiento en /nj ───────────── */
@@ -3252,47 +3274,20 @@ html[data-exp="full"] .exp-catalog-only {
   color: #5b3b24;
 }
 
-.purchase-guide-trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  min-height: 32px;
-  padding: 6px 10px;
-  border: 1px solid #e6d7c8;
-  border-radius: 999px;
-  background: #fff;
-  color: #8a5a35;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 750;
-  line-height: 1.2;
-  cursor: pointer;
+.howto-hero h2 {
+  text-wrap: balance;
 }
 
-.purchase-guide-trigger__icon {
-  width: 17px;
-  height: 17px;
-  border-radius: 999px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: #fff3e7;
-  color: #a96838;
-  font-size: 11px;
-  font-weight: 900;
+.howto-hero .howto-hero__actions {
+  margin: 14px 0 10px;
 }
 
-.howto-quick-guide {
-  margin-top: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  align-items: stretch;
+.howto .howto-final .muted {
+  margin-bottom: 14px;
 }
 
-.howto-quick-guide .purchase-guide-trigger {
-  align-self: center;
+.howto-final .btn + .btn {
+  margin-top: 10px;
 }
 
 .purchase-nudge {
@@ -12124,7 +12119,9 @@ body.modal-open nextjs-portal {
   padding: 2px 10px 4px 0;
 }
 
-.ofertas-card {
+.ofertas-banner .ofertas-card {
+  flex: 0 0 96px;
+  align-self: stretch;
   border: 2px solid #fff;
   box-shadow: 0 4px 10px rgba(60, 0, 0, 0.32);
   text-decoration: none;
@@ -12135,48 +12132,50 @@ body.modal-open nextjs-portal {
   position: relative;
 }
 
+/* Los afiches se cargan en 4:5: con esta proporción se ven enteros. */
+.ofertas-banner .ofertas-campaign-card .fyl-originals-card-image {
+  aspect-ratio: 4 / 5;
+}
+
 /* Código del artículo legible sobre la foto, sin competir con el rojo del banner. */
 .ofertas-card .fyl-originals-badge {
   background: rgba(26, 21, 16, 0.86);
 }
 
-.ofertas-card__content {
-  padding: 4px 6px 6px;
-  text-align: center;
+/* Foto cuadrada (96) + etiqueta (24) = alto de un afiche 4:5 (120). */
+.ofertas-card__price-tag {
+  display: flex;
+  align-items: stretch;
+  height: 24px;
+  background: #fff;
+}
+
+.ofertas-card__discount {
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fff;
+  background: #c62828;
 }
 
 .ofertas-card__price {
-  font-size: 17px;
+  flex: 1;
+  font-size: 14.5px;
   font-weight: 900;
-  line-height: 1.15;
+  line-height: 24px;
+  letter-spacing: -0.03em;
+  text-align: center;
+  white-space: nowrap;
   color: #c62828;
 }
 
-/* Afiche de promo: negro y amarillo, para que pese más que la oferta común. */
+/* Afiche de promo: borde amarillo, para que pese más que la oferta común. */
 .ofertas-campaign-card {
   border-color: #ffe14a;
   background: #111;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
-}
-
-.ofertas-campaign-card .ofertas-card__content {
-  background: #111;
-  min-width: 0;
-  overflow: hidden;
-  padding-left: 3px;
-  padding-right: 3px;
-}
-
-.ofertas-campaign-card__title {
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.15;
-  color: #ffe14a;
-  max-width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .home-banner-slot.home-banner-slot--ofertas {
@@ -12186,14 +12185,6 @@ body.modal-open nextjs-portal {
 @media (max-width: 480px) {
   .ofertas-banner__title {
     font-size: 16px;
-  }
-
-  .ofertas-card__price {
-    font-size: 15.5px;
-  }
-
-  .ofertas-campaign-card__title {
-    font-size: 13px;
   }
 }
 

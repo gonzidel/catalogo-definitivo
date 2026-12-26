@@ -3,13 +3,12 @@ import Link from "next/link";
 import { Suspense } from "react";
 import HowtoTabs from "@/components/howto/HowtoTabs";
 import FaqSection from "@/components/howto/FaqSection";
-import { PurchaseFlowInline } from "@/components/guide/PurchaseFlowGuide";
-import { PurchaseGuideButton } from "@/components/guide/PurchaseGuideClient";
 import JsonLdScript from "@/lib/seo/JsonLdScript";
 import { faqJsonLd } from "@/lib/seo/json-ld";
 import { CATALOG_FAQ_ITEMS, FULL_FAQ_ITEMS } from "@/lib/constants/faq";
 import { getPublicMinCopy } from "@/lib/config/temp-order-min";
 import { EXP_CATALOG_ONLY, EXP_FULL_ONLY } from "@/lib/rollout/client";
+import { buildGeneralWhatsappUrl } from "@/lib/utils/whatsapp";
 
 // Metadata y FAQ JSON-LD de catalog: es la variante que ven los crawlers (sin cookie full).
 export const metadata: Metadata = {
@@ -108,19 +107,25 @@ function CatalogHowto() {
 }
 
 function FullHowto() {
+  const copy = getPublicMinCopy();
+
   return (
     <div className={EXP_FULL_ONLY} style={{ display: "contents" }}>
       <section className="howto-hero" aria-labelledby="howto-title">
         <Suspense>
           <HowtoTabs />
         </Suspense>
-        <h2 id="howto-title">Cómo comprar por mayor</h2>
-        <p className="howto-hero__lead">
-          {getPublicMinCopy().howtoLead}
-        </p>
-        <div className="howto-quick-guide">
-          <PurchaseFlowInline current="cart" />
-          <PurchaseGuideButton />
+        <h2 id="howto-title">{copy.howtoTitle}</h2>
+        <p className="howto-hero__lead">{copy.howtoLead}</p>
+        <div className="howto-hero__actions">
+          <Link href="/" className="btn btn-primary btn-wide">
+            Elegir productos
+          </Link>
+        </div>
+        <div className="howto-hero__chips">
+          <span className="chip">No pagás en la web</span>
+          <span className="chip">7 días para sumar</span>
+          <span className="chip">Envíos a todo el país</span>
         </div>
       </section>
 
@@ -130,51 +135,44 @@ function FullHowto() {
         aria-labelledby="howto-steps-title"
       >
         <div className="howto-section__head">
-          <h2 id="howto-steps-title">Comprá en 4 pasos</h2>
-          <p className="muted">
-            No pagás por la web: cerrás el pedido y coordinamos después.
-          </p>
+          <h2 id="howto-steps-title">Tu compra en 4 pasos</h2>
         </div>
         <ol className="steps" aria-label="Pasos para comprar">
           <li className="step">
             <div className="step__num">1</div>
             <div className="step__body">
-              <h3>Armá tu carrito</h3>
-              <p>Elegí modelos, talles y colores. Podés combinar lo que quieras.</p>
+              <h3>Elegí tus productos</h3>
+              <p>Sumá al carrito los modelos, talles y colores que quieras.</p>
             </div>
           </li>
           <li className="step">
             <div className="step__num">2</div>
             <div className="step__body">
-              <h3>Armá tu pedido</h3>
+              <h3>Tocá &quot;Hacer pedido&quot;</h3>
               <p>
-                Para pasar el carrito a tu cuenta, presioná "Armar mi pedido".
-                Todavía no se envía ni se paga.
+                Ingresás con Google o con tu email y el carrito pasa a Mi
+                pedido. Todavía no se paga ni se envía.
               </p>
             </div>
           </li>
           <li className="step">
             <div className="step__num">3</div>
             <div className="step__body">
-              <h3>Sumá productos hasta 7 días</h3>
-              <p>
-                {getPublicMinCopy().howtoStep3}
-              </p>
+              <h3>Sumá más durante 7 días</h3>
+              <p>{copy.howtoStep3}</p>
             </div>
           </li>
           <li className="step">
             <div className="step__num">4</div>
             <div className="step__body">
-              <h3>Coordinamos pago y retiro/envío</h3>
-              <p>Una vez cerrado tu pedido, coordinamos el pago y cómo lo recibís o retirás.</p>
+              <h3>Coordinamos pago y entrega</h3>
+              <p>
+                Cuando cerrás el pedido lo preparamos y te escribimos por
+                WhatsApp para coordinar el pago y el envío o retiro.
+              </p>
             </div>
           </li>
         </ol>
-        <div className="howto-hero__actions">
-          <Link href="/" className="btn btn-primary btn-wide">
-            Empezar a comprar
-          </Link>
-        </div>
       </section>
 
       <section
@@ -183,31 +181,29 @@ function FullHowto() {
         aria-labelledby="howto-notes-title"
       >
         <div className="howto-section__head">
-          <h2 id="howto-notes-title">Aclaraciones importantes</h2>
-          <p className="muted">Condiciones que te conviene tener en cuenta.</p>
+          <h2 id="howto-notes-title">Pago, envío y stock</h2>
         </div>
         <div className="cards">
           <article className="info-card">
-            <h3>Pedido y stock</h3>
+            <h3>Medios de pago</h3>
             <p>
-              El pedido queda abierto al presionar "Armar mi pedido".
-              Si algún producto no tiene stock, te avisamos para que puedas
-              cambiarlo o quitarlo.
+              Transferencia o contra reembolso según localidad. Si pagás con
+              tarjeta puede haber un recargo; te lo indicamos por WhatsApp.
             </p>
           </article>
           <article className="info-card">
             <h3>Envíos y retiro</h3>
             <p>
               Hacemos envíos a todo el país. También podés retirar en el local,
-              pero coordiná con nosotros antes de venir.
+              Av. Alberdi 1099, Resistencia, Chaco. Coordiná con nosotros antes
+              de venir.
             </p>
-            <p>Av. Alberdi 1099, Resistencia, Chaco.</p>
           </article>
           <article className="info-card">
-            <h3>Medios de pago</h3>
+            <h3>Stock</h3>
             <p>
-              Transferencia o contra reembolso según localidad. Si pagás con
-              tarjeta puede haber un recargo; te lo indicamos por WhatsApp.
+              Si algún producto no tiene stock, te avisamos para que puedas
+              cambiarlo o quitarlo.
             </p>
           </article>
         </div>
@@ -217,12 +213,18 @@ function FullHowto() {
 
       <section className="howto-final" aria-label="Acción final">
         <h2>¿Lista para armar tu pedido?</h2>
-        <p className="muted">
-          {getPublicMinCopy().howtoFinalCta}
-        </p>
+        <p className="muted">{copy.howtoFinalCta}</p>
         <Link href="/" className="btn btn-primary btn-wide">
-          Ir al catálogo
+          Elegir productos
         </Link>
+        <a
+          href={buildGeneralWhatsappUrl()}
+          className="btn btn-wide"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Tengo una duda, escribir por WhatsApp
+        </a>
       </section>
     </div>
   );

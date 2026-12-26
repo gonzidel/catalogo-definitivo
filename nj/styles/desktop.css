@@ -1055,6 +1055,18 @@
     font-size: 16px;
   }
 
+  .info-banner-top.info-banner-top--visual.info-banner-top--promo {
+    padding: 0 22px;
+  }
+
+  .info-banner-top.info-banner-top--promo .info-banner-top__title .info-banner-top__title-main {
+    font-size: 18px;
+  }
+
+  .info-banner-top.info-banner-top--promo .info-banner-top__title strong {
+    font-size: 26px;
+  }
+
   .desktop-carousel-nav {
     display: block;
   }

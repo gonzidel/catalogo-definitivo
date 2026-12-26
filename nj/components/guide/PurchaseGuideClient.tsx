@@ -7,45 +7,6 @@ import { FLOW_STEPS, stepIndex, type FlowStepId } from "@/components/guide/purch
 
 const GUIDE_SEEN_KEY = "fyl-purchase-guide-seen-v1";
 
-export function PurchaseGuideButton({
-  className,
-  label = "Ver guía rápida",
-  initialStep = "cart",
-}: {
-  className?: string;
-  label?: string;
-  initialStep?: FlowStepId;
-}) {
-  const [open, setOpen] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(stepIndex(initialStep));
-
-  function openGuide() {
-    setActiveIndex(stepIndex(initialStep));
-    setOpen(true);
-  }
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={openGuide}
-        className={["purchase-guide-trigger", className ?? ""].filter(Boolean).join(" ")}
-      >
-        <span className="purchase-guide-trigger__icon" aria-hidden="true">?</span>
-        {label}
-      </button>
-
-      {open && (
-        <PurchaseGuideModal
-          activeIndex={activeIndex}
-          onActiveIndexChange={setActiveIndex}
-          onClose={() => setOpen(false)}
-        />
-      )}
-    </>
-  );
-}
-
 export function PurchaseFlowNudge({ context }: { context: "cart" | "order" }) {
   const [visible, setVisible] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -56,7 +17,7 @@ export function PurchaseFlowNudge({ context }: { context: "cart" | "order" }) {
     if (context === "cart") {
       return {
         title: "Todavía no hiciste el pedido",
-        text: "Estos productos siguen solo en el carrito. Para hacer el pedido, tocá “Armar mi pedido”.",
+        text: "Estos productos siguen solo en el carrito. Para hacer el pedido, tocá “Hacer pedido”.",
         step: "open" as FlowStepId,
         storageKey: "fyl-cart-nudge-v1",
       };

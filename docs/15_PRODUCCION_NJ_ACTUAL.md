@@ -8,15 +8,15 @@
 
 | Dato | Valor |
 |---|---|
-| Deploy en `www` | **TÉCNICA VERIFICADA** · `dpl_DJRrexEbWh8z4pyptzhfXQ33vXPv` (`nj-ozdlqkssk-gonzidel.vercel.app`), 2026-12-26 09:48 ART. Rama `feat/ingreso-carrito-invitada` @ `2cbd493`, contiene `e49b536` y `origin/nj-main` de ese momento. Pasaron los 46 marcadores y la prueba del carrito sin sesión en tamaño celular antes y después de promover. |
+| Deploy en `www` | **TÉCNICA VERIFICADA** · `dpl_Q4ttMabHLKVCYqQ6bhUrCvzHGLLh` (`nj-1y3cl66ho-gonzidel.vercel.app`), 2026-12-26 10:54 ART. Rama `feat/banner-desde-1-producto` @ `ee49ffc`, contiene `2cbd493` y `origin/nj-main` @ `24cb5a1`. Pasaron los 48 marcadores antes y después de promover, y se miró el orden de los banners en tamaño celular en los dos momentos. |
 | `www` tras `promote` | Cambió solo, sin `alias set` (confirmado otra vez ARQ-11). `nj-gonzidel.vercel.app` quedó en el mismo deploy. |
-| Rollback | Promover `dpl_9YJFot7nBTEmUdzZYYkv72s15Gy9` (`nj-h3ur71z14-gonzidel.vercel.app`, 2026-12-23, `e49b536`). Conserva todo salvo el carrito sin sesión y el código por email (fila 37). |
+| Rollback | Promover `dpl_DJRrexEbWh8z4pyptzhfXQ33vXPv` (`nj-ozdlqkssk-gonzidel.vercel.app`, 2026-12-26 09:48 ART, `2cbd493`). Conserva todo salvo los banners nuevos (fila 38). |
 | Banner de ofertas | Presente, con afiches (`data-ofertas-promos="1"`) |
 | Banner de promo | Presente, etiqueta `PROMO` (ya no dice Cyber Monday) |
 | Mínimo 1 producto | Vigente |
 | `/catalogo?sku=X` → `/producto/X` | Vigente |
-| `nj-gonzidel.vercel.app` | Apunta a `dpl_DJRrexEbWh8z4pyptzhfXQ33vXPv` (mismo deploy que `www`, sin `alias set`). |
-| Dónde vive el código | `feat/ingreso-carrito-invitada` @ `2cbd493` (`nj-main` más la fila 37). SQL `428` aplicado el 2026-12-23. Firebase sin cambios. |
+| `nj-gonzidel.vercel.app` | Apunta a `dpl_Q4ttMabHLKVCYqQ6bhUrCvzHGLLh` (mismo deploy que `www`, sin `alias set`). |
+| Dónde vive el código | `feat/banner-desde-1-producto` @ `ee49ffc` (`nj-main` más la fila 38). SQL `428` aplicado el 2026-12-23. Firebase sin cambios. |
 | Admin legacy (Firebase `catalogo-fyl-test`, sirve `app.fylmoda.com.ar`) | **Última publicación 2026-12-19:** desde `feat/caja-manual-filas-color` @ `8f24a3f` (caja manual: filas por color, miniatura, precio tarjeta +24% como dato; extras % se aplican al elegir tarjeta). Contiene `origin/nj-main` @ `4bd4df2`. check-live OK (239). Smoke OK. Rollback: Firebase Hosting → historial → versión anterior (`11d9c23` / hoja de ruta). Integrado en `nj-main` por el [PR #51](https://github.com/gonzidel/catalogo-definitivo/pull/51) (`c5ea18e`). Antes: **2026-12-17 (tarde)** `11d9c23`. Antes: **2026-12-17** `aabc52b`. Antes: **2026-12-12** `e60b05b`. |
 
 ## Funcionalidades que cualquier deploy debe conservar
@@ -35,7 +35,7 @@
 | 8 | Banner curado en una fila en escritorio | `cea31ed` | `feat/banner-curado-sobre-prod` | No |
 | 9 | TV local (pantalla + admin; SQL `383_tv_local_settings`) | `803d079` … `89ce501` | `feat/tv-local` | No |
 | 10 | Admin de ofertas: imagen de campaña validada (`admin/offers.*`, Firebase) | en `fix/home-banners-especiales` | `fix/home-banners-especiales` | No |
-| 11 | Afiches de ofertas y 2x, más pestaña Promociones (sin cambiar el precio; SQL `384_banner_promotions`). Desde `2041b8c` las promos quedan siempre delante, en negro con el monto en amarillo, y el texto del 2x entra en la tarjeta. Siguen rotando cada 6 horas dentro de su grupo (0, 6, 12 y 18 ART). El clic se mide en GA (`banner_click` + `promo_name`) y Meta (`BannerClick`) | `d84a2f1`, `c22f272`, `2041b8c` | `feat/promociones-banner` | Sí (`data-ofertas-promos="1"`) |
+| 11 | Afiches de ofertas y 2x, más pestaña Promociones (sin cambiar el precio; SQL `384_banner_promotions`). Desde `2041b8c` las promos quedan siempre delante, en negro con el monto en amarillo, y el texto del 2x entra en la tarjeta. Desde la fila 38 las promos van en orden fijo por resultado y solo rotan los productos en oferta (0, 6, 12 y 18 ART). El clic se mide en GA (`banner_click` + `promo_name`) y Meta (`BannerClick`) | `d84a2f1`, `c22f272`, `2041b8c` | `feat/promociones-banner` | Sí (`data-ofertas-promos="1"`) |
 | 12 | Admin legacy `/admin/products.html`: peso y medidas (alto/ancho/largo/peso), características de calzado (`product-features.js`), datos Mercado Libre (`product-meli.js`), tablas de talles ampliadas | recuperado de carpetas de staging Firebase que no eran repos git (Oct 27–28); commit `1a03086` | `fix/admin-restaurar-products-staging` | Sí (3 marcadores de admin) |
 | 13 | Admin módulo Talles y calces Fases 2–3 (analizador, maestras, historial; refs/bandas provisionales; SQL `421`) — sin tocar productos/stock/SKU/QR/pedidos/publicaciones ML | `c8da908` + `0b2c40b`; merge `ee64a6c` (PR #9) | `feat/talles-fases-2-3` → `nj-main` | Sí (2 marcadores admin: `size-charts.html`, `fit-analyzer-engine.js`) |
 | 14 | Fases 4–5: asignaciones FYL + equivalencias + bundle atómico (SQL `422`/`422b`); corrección comercial restringida hasta Zebra; admin en `app.fylmoda.com.ar` | `5aa7dce` (+ commits de la rama) | `feat/talles-fases-4-5` | Sí (`fit-save-atomic.js`, `fit-rollout-flags.js`) |
@@ -62,13 +62,14 @@
 | 34 | Admin `/admin/public-sales.html` (y caja 2/3): carga manual en filas por color con hex y miniatura; debajo del precio de venta, dato chico de precio con tarjeta (+24%). Extra % pregunta tarjeta y aplica al confirmar. | `8f24a3f`, merge `c5ea18e` | `feat/caja-manual-filas-color` → `nj-main` (PR #51) | Sí (`manual-product-card-price`, `MANUAL_CARD_SURCHARGE_PCT`) |
 | 35 | TV local muestra el nombre del artículo en ingresos y ofertas. | `ea5dcaa` | `fix/tv-nombre-producto` → `nj-main` (PR #54) | Sí, `escapeHtml(row.Articulo)` dentro de `em` |
 | 36 | NJ: guarda en el navegador de qué campaña llega la visita (gclid/gbraid/wbraid/UTM, `fyl_attr_v1`) para copiarla al pedido web (SQL `428`). `utm_source=app_android` no pisa una campaña. Los pedidos que carga el equipo no llevan esa copia. No envía datos a Google, Meta ni TikTok. Nota Obsidian 88. | `2a3efb2`, `7c38837`, merge `e49b536` | `feat/medicion-campanas` (PR #55) y PR #56 → `nj-main` | Manual: abrir `/?utm_source=google&gclid=TEST123` y ver `fyl_attr_v1` en localStorage |
-| 37 | NJ: carrito visible sin iniciar sesión (`/carrito`; `/dashboard?tab=cart` sin sesión lleva ahí) e ingreso con código por email además de Google, con aviso dentro de Instagram y Facebook. El código viene encendido; `NEXT_PUBLIC_EMAIL_CODE_LOGIN=0` lo apaga. Depende de Supabase Auth: SMTP propio y `{{ .Token }}` en las plantillas Magic link y Confirm sign up (cambiadas el 2026-12-24; ya no traen enlace, así que el ingreso por enlace del catálogo viejo no funciona). | `88bf6aa`, `3b9a508`, `2cbd493` | `feat/ingreso-carrito-invitada` | Sí (`data-email-code="1"`, `/carrito`) |
+| 37 | NJ: carrito visible sin iniciar sesión (`/carrito`; `/dashboard?tab=cart` sin sesión lleva ahí) e ingreso con código por email además de Google, con aviso dentro de Instagram y Facebook. El código viene encendido; `NEXT_PUBLIC_EMAIL_CODE_LOGIN=0` lo apaga. Depende de Supabase Auth: SMTP propio y `{{ .Token }}` en las plantillas Magic link y Confirm sign up (cambiadas el 2026-12-24; ya no traen enlace, así que el ingreso por enlace del catálogo viejo no funciona). | `88bf6aa`, `3b9a508`, `2cbd493` | `feat/ingreso-carrito-invitada` → `nj-main` (PR #60) | Sí (`data-email-code="1"`, `/carrito`) |
+| 38 | NJ: banner "desde 1 producto" con foto y `/como-comprar` con el botón Elegir productos arriba. Ofertas: afiches enteros sin franja y productos con etiqueta de descuento y precio. Orden de promos por resultado (`PROMO_RESULT_ORDER`; una promo nueva entra segunda) y Originals por ventas (`FYL_ORIGINALS_BEST_SELLERS`, último publicado tercero). Las dos listas se actualizan a mano. | `ff13228`, `eecf989`, `460f6a0`, `ee49ffc` | `feat/banner-desde-1-producto` | Sí (`Elegir productos`, `/assets/promo-bolsa.webp`); el orden se mira a mano |
 
 Cada vez que una funcionalidad llega a producción: agregar fila acá **y** su marcador en `test/smoke-prod-nj-markers.mjs`.
 
 ## Rama que reúne todo
 
-`nj-main` reúne las filas 1–36 (la 37 entra con el merge de `feat/ingreso-carrito-invitada`) y los afiches de `2041b8c` (PR #47 + PR #48 + PR #51 + PR #54 + PR #55 + PR #56). Antes de desplegar NJ, verificar que la rama contiene el commit publicado `2cbd493`. Antes de desplegar el admin, la rama tiene que contener `8f24a3f` o se borra la caja nueva.
+`nj-main` reúne las filas 1–37 (la 38 entra con el merge de `feat/banner-desde-1-producto`) y los afiches de `2041b8c` (PR #47 + PR #48 + PR #51 + PR #54 + PR #55 + PR #56 + PR #60). Antes de desplegar NJ, verificar que la rama contiene el commit publicado `ee49ffc`. Antes de desplegar el admin, la rama tiene que contener `8f24a3f` o se borra la caja nueva.
 
 ## Antes de publicar (resumen; el detalle está en la regla)
 

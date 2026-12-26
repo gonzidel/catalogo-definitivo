@@ -3,6 +3,7 @@ import { test } from "node:test";
 import {
   PROMO_BANNER_ROTATE_MS,
   msUntilNextRotation,
+  orderPromosByResult,
   rotatePromoBanner,
   rotateByTimeWindow,
   stackPromosBeforeOffers,
@@ -47,11 +48,34 @@ test("las promos quedan delante de las ofertas", () => {
   const before = stackPromosBeforeOffers(promos, offers, sixArt - 1);
   const after = stackPromosBeforeOffers(promos, offers, sixArt);
 
-  assert.notDeepEqual(before.slice(0, promos.length), after.slice(0, promos.length));
+  assert.deepEqual(before.slice(0, promos.length), promos);
+  assert.deepEqual(after.slice(0, promos.length), promos);
+  assert.notDeepEqual(before.slice(promos.length), after.slice(promos.length));
   for (const ordered of [before, after]) {
     const firstOffer = ordered.findIndex((card) => card.startsWith("o"));
     assert.ok(ordered.slice(0, firstOffer).every((card) => card.startsWith("p")));
     assert.equal(firstOffer, promos.length);
     assert.ok(ordered.slice(firstOffer).every((card) => card.startsWith("o")));
   }
+});
+
+const promo = (campaignId: string, recencyMs = 0) => ({ campaignId, recencyMs });
+const ids = (list: Array<{ campaignId: string }>) => list.map((p) => p.campaignId);
+
+test("las promos medidas van de mejor a peor resultado", () => {
+  assert.deepEqual(ids(orderPromosByResult([promo("c"), promo("a"), promo("b")], ["a", "b", "c"])), [
+    "a",
+    "b",
+    "c",
+  ]);
+});
+
+test("una promo nueva entra segunda y la más nueva va antes", () => {
+  const list = [promo("b"), promo("n1", 1), promo("a"), promo("n2", 2)];
+  assert.deepEqual(ids(orderPromosByResult(list, ["a", "b"])), ["a", "n2", "n1", "b"]);
+});
+
+test("si la mejor promo terminó, sube la que sigue", () => {
+  assert.deepEqual(ids(orderPromosByResult([promo("c"), promo("b")], ["a", "b", "c"])), ["b", "c"]);
+  assert.deepEqual(orderPromosByResult([], ["a"]), []);
 });

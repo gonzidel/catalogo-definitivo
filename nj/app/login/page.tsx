@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
+import { EMAIL_CODE_LOGIN_ENABLED } from "@/lib/auth/login-flow";
 import LoginClient from "./LoginClient";
 
 export const metadata: Metadata = {
@@ -9,8 +10,11 @@ export const metadata: Metadata = {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={null}>
-      <LoginClient />
-    </Suspense>
+    // data-email-code: marcador de test/smoke-prod-nj-markers.mjs
+    <div data-email-code={EMAIL_CODE_LOGIN_ENABLED ? "1" : "0"}>
+      <Suspense fallback={null}>
+        <LoginClient />
+      </Suspense>
+    </div>
   );
 }

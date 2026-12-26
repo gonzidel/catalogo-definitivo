@@ -3,8 +3,11 @@
 export const GUEST_CART_PATH = "/carrito";
 export const DASHBOARD_CART_PATH = "/dashboard?tab=cart";
 
-/** Ingreso con código por email. Apagado hasta configurar el envío (SMTP) y las plantillas. */
-export const EMAIL_CODE_LOGIN_ENABLED = process.env.NEXT_PUBLIC_EMAIL_CODE_LOGIN === "1";
+/**
+ * Ingreso con código por email. Encendido por defecto para que ningún deploy lo pierda;
+ * NEXT_PUBLIC_EMAIL_CODE_LOGIN=0 lo apaga (p. ej. si falla el envío de emails de Supabase).
+ */
+export const EMAIL_CODE_LOGIN_ENABLED = process.env.NEXT_PUBLIC_EMAIL_CODE_LOGIN !== "0";
 
 /** Destino interno tras ingresar. Nunca sale del sitio. */
 export function safeNextPath(raw: string | null | undefined, fallback = "/dashboard"): string {

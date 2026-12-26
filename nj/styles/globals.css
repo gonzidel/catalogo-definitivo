@@ -12128,23 +12128,13 @@ body.modal-open nextjs-portal {
   color: inherit;
 }
 
-/* Los afiches se cargan en 4:5: con esta proporción se ven enteros. */
-.ofertas-banner .ofertas-card .fyl-originals-card-image {
+.ofertas-card .fyl-originals-card-image {
   position: relative;
-  aspect-ratio: 4 / 5;
 }
 
-.ofertas-card__discount {
-  position: absolute;
-  left: 5px;
-  bottom: 5px;
-  padding: 3px 6px;
-  border-radius: 6px;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
-  color: #fff;
-  background: #c62828;
+/* Los afiches se cargan en 4:5: con esta proporción se ven enteros. */
+.ofertas-banner .ofertas-campaign-card .fyl-originals-card-image {
+  aspect-ratio: 4 / 5;
 }
 
 /* Código del artículo legible sobre la foto, sin competir con el rojo del banner. */
@@ -12152,74 +12142,49 @@ body.modal-open nextjs-portal {
   background: rgba(26, 21, 16, 0.86);
 }
 
-.ofertas-banner .ofertas-card__content {
+/* Foto cuadrada (96) + etiqueta (24) = alto de un afiche 4:5 (120). */
+.ofertas-card__price-tag {
   display: flex;
-  flex: 1;
-  flex-direction: column;
-  justify-content: center;
-  min-height: 42px;
-  box-sizing: border-box;
-  padding: 4px 3px 5px;
-  text-align: center;
+  align-items: stretch;
+  height: 24px;
+  background: #fff;
 }
 
-.ofertas-card__old-price {
-  font-size: 11px;
-  line-height: 1.1;
-  color: #6b6b6b;
+.ofertas-card__discount {
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #fff;
+  background: #c62828;
 }
 
 .ofertas-card__price {
-  font-size: 17px;
+  flex: 1;
+  font-size: 14.5px;
   font-weight: 900;
-  line-height: 1.15;
+  line-height: 24px;
+  letter-spacing: -0.03em;
+  text-align: center;
+  white-space: nowrap;
   color: #c62828;
 }
 
-/* Afiche de promo: negro y amarillo, para que pese más que la oferta común. */
+/* Afiche de promo: borde amarillo, para que pese más que la oferta común. */
 .ofertas-campaign-card {
   border-color: #ffe14a;
   background: #111;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
 }
 
-.ofertas-campaign-card .ofertas-card__content {
-  background: #111;
-  min-width: 0;
-  overflow: hidden;
-  padding-left: 3px;
-  padding-right: 3px;
-}
-
-.ofertas-campaign-card__title {
-  font-size: 13px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  line-height: 1.15;
-  color: #ffe14a;
-  max-width: 100%;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
 .home-banner-slot.home-banner-slot--ofertas {
-  min-height: 222px;
+  min-height: 178px;
 }
 
 @media (max-width: 480px) {
   .ofertas-banner__title {
     font-size: 16px;
-  }
-
-  .ofertas-card__price {
-    font-size: 15.5px;
-  }
-
-  .ofertas-campaign-card__title {
-    font-size: 13px;
   }
 }
 

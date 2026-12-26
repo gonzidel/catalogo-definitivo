@@ -24,23 +24,6 @@ export function parseDateMs(value: unknown): number {
   return parseCatalogDateMs(value as string | null | undefined);
 }
 
-function buildLocalDateKey(date = new Date()): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}
-
-function stableStringHash(text: string): number {
-  const input = String(text || "");
-  let hash = 2166136261;
-  for (let i = 0; i < input.length; i += 1) {
-    hash ^= input.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  return hash >>> 0;
-}
-
 function getMainImage(producto: GroupedProduct): string {
   const principal = producto?.VariantePrincipal;
   if (typeof principal === "string" && principal) return principal;
@@ -124,29 +107,6 @@ function isRenderableProduct(producto: GroupedProduct): boolean {
   return Boolean(image && nombre && id);
 }
 
-function normalizeCategory(value: string | null | undefined): string {
-  return String(value || "").trim().toLowerCase();
-}
-
-function isVisuallyDistinctFromTop3(
-  producto: GroupedProduct,
-  top3: (GroupedProduct | null)[]
-): boolean {
-  const ownCategory = normalizeCategory(
-    producto?.Filtro1 || producto?.Filtro2 || producto?.Filtro3
-  );
-  const ownColor = getPrimaryColorLabel(producto);
-
-  for (const p of top3) {
-    if (!p) continue;
-    const cat = normalizeCategory(p?.Filtro1 || p?.Filtro2 || p?.Filtro3);
-    const color = getPrimaryColorLabel(p);
-    if (ownCategory && cat && ownCategory === cat) return false;
-    if (ownColor && color && ownColor === color) return false;
-  }
-  return true;
-}
-
 function dedupeBySafeIdentity(products: GroupedProduct[]): GroupedProduct[] {
   const seen = new Set<string>();
   const out: GroupedProduct[] = [];
@@ -157,37 +117,6 @@ function dedupeBySafeIdentity(products: GroupedProduct[]): GroupedProduct[] {
     out.push(p);
   });
   return out;
-}
-
-function excludeProducts(
-  base: GroupedProduct[],
-  excludedProducts: (GroupedProduct | null)[]
-): GroupedProduct[] {
-  const excludedIds = new Set(
-    excludedProducts.map((p) => getProductIdentity(p!)).filter(Boolean) as string[]
-  );
-  return base.filter((p) => !excludedIds.has(getProductIdentity(p)!));
-}
-
-function pickBestCandidate(
-  pool: GroupedProduct[],
-  scorer: (p: GroupedProduct) => number
-): GroupedProduct | null {
-  let best: GroupedProduct | null = null;
-  let bestScore = Number.NEGATIVE_INFINITY;
-
-  pool.forEach((p) => {
-    const score = scorer(p);
-    const id = getProductIdentity(p) || "";
-    const bestId = getProductIdentity(best!) || "";
-
-    if (score > bestScore || (score === bestScore && id < bestId)) {
-      best = p;
-      bestScore = score;
-    }
-  });
-
-  return best;
 }
 
 export function getPublicationRecencyMs(producto: GroupedProduct): number {
@@ -319,102 +248,55 @@ function fallbackBasicOrdering(products: GroupedProduct[]): GroupedProduct[] {
   return products;
 }
 
-function sumKnownStock(producto: GroupedProduct): number {
-  let sum = 0;
+/**
+ * Más vendidos en pedidos web, de mayor a menor (unidades del 28/11 al 26/12/2026).
+ * Se actualiza a mano con los datos de cada semana. Un modelo que ya no está no molesta.
+ */
+export const FYL_ORIGINALS_BEST_SELLERS: readonly string[] = [
+  "PR1", "390", "PR6", "68", "PR2", "560", "PR3", "309", "207", "470", "111", "070",
+  "385", "363", "192", "339", "341", "403", "220", "PR4", "460", "380", "580", "204", "313",
+];
 
-  const candidates = [
-    (producto as GroupedProduct & { Stock?: number }).Stock,
-    (producto as GroupedProduct & { stock?: number }).stock,
-  ];
-  candidates.forEach((v) => {
-    const n = Number(v);
-    if (!Number.isNaN(n) && n > 0) sum += n;
-  });
+/** Lugar del último publicado (0 = primero): tercero, visible sin deslizar en el celular. */
+const NEWEST_SLOT = 2;
 
-  for (const detalleColor of producto?.DetalleColor || []) {
-    const details = (detalleColor as ColorDetail & { variantDetails?: VariantDetail[] })
-      .variantDetails;
-    for (const vd of details || []) {
-      const n = Number(vd?.available);
-      if (!Number.isNaN(n) && n > 0) sum += n;
-    }
-  }
-  return sum;
-}
-
-function scoreSlot1Publication(producto: GroupedProduct): number {
-  return getPublicationRecencyMs(producto);
-}
-
-function scoreStrongProduct(producto: GroupedProduct): number {
-  let score = 0;
-  if (producto?.OfertaActiva === true) score += 4;
-  if (String(producto?.PromoActiva || "").trim() !== "") score += 3;
-  score += Math.min(3, Math.floor(sumKnownStock(producto) / 5));
-  score += parseDateMs(producto?.FechaIngreso) / 1e13;
-  return score;
-}
-
-function scorePushProduct(producto: GroupedProduct): number {
-  const stock = sumKnownStock(producto);
-  const recencyPenalty = parseDateMs(producto?.FechaIngreso) / 1e12;
-  return stock - recencyPenalty;
-}
-
-function pickDailyHookByDateIndex(
-  pool: GroupedProduct[],
-  dateKey: string
-): GroupedProduct | null {
-  if (!pool || pool.length === 0) return null;
-  const sorted = [...pool].sort((a, b) => {
-    const ida = getProductIdentity(a) || "";
-    const idb = getProductIdentity(b) || "";
-    return ida.localeCompare(idb);
-  });
-  const dateHash = stableStringHash(dateKey);
-  const index = dateHash % sorted.length;
-  return sorted[index] || null;
-}
-
-/** Curaduría slots 1–4 + resto (paridad vanilla). */
-export function curateFylOriginalsSlots(
+/**
+ * Orden del carrusel: más vendidos primero, con el último publicado en el tercer lugar.
+ * Los que no están en la lista siguen de más nuevo a más viejo y los agotados van al final.
+ */
+export function curateFylOriginals(
   products: GroupedProduct[],
-  now: Date = new Date()
+  bestSellers: readonly string[] = FYL_ORIGINALS_BEST_SELLERS
 ): GroupedProduct[] {
   if (!Array.isArray(products) || products.length === 0) return [];
 
   const renderable = dedupeBySafeIdentity(
     products.filter(isActiveProduct).filter(isRenderableProduct)
   );
-  const inStock = renderable.filter(productIsPurchasable);
-  // Preferir sellable; si todo está OOS no vaciar la curaduría.
-  const eligible = inStock.length > 0 ? inStock : renderable;
-
-  if (eligible.length === 0) {
-    console.warn("[FYL] Curaduría no aplicada: eligible vacío", {
+  if (renderable.length === 0) {
+    console.warn("[FYL] Curaduría no aplicada: sin productos para mostrar", {
       totalProducts: products.length,
     });
     return fallbackBasicOrdering(products);
   }
 
-  const slot1 = pickBestCandidate(eligible, scoreSlot1Publication);
-  const poolAfter1 = excludeProducts(eligible, [slot1]);
-  const slot2 = pickBestCandidate(poolAfter1, scoreStrongProduct);
-  const poolAfter2 = excludeProducts(poolAfter1, [slot2]);
-  const slot3 = pickBestCandidate(poolAfter2, scorePushProduct);
-  const poolAfter3 = excludeProducts(poolAfter2, [slot3]);
+  const rank = new Map(bestSellers.map((articulo, index) => [articulo.toLowerCase(), index]));
+  const rankOf = (p: GroupedProduct) =>
+    rank.get((p.Articulo || "").trim().toLowerCase()) ?? Number.MAX_SAFE_INTEGER;
+  const byNewest = (a: GroupedProduct, b: GroupedProduct) =>
+    getPublicationRecencyMs(b) - getPublicationRecencyMs(a);
+  const bySales = (a: GroupedProduct, b: GroupedProduct) =>
+    rankOf(a) - rankOf(b) || byNewest(a, b);
 
-  const top3 = [slot1, slot2, slot3].filter(Boolean);
-  const diverseCandidates = poolAfter3.filter((p) =>
-    isVisuallyDistinctFromTop3(p, top3)
-  );
-  const slot4Pool = diverseCandidates.length > 0 ? diverseCandidates : poolAfter3;
-  const dateKey = buildLocalDateKey(now);
-  const slot4 = pickDailyHookByDateIndex(slot4Pool, dateKey) || slot4Pool[0] || null;
+  const available = renderable.filter(productIsPurchasable).sort(bySales);
+  const soldOut = renderable.filter((p) => !productIsPurchasable(p)).sort(bySales);
 
-  const top4 = [slot1, slot2, slot3, slot4].filter(Boolean) as GroupedProduct[];
-  const rest = excludeProducts(products, top4);
-  return [...top4, ...rest];
+  const newest = [...available].sort(byNewest)[0];
+  if (newest && available.indexOf(newest) > NEWEST_SLOT) {
+    available.splice(available.indexOf(newest), 1);
+    available.splice(NEWEST_SLOT, 0, newest);
+  }
+  return [...available, ...soldOut];
 }
 
 // ─── Agrupación FYL (con __recencyMs por color, como vanilla) ─────────────────
@@ -674,5 +556,5 @@ export async function fetchFylOriginalsAll(
 export async function fetchFylOriginalsCurated(): Promise<GroupedProduct[]> {
   const supabase = getSupabaseBrowserClient();
   const grouped = await fetchFylOriginalsAll(supabase);
-  return curateFylOriginalsSlots(grouped, new Date());
+  return curateFylOriginals(grouped);
 }

@@ -157,3 +157,13 @@ Desde 2026-06-09 el banner NJ replica la misma curaduria:
 
 Sin `enrichProductsWithStock` en NJ (ver drift en nota [[42-HOME-BANNERS-FEED-NJ-2026-06-09]] §2).
 
+
+---
+
+## NJ: orden por ventas (2026-12-26)
+
+Lo de arriba describe el catálogo viejo. En `nj/` el carrusel ya no usa los slots 1 a 4:
+
+- `curateFylOriginals` (`nj/lib/banners/fyl-originals.ts`) pone primero los más vendidos en pedidos web (`FYL_ORIGINALS_BEST_SELLERS`) y el último publicado en el tercer lugar.
+- Después siguen los que no están en la lista, de más nuevo a más viejo, y los agotados al final.
+- La lista es manual: unidades del 28/11 al 26/12/2026. Actualizarla pide publicar.

@@ -12,6 +12,10 @@ export const FULL_FAQ_ITEMS: FaqItem[] = [
     a: getPublicMinCopy().faqCombine,
   },
   {
+    q: "¿El precio cambia según la cantidad?",
+    a: "No. El precio por mayor que ves en cada producto es por unidad y es el mismo si llevás uno o varios. Solo las promos por cantidad, como 2 pares a un precio especial, piden llevar esa cantidad.",
+  },
+  {
     q: "¿Qué pasa si un producto no hay en stock?",
     a: "Te avisamos por WhatsApp y podés reemplazarlo por otro disponible.",
   },

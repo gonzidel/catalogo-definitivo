@@ -23,8 +23,9 @@ export const TEMP_CYBER_BANNER = true;
 
 /** Copys públicos temporales (solo se usan si TEMP_PUBLIC_COPY_MIN_ONE). */
 export const TEMP_PUBLIC_COPY = {
+  howtoTitle: "Comprá por mayor desde 1 producto",
   howtoLead:
-    "Podés comprar desde 1 producto. Armás tu pedido, lo cerrás cuando esté listo y coordinamos pago, envío o retiro por fuera de la web.",
+    "Podés comprar desde 1 producto y combinar modelos, talles y colores. Elegís en la web y después coordinamos el pago y la entrega.",
   howtoStep3:
     "Podés seguir agregando productos a tu pedido durante 7 días sin costo. Cuando tengas todo lo que querés, cerralo para que lo preparemos.",
   howtoFinalCta:
@@ -37,8 +38,9 @@ export const TEMP_PUBLIC_COPY = {
 } as const;
 
 export const TEMP_PUBLIC_COPY_ORIGINAL = {
+  howtoTitle: "Comprá por mayor desde 4 productos",
   howtoLead:
-    "Mínimo 4 productos combinables. Armás tu pedido, lo cerrás cuando esté listo y coordinamos pago, envío o retiro por fuera de la web.",
+    "Mínimo 4 productos: combinás modelos, talles y colores como quieras. Elegís en la web y después coordinamos el pago y la entrega.",
   howtoStep3:
     "Podés seguir agregando productos a tu pedido durante 7 días sin costo. Cuando llegues al mínimo de 4 unidades, cerralo para que lo preparemos.",
   howtoFinalCta:
@@ -55,10 +57,12 @@ export function getPublicMinCopy() {
 
 export const TEMP_CYBER_BANNER_COPY = {
   label: "PROMO",
-  title: "Comprá por mayor desde 1 producto",
-  lineFull: "Bajamos el mínimo de compra. Tenés 7 días para sumar más.",
+  titleLead: "Comprá por mayor",
+  titleStrong: "desde 1 producto",
+  lineFull: "Combiná modelos, talles y colores. Tenés 7 días para sumar más.",
   lineCatalog: "Consultá por WhatsApp y coordinamos tu pedido",
-  cta: "Cómo comprar",
-  ariaLabel: "Promo: comprá por mayor desde 1 producto",
-  iconSrc: "/assets/icono-cybermonday.webp",
+  cta: "Ver cómo comprar",
+  /** El control de producción busca este texto en el inicio (test/smoke-prod-nj-markers.mjs). */
+  ariaLabel: "Comprá por mayor desde 1 producto. Ver cómo comprar",
+  imageSrc: "/assets/promo-bolsa.webp",
 } as const;

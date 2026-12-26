@@ -57,6 +57,18 @@ const MARKERS = [
     expect: "Podés comprar desde 1 producto",
   },
   {
+    name: "Cómo comprar directa: botón Elegir productos arriba",
+    path: "/como-comprar",
+    kind: "html",
+    expect: "Elegir productos",
+  },
+  {
+    name: "Imagen del banner desde 1 producto",
+    path: "/assets/promo-bolsa.webp",
+    kind: "image",
+    expect: "image/webp",
+  },
+  {
     name: "Afiches de promociones en el banner de Ofertas",
     path: "/",
     kind: "html",

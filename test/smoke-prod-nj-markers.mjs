@@ -352,6 +352,34 @@ const MARKERS = [
     expect: "MANUAL_CARD_SURCHARGE_PCT",
     admin: true,
   },
+  {
+    name: "Admin: pregunta «¿Era el último?»",
+    path: "/admin/false-stock-prompt.js",
+    kind: "html",
+    expect: "rpc_false_stock_check",
+    admin: true,
+  },
+  {
+    name: "Admin: la caja pregunta si era el último par",
+    path: "/admin/public-sales.js",
+    kind: "html",
+    expect: "askFalseStock",
+    admin: true,
+  },
+  {
+    name: "Admin: PAU pregunta si era el último par",
+    path: "/admin/pau.js",
+    kind: "html",
+    expect: "askFalseStock",
+    admin: true,
+  },
+  {
+    name: "Admin: listado de avisos de falso stock",
+    path: "/admin/falso-stock.js",
+    kind: "html",
+    expect: "rpc_false_stock_list_alerts",
+    admin: true,
+  },
 ];
 
 async function check(marker) {

@@ -94,6 +94,12 @@ const MARKERS = [
     expect: "/",
   },
   {
+    name: "Buscador: modelos agotados marcados Sin stock",
+    path: "/api/search/sin-stock?q=texanas",
+    kind: "html",
+    expect: '"products":[',
+  },
+  {
     name: "App Android: manifest con el nombre FyL Moda",
     path: "/manifest.webmanifest",
     kind: "html",

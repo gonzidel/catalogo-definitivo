@@ -1,5 +1,5 @@
 -- 435_zero_stock_skip_own_manufacture.sql
--- NO APLICADO. Requiere aprobación de Gonzalo.
+-- Aplicado en producción el 2026-12-29 con aprobación de Gonzalo (migración 20261229163159).
 --
 -- El botón ✕ "Sin stock" (caja, campana de PAU y /orders) ofrece llevar a 0 todo el
 -- talle. En el proveedor FYL (fabricación propia, unas 1.000 unidades por talle a

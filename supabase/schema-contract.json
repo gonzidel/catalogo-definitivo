@@ -52,6 +52,10 @@
     {
       "signature": "public.fn_order_floor_ten(numeric)",
       "why": "Piso a la decena del total del pedido (429, aplicado en fyl-core 2026-12-24)."
+    },
+    {
+      "signature": "public.fn_order_sync_total(uuid)",
+      "why": "Sincroniza el total guardado al cambiar renglones o cerrar (436, aplicado en fyl-core 2026-12-29)."
     }
   ]
 }

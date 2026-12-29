@@ -1,6 +1,6 @@
 # Total guardado distinto del real (A60622) — 2026-12-29
 
-**Estado:** SQL `436` escrito y probado en local. **No aplicado** en fyl-core; espera OK del dueño.
+**Estado:** SQL `436` **aplicado** en fyl-core el 2026-12-29 (17:31 UTC) con OK del dueño. No requiere publicar NJ ni admin.
 
 ## Síntoma
 
@@ -23,7 +23,14 @@ Regla para código nuevo: no hace falta escribir `total_amount` al tocar renglon
 
 - Rollback: `436_ROLLBACK_order_total_sync_on_items.sql`.
 - Verificación: `436_order_total_sync_on_items_tests.sql` (solo lectura).
-- Datos: `436_fix_pedidos_desfasados.sql` (A60622, A60692, A60646, A60487). Pendiente de OK.
+- Datos: `436_fix_pedidos_desfasados.sql`, ejecutado el 2026-12-29 con OK del dueño.
+
+## Aplicación y verificación (2026-12-29)
+
+- Los 3 triggers quedaron activos y diferidos; `anon` y `authenticated` no pueden ejecutar `fn_order_sync_total`.
+- Totales corregidos: A60622 1500200 → 1452200, A60692 155900 → 136000, A60646 43300 → 36000, A60487 55000 → 21000.
+- Entre abiertos y cerrados desde el 2026-12-24 queda desfasado solo A60694 (a propósito).
+- `npm run check:prod-schema` OK antes y después, incluido `fn_order_sync_total`.
 
 ## Límites
 
@@ -32,9 +39,9 @@ Regla para código nuevo: no hace falta escribir `total_amount` al tocar renglon
 
 ## Sin corregir
 
-- A60694 (cerrado, "Pagado"): guardado 76400, real 56500. Falta saber cuánto pagó.
+- A60694 (cerrado, "Pagado"): guardado 76400, real 56500. El dueño pidió dejarlo hasta confirmar cuánto pagó.
 - Cerrados anteriores con diferencia: A59317 (+58000), A60420 (+4800), A56703 (−52000), A58058 (−12000), A58840 (+6), A58706 (+2). No se auditaron uno por uno.
 
 ## Evidencia y credenciales
 
-Token de Management API de Supabase CLI: solo consultas `SELECT`/`EXPLAIN` y lectura de logs. No se imprimió ni se escribió en producción.
+Token de Management API de Supabase CLI: consultas `SELECT`/`EXPLAIN`, lectura de logs, el DDL de `436` y el `UPDATE` de los 4 pedidos. No se imprimió.

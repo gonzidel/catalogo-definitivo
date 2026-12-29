@@ -1,4 +1,5 @@
 import { buildSearchDictionary } from "@/lib/search/dictionary";
+import { BASE_SYNONYM_ROWS } from "@/lib/search/base-synonyms";
 import type { SearchDictionary, SearchDictionaryRow } from "@/lib/search/types";
 
 /** Espejo del seed SQL 327 — solo para tests / fallback offline. */
@@ -57,5 +58,5 @@ function kw(
 }
 
 export function buildSeedSearchDictionary(): SearchDictionary {
-  return buildSearchDictionary(SEARCH_SEED_ROWS);
+  return buildSearchDictionary([...SEARCH_SEED_ROWS, ...BASE_SYNONYM_ROWS]);
 }

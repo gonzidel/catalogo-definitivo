@@ -22,7 +22,13 @@ import {
   extractSizeIntent,
   productHasAnySize,
 } from "@/lib/search/size-intent";
+import { cleanQuery } from "@/lib/search/base-synonyms";
 import { buildSearchIndex } from "@/lib/search/search-index";
+import {
+  findByArticleCode,
+  looksLikeArticleCode,
+  stripArticlePrefix,
+} from "@/lib/search/article-code";
 import {
   EMPTY_SEARCH_DICTIONARY,
   type SearchDictionary,
@@ -59,11 +65,12 @@ function rankForCascade(
 
 export function searchProductsDetailed(
   products: GroupedProduct[],
-  term: string,
+  rawTerm: string,
   dict: SearchDictionary = EMPTY_SEARCH_DICTIONARY,
   profileTermsByArticulo?: Map<string, string[]>
 ): CascadeResult {
-  if (!term || term.trim().length < 2) {
+  const term = cleanQuery(rawTerm);
+  if (term.trim().length < 2) {
     return {
       hits: [],
       mode: "empty",
@@ -73,7 +80,56 @@ export function searchProductsDetailed(
     };
   }
 
-  const sizeIntent = extractSizeIntent(term);
+  // Primero el código: "66" es un artículo aunque parezca un talle.
+  const byCode = findByArticleCode(products, term, (p) => p.Articulo ?? "");
+  const stripped = stripArticlePrefix(term);
+  const read = searchByText(
+    products,
+    stripped && looksLikeArticleCode(term) ? stripped : term,
+    dict,
+    profileTermsByArticulo,
+    Boolean(stripped && looksLikeArticleCode(term))
+  );
+  if (byCode.length === 0) return read;
+
+  const codes = new Set(byCode.map((p) => p.Articulo));
+  // Lo demás solo suma si también era una coincidencia directa.
+  const rest =
+    read.mode === "exact" ? read.hits.filter((h) => !codes.has(h.product.Articulo)) : [];
+  const top = byCode.map(
+    (product) =>
+      (read.mode === "exact" &&
+        read.hits.find((h) => h.product.Articulo === product.Articulo)) || {
+        product,
+        breakdown: {
+          score: 2000,
+          matches: [],
+          bonuses: [{ reason: "sku_exact", score: 0 }],
+          tieStock: product.hasAnyStock === true ? 1 : 0,
+          tieRecency: 0,
+        },
+      }
+  );
+  return {
+    hits: [...top, ...rest],
+    mode: "exact",
+    dropped: [],
+    suggestions: [],
+    effectiveQuery: term,
+  };
+}
+
+function searchByText(
+  products: GroupedProduct[],
+  term: string,
+  dict: SearchDictionary,
+  profileTermsByArticulo: Map<string, string[]> | undefined,
+  isCode: boolean
+): CascadeResult {
+  // "art. 66" nunca es un talle.
+  const sizeIntent = isCode
+    ? { contentTokens: [], sizes: [], sizeOnly: false }
+    : extractSizeIntent(term);
   let pool = products;
   if (sizeIntent.sizes.length > 0) {
     pool = products.filter((p) => productHasAnySize(p, sizeIntent.sizes));
@@ -109,9 +165,19 @@ export function searchProductsDetailed(
   // Warm index (autocomplete / futuras fases)
   buildSearchIndex(pool);
 
-  return cascadeSearch(pool, queryForText, dict, (prods, q, d) =>
-    rankForCascade(prods, q, d, profileTermsByArticulo)
-  );
+  const rank = (prods: GroupedProduct[], q: string, d: SearchDictionary) =>
+    rankForCascade(prods, q, d, profileTermsByArticulo);
+  const result = cascadeSearch(pool, queryForText, dict, rank);
+  if (result.hits.length > 0 || sizeIntent.sizes.length === 0) return result;
+
+  // Hay del producto, pero no en ese talle: mostrarlo y decirlo.
+  const anySize = cascadeSearch(products, queryForText, dict, rank);
+  if (anySize.hits.length === 0) return result;
+  return {
+    ...anySize,
+    mode: "relaxed",
+    dropped: [...anySize.dropped, ...sizeIntent.sizes.map((size) => `talle ${size}`)],
+  };
 }
 
 export function searchProducts(

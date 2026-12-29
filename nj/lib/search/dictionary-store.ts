@@ -5,6 +5,7 @@ import {
   EMPTY_SEARCH_DICTIONARY,
 } from "@/lib/search/dictionary";
 import { buildSeedSearchDictionary } from "@/lib/search/seed-data";
+import { BASE_SYNONYM_ROWS } from "@/lib/search/base-synonyms";
 import type { SearchDictionary, SearchDictionaryRow } from "@/lib/search/types";
 
 let cached: SearchDictionary = EMPTY_SEARCH_DICTIONARY;
@@ -45,15 +46,15 @@ export async function fetchSearchDictionary(): Promise<SearchDictionary> {
         .from("search_dictionary_public")
         .select("canonical, display_label, keyword_kind, alias, alias_normalized, alias_kind");
 
-      if (error || !data) {
+      if (error || !data?.length) {
         cached = buildSeedSearchDictionary();
         return cached;
       }
 
-      cached = buildSearchDictionary(data as SearchDictionaryRow[]);
-      if (cached.byCanonical.size === 0) {
-        cached = buildSeedSearchDictionary();
-      }
+      cached = buildSearchDictionary([
+        ...(data as SearchDictionaryRow[]),
+        ...BASE_SYNONYM_ROWS,
+      ]);
       return cached;
     } catch {
       cached = buildSeedSearchDictionary();

@@ -260,10 +260,42 @@ function tokenVariants(
   return uniqueStrings(variants);
 }
 
+/** Misma palabra contra misma palabra: se calcula una vez por búsqueda. */
+type QualityMemo = Map<string, Map<string, MatchQuality>>;
+
+function matchQuality(
+  ht: string,
+  variant: string,
+  mode: "sku" | "text",
+  memo: QualityMemo
+): MatchQuality {
+  const key = `${mode}:${variant}`;
+  let known = memo.get(key);
+  if (!known) {
+    known = new Map();
+    memo.set(key, known);
+  }
+  const hit = known.get(ht);
+  if (hit) return hit;
+
+  let quality: MatchQuality;
+  if (tokensEqualStem(ht, variant)) {
+    quality = "exact";
+  } else if (mode === "sku" && !allowSkuPrefix(variant) && ht !== variant) {
+    // Números cortos (38) no hacen prefix de SKU (380).
+    quality = "none";
+  } else {
+    quality = classifyTokenMatch(ht, variant, mode);
+  }
+  known.set(ht, quality);
+  return quality;
+}
+
 function bestMatchForToken(
   token: string,
   fields: NormalizedSearchFields,
-  variants: string[]
+  variants: string[],
+  memo: QualityMemo = new Map()
 ): TokenMatchExplain | null {
   let best: TokenMatchExplain | null = null;
 
@@ -277,15 +309,7 @@ function bestMatchForToken(
 
     for (const ht of haystack) {
       for (const variant of variants) {
-        let quality: MatchQuality;
-        if (tokensEqualStem(ht, variant)) {
-          quality = "exact";
-        } else if (mode === "sku" && !allowSkuPrefix(variant) && ht !== variant) {
-          // Números cortos (38) no hacen prefix de SKU (380).
-          quality = ht === variant ? "exact" : "none";
-        } else {
-          quality = classifyTokenMatch(ht, variant, mode);
-        }
+        const quality = matchQuality(ht, variant, mode, memo);
         if (quality === "none") continue;
         const score = fieldMatchScore(field, quality);
         if (!best || score > best.score) {
@@ -366,6 +390,11 @@ function skuIdentity(
   };
 }
 
+interface RankMemo {
+  variants: Map<string, string[]>;
+  quality: QualityMemo;
+}
+
 /**
  * A. ¿Coincide? → null si falla el AND.
  * B. ¿Qué tan relevante? → breakdown con best-match por token.
@@ -374,7 +403,8 @@ export function scoreProductSearch(
   product: GroupedProduct,
   resolved: ResolvedSearchQuery,
   fields?: NormalizedSearchFields,
-  dict: SearchDictionary = EMPTY_SEARCH_DICTIONARY
+  dict: SearchDictionary = EMPTY_SEARCH_DICTIONARY,
+  shared: RankMemo = { variants: new Map(), quality: new Map() }
 ): SearchScoreBreakdown | null {
   const norm = fields ?? normalizeProductFields(product);
   const identity = skuIdentity(norm, resolved);
@@ -387,7 +417,12 @@ export function scoreProductSearch(
 
   const matches: TokenMatchExplain[] = [];
   for (const token of tokens) {
-    const best = bestMatchForToken(token, norm, tokenVariants(token, resolved, dict));
+    let variants = shared.variants.get(token);
+    if (!variants) {
+      variants = tokenVariants(token, resolved, dict);
+      shared.variants.set(token, variants);
+    }
+    const best = bestMatchForToken(token, norm, variants, shared.quality);
     if (!best) return null;
     matches.push(best);
   }
@@ -432,6 +467,28 @@ export function compareSearchHits(a: ScoredSearchHit, b: ScoredSearchHit): numbe
   );
 }
 
+interface CachedFields {
+  terms: string[] | undefined;
+  colors: GroupedProduct["DetalleColor"];
+  fields: NormalizedSearchFields;
+}
+
+const fieldsCache = new WeakMap<GroupedProduct, CachedFields>();
+
+/** Preparar los textos de cada producto era casi todo el costo de buscar. */
+function cachedFields(
+  product: GroupedProduct,
+  terms: string[] | undefined
+): NormalizedSearchFields {
+  const cached = fieldsCache.get(product);
+  if (cached && cached.terms === terms && cached.colors === product.DetalleColor) {
+    return cached.fields;
+  }
+  const fields = normalizeProductFields(product, terms ?? []);
+  fieldsCache.set(product, { terms, colors: product.DetalleColor, fields });
+  return fields;
+}
+
 export function rankSearchProducts(
   products: GroupedProduct[],
   resolved: ResolvedSearchQuery,
@@ -439,10 +496,10 @@ export function rankSearchProducts(
   profileTermsByArticulo?: Map<string, string[]>
 ): ScoredSearchHit[] {
   const hits: ScoredSearchHit[] = [];
+  const shared: RankMemo = { variants: new Map(), quality: new Map() };
   for (const product of products) {
-    const profileTerms = profileTermsByArticulo?.get(product.Articulo) ?? [];
-    const fields = normalizeProductFields(product, profileTerms);
-    const breakdown = scoreProductSearch(product, resolved, fields, dict);
+    const fields = cachedFields(product, profileTermsByArticulo?.get(product.Articulo));
+    const breakdown = scoreProductSearch(product, resolved, fields, dict, shared);
     if (!breakdown) continue;
     hits.push({ product, breakdown });
   }

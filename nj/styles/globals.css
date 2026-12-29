@@ -962,6 +962,36 @@ html[data-exp="full"] .exp-catalog-only {
   letter-spacing: 0.02em;
 }
 
+/* Buscador — modelo agotado + parecidos */
+.sold-out-card {
+  cursor: default;
+}
+
+.sold-out-card__note {
+  padding: 10px 8px 12px;
+  text-align: center;
+  font-size: 13px;
+  color: #5c5c5c;
+}
+
+.sold-out-heading {
+  grid-column: 1 / -1;
+  width: 100%;
+  margin: 12px 0 4px;
+  padding: 0 4px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #333;
+}
+
+.search-cascade-notice {
+  margin: 0;
+  padding: 10px 16px;
+  text-align: center;
+  font-size: 13px;
+  color: #5c5c5c;
+}
+
 /* PDP — feedback al cambiar miniatura + hero Next.js */
 .pdp-main-image-wrap {
   cursor: pointer;

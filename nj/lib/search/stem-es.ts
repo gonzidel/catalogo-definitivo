@@ -24,6 +24,19 @@ const STEM_EXCEPTIONS = new Set([
  * Ejemplos: sandalias→sandalia, negras→negro, dorada→dorado, camperas→campera.
  */
 export function stemEsToken(token: string): string {
+  const cached = stemCache.get(token);
+  if (cached !== undefined) return cached;
+  const stem = computeStem(token);
+  if (stemCache.size >= STEM_CACHE_LIMIT) stemCache.clear();
+  stemCache.set(token, stem);
+  return stem;
+}
+
+/** El vocabulario del catálogo se repite en cada búsqueda. */
+const STEM_CACHE_LIMIT = 20000;
+const stemCache = new Map<string, string>();
+
+function computeStem(token: string): string {
   const t = String(token ?? "").trim();
   if (!t || t.length < 3) return t;
   if (STEM_EXCEPTIONS.has(t)) return t;

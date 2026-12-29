@@ -1,5 +1,6 @@
 "use client";
 
+import { isOffersQuery } from "@/lib/search/base-synonyms";
 import {
   useCallback, useRef, useState, useEffect, useId, useTransition,
 } from "react";
@@ -264,6 +265,18 @@ export default function SearchBar() {
 
     const onHome = isHomeCatalogPath(pathnameRef.current);
     const params = new URLSearchParams(onHome ? searchParamsRef.current.toString() : "");
+    if (isOffersQuery(q)) {
+      // "promo", "2x1": la sección Ofertas, no productos que digan "promo".
+      trackSuggestionSelected(
+        q,
+        { type: "categoria", label: "Ofertas", query: "ofertas", href: "/ofertas" },
+        dictionary
+      );
+      setInputValue("");
+      inputRef.current?.blur();
+      startTransition(() => router.push("/ofertas"));
+      return;
+    }
     if (q.length >= 2) {
       noteUiSearchCommit(q, dictionary);
       pushRecentSearch(q);

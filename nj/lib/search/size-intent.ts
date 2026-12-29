@@ -13,7 +13,7 @@ export interface SizeIntent {
   sizeOnly: boolean;
 }
 
-const SIZE_PREFIXES = new Set(["talle", "talles", "numero", "numeros", "nro", "nr"]);
+const SIZE_PREFIXES = new Set(["talle", "talles", "talla", "tallas", "numero", "numeros", "nro", "nr"]);
 
 function looksLikeSizeToken(token: string): string | null {
   if (!token) return null;

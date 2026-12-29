@@ -44,7 +44,6 @@
       "cloudinary-optimize/**",
       "history/**",
       "certs/**",
-      "!certs/qz-site.crt",
       "config.local.js",
       "generate_*.js",
       "scripts/generate-*.js",
@@ -405,19 +404,6 @@
       },
       {
         "source": "/qz-site.crt",
-        "headers": [
-          {
-            "key": "Content-Type",
-            "value": "application/x-x509-ca-cert"
-          },
-          {
-            "key": "Cache-Control",
-            "value": "public, max-age=3600"
-          }
-        ]
-      },
-      {
-        "source": "/certs/qz-site.crt",
         "headers": [
           {
             "key": "Content-Type",

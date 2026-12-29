@@ -95,10 +95,8 @@ Nota: los hooks son locales a tu copia del repo y no se ejecutarán en otras má
 ## Impresión (GZ Agent)
 
 El proyecto usa **GZ**, un agente de impresión local propio (`gz-agent/`), en
-todas las páginas del admin que imprimen (pedidos, etiquetas, ventas). QZ Tray
-ya no se usa en ningún lado — GZ lo reemplaza por completo: al ser software
-propio no requiere certificados, firma digital ni Edge Function de firmado,
-así que no hay popup de "confiar en este sitio" que gestionar.
+todas las páginas del admin que imprimen (pedidos, etiquetas, ventas). Es software propio: no
+requiere certificados, firma digital ni Edge Function.
 
 - Agente local: [`gz-agent/README.md`](gz-agent/README.md) — cómo correrlo en
   desarrollo, compilarlo a `.exe` (un solo archivo, sin ventana de consola,
@@ -108,7 +106,5 @@ así que no hay popup de "confiar en este sitio" que gestionar.
   pantallas que imprimen), así que no hubo que tocar la lógica de impresión
   de cada una — solo qué hay detrás de `window.qz`.
 
-Los documentos y certificados de QZ Tray (`certs/`, `docs/QZ-*`,
-`*QZ_TRAY*.md`, la Edge Function `qz-sign`, el secret `QZ_PRIVATE_KEY_B64`)
-quedan como referencia histórica del intento anterior — ya no hace falta
-generarlos, configurarlos ni desplegarlos para que la impresión funcione.
+QZ Tray, el sistema anterior, se quitó del repo el 2026-12-29 (ver
+`docs/FYL-Obsidian/57-GZ-AGENTE-IMPRESION-REEMPLAZO-QZ-2026-08-25.md`).

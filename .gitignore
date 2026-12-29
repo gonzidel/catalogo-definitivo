@@ -81,7 +81,7 @@ scripts/config.local.js
 # Configuración de producción (se genera durante el deploy)
 config.prod.js
 
-# Certificados y llaves privadas de QZ Tray
+# Llaves de QZ Tray (retirado 2026-12-29): se ignoran porque pueden seguir en discos locales
 qz-private-key.pem
 qz-private.pk8.der
 qz-private.pk8.der.b64

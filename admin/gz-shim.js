@@ -1,8 +1,6 @@
 // admin/gz-shim.js
-// Reemplazo de qz-tray.js: implementa el subconjunto de la API `qz` que usa
-// este admin (websocket, security no-op, printers, configs, print), hablando
-// con el agente local GZ (gz-agent) en vez de QZ Tray. Sin certificados ni
-// firma: es software propio, no hace falta pedir permiso a nadie por conexión.
+// API `qz` que usa este admin (websocket, printers, configs, print), hablando
+// con el agente de impresión local propio (gz-agent). Sin certificados ni firma.
 (function () {
   if (window.qz && window.qz.__isGZ) return;
 
@@ -52,14 +50,6 @@
         connected = false;
         return Promise.resolve();
       },
-    },
-
-    // GZ no usa certificados ni firma: no-ops para mantener compatible
-    // el código que aún llama a estas funciones.
-    security: {
-      setCertificatePromise: function () {},
-      setSignaturePromise: function () {},
-      setSignatureAlgorithm: function () {},
     },
 
     printers: {

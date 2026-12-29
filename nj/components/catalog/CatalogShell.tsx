@@ -28,7 +28,10 @@ import {
   inferCategoryFromProducts,
   filterProductsByTags,
 } from "@/lib/utils/infer-catalog-category";
+import { useSoldOutMatches } from "@/hooks/useSoldOutMatches";
+import { shouldLookupSoldOut, similarInStock } from "@/lib/search/sold-out";
 import ProductCard from "./ProductCard";
+import SoldOutCard from "./SoldOutCard";
 import SkeletonCard from "./SkeletonCard";
 import CategoryTabs from "@/components/filters/CategoryTabs";
 import CategoryContextBar from "@/components/filters/CategoryContextBar";
@@ -264,6 +267,24 @@ export default function CatalogShell({
     searchDictionary,
     searchDetailed?.mode,
   ]);
+
+  // El modelo existe pero no queda: se muestra "Sin stock" arriba de lo que sí hay.
+  const { soldOut, isPending: soldOutPending } = useSoldOutMatches(
+    searchTerm,
+    searchCatalogReady &&
+      !fixedProductSet &&
+      tags.length === 0 &&
+      shouldLookupSoldOut(searchTerm, searched, searchDetailed?.mode)
+  );
+  const similar = React.useMemo(
+    () => (soldOut.length > 0 ? similarInStock(soldOut[0], tagFiltered) : null),
+    [soldOut, tagFiltered]
+  );
+  const showSimilar = filtered.length === 0 && (similar?.products.length ?? 0) > 0;
+  // Sin nada para mostrar todavía: esperar antes de decir "no se encontró".
+  const waitingSoldOut = soldOutPending && filtered.length === 0;
+  const searchPending =
+    searchTerm.trim().length >= 2 && (!searchCatalogReady || waitingSoldOut);
 
   const contextCategoria =
     categoria !== "all" ? categoria : effectiveCategoria;
@@ -523,14 +544,37 @@ export default function CatalogShell({
           activeSizes={activeSizes}
           activeTags={tags}
           totalResults={filtered.length}
-          pending={searchTerm.trim().length >= 2 && !searchCatalogReady}
+          pending={searchPending}
+          countText={
+            soldOut.length > 0 && filtered.length === 0 ? "Sin stock por ahora" : undefined
+          }
         />
       )}
+
+      {/* No están todas las palabras juntas: decirlo antes de mostrar lo más cercano. */}
+      {!searchPending &&
+        soldOut.length === 0 &&
+        filtered.length > 0 &&
+        searchDetailed?.mode === "relaxed" &&
+        searchDetailed.dropped.length > 0 && (
+          <p className="search-cascade-notice">
+            No hay nada con &ldquo;{searchDetailed.dropped.join(", ")}&rdquo;. Te mostramos lo
+            más parecido.
+          </p>
+        )}
 
       {/* Catalog grid */}
       <div id="catalogo" className="catalogo">
         <div id="catalog-container">
-          {searchTerm.trim().length >= 2 && !searchCatalogReady ? (
+          {!searchPending && soldOut.map((product) => (
+            <SoldOutCard key={`agotado-${product.Articulo}`} product={product} />
+          ))}
+          {!searchPending && soldOut.length > 0 && (filtered.length > 0 || showSimilar) && (
+            <h2 className="sold-out-heading">
+              {showSimilar && !similar?.sameType ? "Otros modelos con stock" : "Parecidos con stock"}
+            </h2>
+          )}
+          {searchPending ? (
             <div
               style={{
                 display: "flex",
@@ -547,7 +591,7 @@ export default function CatalogShell({
                 <span className="spinner-circle" />
               </span>
             </div>
-          ) : displayProducts.map((product, i) => {
+          ) : (showSimilar && similar ? similar.products : displayProducts).map((product, i) => {
             const card = (
               <ProductCard
                 key={product.Articulo}
@@ -659,26 +703,11 @@ export default function CatalogShell({
         </div>
       )}
 
-      {/* Aviso de búsqueda ampliada (cascade relaxed) */}
-      {searchDetailed?.mode === "relaxed" && searchDetailed.dropped.length > 0 && (
-        <div
-          className="search-cascade-notice"
-          style={{
-            textAlign: "center",
-            padding: "10px 16px",
-            color: "#666",
-            fontSize: 13,
-          }}
-        >
-          Resultados parciales para &ldquo;{searchDetailed.effectiveQuery}&rdquo;
-          {searchDetailed.dropped.length > 0 && (
-            <> (sin &ldquo;{searchDetailed.dropped.join(", ")}&rdquo;)</>
-          )}
-        </div>
-      )}
-
       {/* End of results + rescate. No mostrarlo mientras el catálogo sigue llegando. */}
-      {searchCatalogReady && filtered.length === 0 && searchTerm.trim().length >= 2 && (
+      {!searchPending &&
+        soldOut.length === 0 &&
+        filtered.length === 0 &&
+        searchTerm.trim().length >= 2 && (
         <div
           style={{ textAlign: "center", padding: "32px 16px", color: "#666" }}
         >
@@ -715,7 +744,10 @@ export default function CatalogShell({
               marginTop: 12,
             }}
           >
-            {["Sandalia", "Zapatilla", "Jean", "Remera"].map((alt) => (
+            {(searchDetailed?.suggestions.length
+              ? []
+              : ["Sandalia", "Zapatilla", "Jean", "Remera"]
+            ).map((alt) => (
               <a
                 key={alt}
                 href={`/?q=${encodeURIComponent(alt)}`}

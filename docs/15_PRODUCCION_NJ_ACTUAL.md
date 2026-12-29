@@ -4,19 +4,19 @@
 **Por qué existe:** el 2026-11-24 y el 2026-11-26 se publicaron deploys construidos sobre `nj-main` pelado y borraron funcionalidades ya publicadas. Auditoría: `FYL-Obsidian/77-AUDITORIA-DEPLOYS-QUE-SE-PISAN-2026-11-26.md`.
 **Clasificación:** TÉCNICA VERIFICADA el 2026-11-26 (git + HTML en vivo). Lo marcado *no verificado* no se comprobó.
 
-## Estado en vivo (2026-12-26, verificado con `vercel inspect` y `npm run smoke:prod-nj` contra `www`)
+## Estado en vivo (2026-12-29, verificado con `vercel inspect` y `npm run smoke:prod-nj` contra `www`)
 
 | Dato | Valor |
 |---|---|
-| Deploy en `www` | **TÉCNICA VERIFICADA** · `dpl_Q4ttMabHLKVCYqQ6bhUrCvzHGLLh` (`nj-1y3cl66ho-gonzidel.vercel.app`), 2026-12-26 10:54 ART. Rama `feat/banner-desde-1-producto` @ `ee49ffc`, contiene `2cbd493` y `origin/nj-main` @ `24cb5a1`. Pasaron los 48 marcadores antes y después de promover, y se miró el orden de los banners en tamaño celular en los dos momentos. |
+| Deploy en `www` | **TÉCNICA VERIFICADA** · `dpl_9qURq4juQtYAz8bjUMtKKAaqKkXH` (`nj-gkxgg95sc-gonzidel.vercel.app`), 2026-12-29 11:46 ART. Rama `feat/buscador-sin-stock` @ `7e1742c`, contiene `ee49ffc` y `origin/nj-main` @ `844684e`. Pasaron los 49 marcadores antes y después de promover. En `www` se probó "douf" (sale Sin stock, con parecidos) y "promo" (lleva a Ofertas). |
 | `www` tras `promote` | Cambió solo, sin `alias set` (confirmado otra vez ARQ-11). `nj-gonzidel.vercel.app` quedó en el mismo deploy. |
-| Rollback | Promover `dpl_DJRrexEbWh8z4pyptzhfXQ33vXPv` (`nj-ozdlqkssk-gonzidel.vercel.app`, 2026-12-26 09:48 ART, `2cbd493`). Conserva todo salvo los banners nuevos (fila 38). |
+| Rollback | Promover `dpl_Q4ttMabHLKVCYqQ6bhUrCvzHGLLh` (`nj-1y3cl66ho-gonzidel.vercel.app`, 2026-12-26 10:54 ART, `ee49ffc`). Conserva todo salvo el buscador nuevo (fila 39). |
 | Banner de ofertas | Presente, con afiches (`data-ofertas-promos="1"`) |
 | Banner de promo | Presente, etiqueta `PROMO` (ya no dice Cyber Monday) |
 | Mínimo 1 producto | Vigente |
 | `/catalogo?sku=X` → `/producto/X` | Vigente |
-| `nj-gonzidel.vercel.app` | Apunta a `dpl_Q4ttMabHLKVCYqQ6bhUrCvzHGLLh` (mismo deploy que `www`, sin `alias set`). |
-| Dónde vive el código | `feat/banner-desde-1-producto` @ `ee49ffc` (`nj-main` más la fila 38). SQL `428` aplicado el 2026-12-23. Firebase sin cambios. |
+| `nj-gonzidel.vercel.app` | No se volvió a comprobar el 2026-12-29. |
+| Dónde vive el código | `feat/buscador-sin-stock` @ `7e1742c` (`nj-main` más la fila 39). SQL `428` aplicado el 2026-12-23. Firebase sin cambios. |
 | Admin legacy (Firebase `catalogo-fyl-test`, sirve `app.fylmoda.com.ar`) | **Última publicación 2026-12-19:** desde `feat/caja-manual-filas-color` @ `8f24a3f` (caja manual: filas por color, miniatura, precio tarjeta +24% como dato; extras % se aplican al elegir tarjeta). Contiene `origin/nj-main` @ `4bd4df2`. check-live OK (239). Smoke OK. Rollback: Firebase Hosting → historial → versión anterior (`11d9c23` / hoja de ruta). Integrado en `nj-main` por el [PR #51](https://github.com/gonzidel/catalogo-definitivo/pull/51) (`c5ea18e`). Antes: **2026-12-17 (tarde)** `11d9c23`. Antes: **2026-12-17** `aabc52b`. Antes: **2026-12-12** `e60b05b`. |
 
 ## Funcionalidades que cualquier deploy debe conservar
@@ -64,12 +64,13 @@
 | 36 | NJ: guarda en el navegador de qué campaña llega la visita (gclid/gbraid/wbraid/UTM, `fyl_attr_v1`) para copiarla al pedido web (SQL `428`). `utm_source=app_android` no pisa una campaña. Los pedidos que carga el equipo no llevan esa copia. No envía datos a Google, Meta ni TikTok. Nota Obsidian 88. | `2a3efb2`, `7c38837`, merge `e49b536` | `feat/medicion-campanas` (PR #55) y PR #56 → `nj-main` | Manual: abrir `/?utm_source=google&gclid=TEST123` y ver `fyl_attr_v1` en localStorage |
 | 37 | NJ: carrito visible sin iniciar sesión (`/carrito`; `/dashboard?tab=cart` sin sesión lleva ahí) e ingreso con código por email además de Google, con aviso dentro de Instagram y Facebook. El código viene encendido; `NEXT_PUBLIC_EMAIL_CODE_LOGIN=0` lo apaga. Depende de Supabase Auth: SMTP propio y `{{ .Token }}` en las plantillas Magic link y Confirm sign up (cambiadas el 2026-12-24; ya no traen enlace, así que el ingreso por enlace del catálogo viejo no funciona). | `88bf6aa`, `3b9a508`, `2cbd493` | `feat/ingreso-carrito-invitada` → `nj-main` (PR #60) | Sí (`data-email-code="1"`, `/carrito`) |
 | 38 | NJ: banner "desde 1 producto" con foto y `/como-comprar` con el botón Elegir productos arriba. Ofertas: afiches enteros sin franja y productos con etiqueta de descuento y precio. Orden de promos por resultado (`PROMO_RESULT_ORDER`; una promo nueva entra segunda) y Originals por ventas (`FYL_ORIGINALS_BEST_SELLERS`, último publicado tercero). Las dos listas se actualizan a mano. | `ff13228`, `eecf989`, `460f6a0`, `ee49ffc` | `feat/banner-desde-1-producto` | Sí (`Elegir productos`, `/assets/promo-bolsa.webp`); el orden se mira a mano |
+| 39 | NJ buscador: errores de tipeo y sinónimos (`base-synonyms.ts`), códigos escritos como "art. 301" o "3157", modelo agotado marcado "Sin stock" con parecidos debajo (`/api/search/sin-stock`) y "promo"/"ofertas" llevan a `/ofertas`. Sin SQL. Nota Obsidian 89. | `8d4cb0e`, `b570b26` | `feat/buscador-sin-stock` | Sí (`/api/search/sin-stock`) |
 
 Cada vez que una funcionalidad llega a producción: agregar fila acá **y** su marcador en `test/smoke-prod-nj-markers.mjs`.
 
 ## Rama que reúne todo
 
-`nj-main` reúne las filas 1–37 (la 38 entra con el merge de `feat/banner-desde-1-producto`) y los afiches de `2041b8c` (PR #47 + PR #48 + PR #51 + PR #54 + PR #55 + PR #56 + PR #60). Antes de desplegar NJ, verificar que la rama contiene el commit publicado `ee49ffc`. Antes de desplegar el admin, la rama tiene que contener `8f24a3f` o se borra la caja nueva.
+`nj-main` reúne las filas 1–38 (la 39 entra con el merge de `feat/buscador-sin-stock`) y los afiches de `2041b8c` (PR #47 + PR #48 + PR #51 + PR #54 + PR #55 + PR #56 + PR #60 + PR #61). Antes de desplegar NJ, verificar que la rama contiene el commit publicado `7e1742c`. Antes de desplegar el admin, la rama tiene que contener `8f24a3f` o se borra la caja nueva.
 
 ## Antes de publicar (resumen; el detalle está en la regla)
 

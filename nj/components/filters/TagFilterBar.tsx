@@ -20,6 +20,8 @@ interface TagFilterBarProps {
   totalResults: number;
   /** El catálogo todavía está llegando: no mostrar "0 productos". */
   pending?: boolean;
+  /** Reemplaza "N productos" (p. ej. el modelo existe pero está agotado). */
+  countText?: string;
 }
 
 export default function TagFilterBar({
@@ -28,6 +30,7 @@ export default function TagFilterBar({
   activeTags,
   totalResults,
   pending = false,
+  countText,
 }: TagFilterBarProps) {
   const router = useRouter();
   const pathname = usePathname();
@@ -81,7 +84,7 @@ export default function TagFilterBar({
   const hasSizes = activeSizes.length > 0;
   const hasTags = activeTags.length > 0;
   const onlySearch = hasSearch && !hasSizes && !hasTags;
-  const countLabel = `${totalResults} producto${totalResults !== 1 ? "s" : ""}`;
+  const countLabel = countText ?? `${totalResults} producto${totalResults !== 1 ? "s" : ""}`;
 
   const filterType = hasSearch ? "search" : hasSizes ? "size" : "tag";
 

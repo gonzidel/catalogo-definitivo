@@ -37,7 +37,13 @@ export interface SoldOutRow {
     active?: boolean | null;
     variant_images: Array<{ url: string | null; position?: number | null }> | null;
   }> | null;
-  product_tags: Array<{ tag1: { name: string } | null; tag2: { name: string } | null }> | null;
+  /** Hay una sola fila por producto: PostgREST la devuelve como objeto, no como lista. */
+  product_tags: SoldOutTags | SoldOutTags[] | null;
+}
+
+interface SoldOutTags {
+  tag1: { name: string } | null;
+  tag2: { name: string } | null;
 }
 
 /** null = no cumple las condiciones para mostrarse. */
@@ -67,7 +73,7 @@ export function soldOutFromRow(row: SoldOutRow): GroupedProduct | null {
   }
   if (colors.length === 0) return null;
 
-  const tags = row.product_tags?.[0];
+  const tags = Array.isArray(row.product_tags) ? row.product_tags[0] : row.product_tags;
   return {
     Articulo: articulo,
     Descripcion: row.description ?? "",
@@ -116,7 +122,12 @@ export function matchSoldOutByWords(
     const resolved = resolveSearchQuery(reading, dict);
     if (!resolved.resolvedTokens.some((t) => t.length >= 3)) continue;
     const hits = rankSearchProducts(pool, resolved, dict).filter((h) =>
-      h.breakdown.matches.every((m) => m.quality === "exact" || m.quality === "prefix")
+      h.breakdown.matches.every(
+        (m) =>
+          m.quality === "exact" ||
+          // "dou" → DOUF sí; "301" → 3011 es otro modelo.
+          (m.quality === "prefix" && !(m.field === "articulo" && /\d$/.test(m.token)))
+      )
     );
     if (hits.length > 0) return hits.map((h) => h.product);
   }

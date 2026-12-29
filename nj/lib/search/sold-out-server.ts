@@ -75,7 +75,7 @@ const getRecentPool = unstable_cache(
     }
     return all;
   },
-  ["search-sold-out-pool"],
+  ["search-sold-out-pool-v2"],
   { revalidate: 600, tags: ["catalog-products"] }
 );
 

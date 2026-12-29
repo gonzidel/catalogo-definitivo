@@ -88,6 +88,9 @@ check("r3149 por código", matchSoldOutByCode(pool, "art. r3149")[0]?.Articulo =
 check("3149 por código", matchSoldOutByCode(pool, "3149")[0]?.Articulo === "R3149");
 check("botas texanas por palabras", matchSoldOutByWords(pool, "botas texanas", dict)[0]?.Articulo === "CLARA");
 check("texanas 35 por palabras", matchSoldOutByWords(pool, "texanas 35", dict)[0]?.Articulo === "CLARA");
+const asObject = soldOutFromRow({ ...row("X4", "Bota", "Baja"), product_tags: { tag1: { name: "Bota" }, tag2: null } });
+check("tags como objeto (respuesta real)", asObject?.Filtro1 === "Bota");
+check("301 no muestra 3011", matchSoldOutByWords([soldOutFromRow(row("3011", "Bota", ""))!], "301", dict).length === 0);
 check("patrón de código", codeSearchPatterns("R3149").join() === "r%3149");
 check("patrón seguro", codeSearchPatterns("a,b)").every((p) => /^[a-z0-9ñ%]+$/.test(p)));
 check("no consulta si ya hay", !shouldLookupSoldOut("sandalias", stock, "exact"));

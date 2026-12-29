@@ -2,7 +2,12 @@
 import { qzConnect } from "./qz-printing.js?v=m260607";
 import { canonicalizeTransportName } from "../scripts/transport-canonical.js";
 import { parseARSNumber, resolveOrderItemUnitPrice } from "../scripts/utils/price.js?v=m260607";
-import { getActiveOrderItems, sumOrderItemQuantities } from "./orders-domain.js?v=m260607";
+import {
+  computeOrderItemsPromoDiscount,
+  floorOrderTotalAr,
+  getActiveOrderItems,
+  sumOrderItemQuantities,
+} from "./orders-domain.js?v=m261224";
 import { formatDniDisplay } from "../scripts/utils/dni.js?v=m260607";
 import {
   buildCustomerLabelNamePoolDetailed,
@@ -1933,7 +1938,6 @@ async function getOffersAndPromotionsForSentOrder(order) {
     argentinaDateStrFromIso(order.created_at);
   const promotions = await getActivePromotionsForVariantsAtDate(variantIds, refDate);
 
-  let totalDiscount = 0;
   const itemPromosMap = new Map();
   for (const promo of promotions) {
     const variantIdsInPromo = promo.variant_ids || [];
@@ -1943,36 +1947,23 @@ async function getOffersAndPromotionsForSentOrder(order) {
         : promo.promo_type === "2xMonto" && promo.fixed_amount
           ? `2x$${promo.fixed_amount}`
           : null;
-    const itemsInPromo = [];
+    if (!promoText) continue;
     for (const variantId of variantIdsInPromo) {
       const variantItems = itemVariantMap.get(variantId) || [];
-      itemsInPromo.push(...variantItems);
-      if (promoText) {
-        for (const item of variantItems) itemPromosMap.set(item.id, promoText);
-      }
-    }
-    if (itemsInPromo.length === 0) continue;
-
-    let totalQuantity = 0;
-    let totalPrice = 0;
-    for (const item of itemsInPromo) {
-      const qty = item.quantity || 0;
-      const price = getSentOrderUnitPrice(item);
-      totalQuantity += qty;
-      totalPrice += qty * price;
-    }
-    if (totalQuantity <= 0) continue;
-
-    const groups = Math.floor(totalQuantity / 2);
-    const averagePrice = totalPrice / totalQuantity;
-    if (promo.promo_type === "2x1") {
-      totalDiscount += groups * averagePrice;
-    } else if (promo.promo_type === "2xMonto" && promo.fixed_amount) {
-      const remainderQty = totalQuantity - groups * 2;
-      const promoPrice = groups * promo.fixed_amount + remainderQty * averagePrice;
-      totalDiscount += totalPrice - promoPrice;
+      for (const item of variantItems) itemPromosMap.set(item.id, promoText);
     }
   }
+
+  // Pares completos, el sobrante paga su precio, cada unidad entra en una sola promo
+  // (misma regla que fn_order_promo_discount / 430). La fórmula anterior promediaba
+  // el sobrante y sumaba cada promo por separado sobre las mismas unidades: mostraba
+  // decimales en el ticket/rótulo y, con dos promos vigentes, cobraba de más
+  // (incidente A60451, 2026-12-24).
+  const totalDiscount = computeOrderItemsPromoDiscount(
+    items,
+    promotions,
+    (item) => getSentOrderUnitPrice(item)
+  );
 
   return {
     offers: [],
@@ -1992,7 +1983,7 @@ function computeSentOrderPayableTotal(order, offersData = { totalDiscount: 0 }) 
   const { shippingAmount, discountAmount, extrasAmount, extrasPercentage } =
     parseSentOrderPricingExtras(order);
   const extrasPercentAmount = extrasPercentage > 0 ? (productsSubtotal * extrasPercentage) / 100 : 0;
-  return (
+  return floorOrderTotalAr(
     productsSubtotal +
     shippingAmount -
     discountAmount +
@@ -3280,13 +3271,14 @@ async function buildEscposTicketOrder(order) {
 
   // TOTAL recalculado en vivo (no solo total_amount) para coincidir con la promo impresa
   const extrasPercentAmountForTotal = extrasPercentage > 0 ? (productsSubtotal * extrasPercentage / 100) : 0;
-  const totalAmount =
+  const totalAmount = floorOrderTotalAr(
     productsSubtotal
     + shippingAmount
     - discountAmount
     + extrasAmount
     + extrasPercentAmountForTotal
-    - offersData.totalDiscount;
+    - offersData.totalDiscount
+  );
   const totalStr = `$${totalAmount.toLocaleString('es-AR')}`;
   ticket.push(padLeft(`TOTAL: ${totalStr}`, TICKET_WIDTH));
   ticket.push("");

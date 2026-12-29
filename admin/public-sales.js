@@ -10,6 +10,7 @@ import {
   catalogPriceGuardMessage,
 } from "../scripts/utils/price.js?v=m260607";
 import { loadQZTray, qzConnect, qzGetPrinterConfigDefault } from "./qz-printing.js?v=m260607";
+import { askFalseStock } from "./false-stock-prompt.js?v=m261229";
 
 const TIMEZONE_BUENOS_AIRES = "America/Argentina/Buenos_Aires";
 
@@ -1466,6 +1467,14 @@ async function handleReservaAction(action, orderItemId) {
 
   if (nextStatus === "missing" && itemRow.variant_id && itemRow.size) {
     await checkAndOfferZeroStock(itemRow.variant_id, itemRow.size, orderItemId);
+  }
+
+  if (nextStatus === "picked" && itemRow.variant_id && itemRow.size) {
+    await askFalseStock(supabase, {
+      items: [{ variant_id: itemRow.variant_id, size: itemRow.size }],
+      origin: "public_sales",
+      originRef: orderId,
+    });
   }
 
   await refreshReservas();
@@ -6390,6 +6399,16 @@ finalizeSaleBtn.addEventListener("click", async () => {
     }
     renderSaleList();
     await calculateTotals();
+
+    // Va al final a propósito: el ticket ya salió y el carrito está vacío, así que
+    // dejar la pregunta abierta o recargar la página no puede repetir la venta.
+    await askFalseStock(supabase, {
+      items: items
+        .filter((item) => item?.variant_id && item?.size && !item.is_return && !item.is_special_extra)
+        .map((item) => ({ variant_id: item.variant_id, size: item.size })),
+      origin: "public_sales",
+      originRef: data?.sale_number || data?.sale_id || null,
+    });
   } catch (error) {
     console.error("Error finalizando venta:", error);
     showMessage("Error al finalizar venta: " + error.message, "error");

@@ -11,7 +11,7 @@ import {
   getPhoneSearchSuffix,
   phonesMatchBySuffix,
   PHONE_SEARCH_SUFFIX_LEN,
-} from "./orders-domain.js?v=m260607";
+} from "./orders-domain.js?v=m261224";
 import { normalizeSize } from "../scripts/utils/size-normalizer.js?v=m260607";
 import { hasCatalogPrice, catalogPriceGuardMessage } from "../scripts/utils/price.js?v=m260607";
 import {
@@ -31,7 +31,7 @@ import {
   loadManualProductGroup,
   mergeDraftItem,
   computeOffersAndPromotionsForItems,
-} from "./orders-ops.js?v=m261211";
+} from "./orders-ops.js?v=m261224";
 import {
   validateNewCustomerForm,
   createAdminCustomer,
@@ -41,6 +41,7 @@ import {
 import { formatSizeWithFactory } from "./fit-size-labels-display.js?v=m260607";
 import { attachFactorySizesToOrder } from "./fit-order-equivalences.js?v=m260607";
 import { initPauRetiroBell } from "./pau-retiro-bell.js?v=m261211b";
+import { askFalseStock } from "./false-stock-prompt.js?v=m261229";
 
 console.log("PAU boot: antes de requireAuth()");
 await requireAuth();
@@ -1659,7 +1660,16 @@ async function handleAddToOrder() {
     resetManualPicker();
     els.productInput.value = "";
     saveSession();
+    const addedOrderId = state.order?.id || null;
     await refreshOrderUi();
+    // Después de saveSession: si recargan con la pregunta abierta, el borrador ya está vacío.
+    await askFalseStock(supabase, {
+      items: items
+        .filter((item) => item?.variant_id && item?.size && !item.is_special_extra)
+        .map((item) => ({ variant_id: item.variant_id, size: item.size })),
+      origin: "pau",
+      originRef: addedOrderId,
+    });
     focusScanInput();
   } catch (err) {
     console.error(err);

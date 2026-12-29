@@ -394,6 +394,20 @@ const MARKERS = [
     expect: "rpc_false_stock_list_alerts",
     admin: true,
   },
+  {
+    name: "Admin: la ✕ de la caja no ofrece vaciar el talle en FYL",
+    path: "/admin/public-sales.js",
+    kind: "html",
+    expect: "isOwnManufactureVariant",
+    admin: true,
+  },
+  {
+    name: "Admin: la ✕ de la campana de PAU no ofrece vaciar el talle en FYL",
+    path: "/admin/pau-retiro-bell.js",
+    kind: "html",
+    expect: "isOwnManufactureVariant",
+    admin: true,
+  },
 ];
 
 async function check(marker) {

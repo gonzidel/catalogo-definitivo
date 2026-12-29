@@ -79,7 +79,7 @@ Las rutas de escritura observadas pasan por RPCs como:
 - `rpc_set_variant_warehouse_stock_batch`
 - `rpc_save_product_variant_initial_stock`
 - `rpc_move_size_stock`
-- `rpc_admin_zero_variant_size_stock`
+- `rpc_admin_zero_variant_size_stock` (con SQL `435`, sin aplicar al 2026-12-29, no toca el stock del proveedor FYL: fabricación propia, stock ficticio a propósito)
 - RPCs de venta pública y anulación con trazabilidad
 
 Hay guardas contra escritura directa en capas derivadas. Antes de sumar otra escritura de stock debe comprobarse que respeta esas guardas, registra movimiento y mantiene sincronizadas las proyecciones.

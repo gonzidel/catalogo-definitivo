@@ -6,7 +6,7 @@ import {
   buildOrderNoteExtraRows,
   computeItemsLineSubtotal,
   computeOrderTotalFromItems,
-  formatPriceAr,
+  formatOrderTotalAr,
   formatSignedPriceAr,
   isSpecialExtraItem,
   parseOrderNotesExtrasValues,
@@ -459,7 +459,7 @@ export default function OrderCreateModal({ onClose }: OrderCreateModalProps) {
               <span className="order-edit-modal__summary-count">
                 {draftQty} producto{draftQty === 1 ? "" : "s"}
               </span>
-              <span className="order-edit-modal__summary-total">{formatPriceAr(previewTotal)}</span>
+              <span className="order-edit-modal__summary-total">{formatOrderTotalAr(previewTotal)}</span>
             </div>
           </div>
         )}

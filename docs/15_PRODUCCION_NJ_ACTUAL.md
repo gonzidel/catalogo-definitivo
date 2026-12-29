@@ -17,7 +17,7 @@
 | `/catalogo?sku=X` → `/producto/X` | Vigente |
 | `nj-gonzidel.vercel.app` | No se volvió a comprobar el 2026-12-29. |
 | Dónde vive el código | `feat/buscador-sin-stock` @ `7e1742c` (`nj-main` más la fila 39). SQL `428` aplicado el 2026-12-23. Firebase sin cambios. |
-| Admin legacy (Firebase `catalogo-fyl-test`, sirve `app.fylmoda.com.ar`) | **Última publicación 2026-12-19:** desde `feat/caja-manual-filas-color` @ `8f24a3f` (caja manual: filas por color, miniatura, precio tarjeta +24% como dato; extras % se aplican al elegir tarjeta). Contiene `origin/nj-main` @ `4bd4df2`. check-live OK (239). Smoke OK. Rollback: Firebase Hosting → historial → versión anterior (`11d9c23` / hoja de ruta). Integrado en `nj-main` por el [PR #51](https://github.com/gonzidel/catalogo-definitivo/pull/51) (`c5ea18e`). Antes: **2026-12-17 (tarde)** `11d9c23`. Antes: **2026-12-17** `aabc52b`. Antes: **2026-12-12** `e60b05b`. |
+| Admin legacy (Firebase `catalogo-fyl-test`, sirve `app.fylmoda.com.ar`) | **Última publicación 2026-12-24 12:10:** desde `fix/order-total-redondeo-abajo` @ `c22661c` (promo 2x por pares exclusivos, sobrante a su precio, cobertura `created_at, id`, total bajado a la decena). Contiene `origin/nj-main` @ `b8b389c` y `8f24a3f`. check-live OK (239). Smoke OK. Rollback: Firebase Hosting → historial → versión anterior a las 12:06 (caja manual 2026-12-19, `8f24a3f`). **No está en `nj-main`; sumada a `fix/admin-recuperar-aviso-falso-stock`.** Antes: **2026-12-19** `8f24a3f`. Antes: **2026-12-17 (tarde)** `11d9c23`. Antes: **2026-12-17** `aabc52b`. Antes: **2026-12-12** `e60b05b`. |
 
 ## Funcionalidades que cualquier deploy debe conservar
 
@@ -66,12 +66,13 @@
 | 38 | NJ: banner "desde 1 producto" con foto y `/como-comprar` con el botón Elegir productos arriba. Ofertas: afiches enteros sin franja y productos con etiqueta de descuento y precio. Orden de promos por resultado (`PROMO_RESULT_ORDER`; una promo nueva entra segunda) y Originals por ventas (`FYL_ORIGINALS_BEST_SELLERS`, último publicado tercero). Las dos listas se actualizan a mano. | `ff13228`, `eecf989`, `460f6a0`, `ee49ffc` | `feat/banner-desde-1-producto` | Sí (`Elegir productos`, `/assets/promo-bolsa.webp`); el orden se mira a mano |
 | 39 | NJ buscador: errores de tipeo y sinónimos (`base-synonyms.ts`), códigos escritos como "art. 301" o "3157", modelo agotado marcado "Sin stock" con parecidos debajo (`/api/search/sin-stock`) y "promo"/"ofertas" llevan a `/ofertas`. Sin SQL. Nota Obsidian 89. | `8d4cb0e`, `b570b26` | `feat/buscador-sin-stock` | Sí (`/api/search/sin-stock`) |
 | 40 | **PENDIENTE DE PUBLICAR.** Admin: pregunta «¿Era el último?» en la caja (al terminar la venta y al apartar desde la campana) y en PAU, y listado `/admin/falso-stock.html`. Estuvo publicada del 11 al 26/11/2026 y la borró un deploy desde otra carpeta porque nunca se commiteó (nota Obsidian 77). Recuperada con un cambio: pregunta después de imprimir y vaciar el carrito o el borrador, no antes. SQL `409_false_stock_reports` ya aplicado el 2026-11-11, no volver a correrlo. NJ `/orders` y `/retiro` no se incluyen. | ver rama | `fix/admin-recuperar-aviso-falso-stock` | Sí (`rpc_false_stock_check`, `askFalseStock` en caja y PAU, `rpc_false_stock_list_alerts`) |
+| 41 | Admin: total de pedido bajado a la decena; promo 2x por pares exclusivos (el sobrante paga su precio; una unidad en una sola promo; cobertura `created_at, id`). SQL `429`/`430` ya aplicados. NJ `/orders` todavía no publicado. Nota Obsidian 89. | `16d61b1`, `599540f`, `c22661c` | `fix/order-total-redondeo-abajo` (aún no mergeada a `nj-main`) | Sí (`computeOrderItemsPromoDiscount`, `aHasId && bHasId`) |
 
 Cada vez que una funcionalidad llega a producción: agregar fila acá **y** su marcador en `test/smoke-prod-nj-markers.mjs`.
 
 ## Rama que reúne todo
 
-`nj-main` reúne las filas 1–38 (la 39 entra con el merge de `feat/buscador-sin-stock`) y los afiches de `2041b8c` (PR #47 + PR #48 + PR #51 + PR #54 + PR #55 + PR #56 + PR #60 + PR #61). Antes de desplegar NJ, verificar que la rama contiene el commit publicado `7e1742c`. Antes de desplegar el admin, la rama tiene que contener `8f24a3f` o se borra la caja nueva.
+`nj-main` reúne las filas 1–38 (la 39 entra con el merge de `feat/buscador-sin-stock`) y los afiches de `2041b8c` (PR #47 + PR #48 + PR #51 + PR #54 + PR #55 + PR #56 + PR #60 + PR #61). Antes de desplegar NJ, verificar que la rama contiene el commit publicado `7e1742c`. Antes de desplegar el admin, la rama tiene que contener `c22661c` y `8f24a3f` o se pisan el cálculo de promos 2x (fila 41, todavía fuera de `nj-main`) y la caja nueva.
 
 ## Antes de publicar (resumen; el detalle está en la regla)
 

@@ -49,9 +49,6 @@ let SUPABASE_ANON_KEY =
   typeof window !== "undefined" && window.SUPABASE_ANON_KEY
     ? cleanWindowValue(window.SUPABASE_ANON_KEY)
     : "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR0ZnpuZXd3dnNhZGtvcnh3emZ0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjA1MTIyNzUsImV4cCI6MjA3NjA4ODI3NX0.vJguBGhezUKtJbRA6GUkBxH8IltfdbMiPKWX9vHTlOo";
-// No exponer secretos de firma en el navegador. La firma QZ se autoriza con JWT
-// contra la Edge Function y el secreto privado vive solo en Supabase.
-let QZ_SIGN_SECRET = "";
 
 // Configuración optimizada: Supabase habilitado con fallback a Google Sheets
 let USE_SUPABASE = true; // HABILITADO: Usar Supabase como fuente principal
@@ -261,7 +258,6 @@ const configReady = (async () => {
 export {
   SUPABASE_URL,
   SUPABASE_ANON_KEY,
-  QZ_SIGN_SECRET,
   USE_SUPABASE,
   USE_OPEN_SHEET_FALLBACK,
   configReady,

@@ -2855,7 +2855,7 @@ document.addEventListener("click", async (e) => {
       console.error("Error imprimiendo etiquetas:", error);
       const errorMsg = error.message || 'Error desconocido';
       msg.textContent = `Error al imprimir etiquetas: ${errorMsg}`;
-      alert(`Error al imprimir: ${errorMsg}\n\nVerificá que:\n- QZ Tray esté instalado y ejecutándose\n- La impresora esté conectada\n- Tengas sesión activa`);
+      alert(`Error al imprimir: ${errorMsg}\n\nVerificá que:\n- gz-agent.exe esté corriendo en esta PC\n- La impresora esté conectada\n- Tengas sesión activa`);
     } finally {
       // Rehabilitar botón después de imprimir
       printBtn.disabled = false;

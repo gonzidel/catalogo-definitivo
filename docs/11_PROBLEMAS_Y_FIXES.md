@@ -51,7 +51,7 @@ Estado: Documentación de arquitectura desactualizada
 Fuente: `docs/FYL-Obsidian/01-ARQUITECTURA-GENERAL.md`, README de GZ y código Next  
 Última revisión: 2026-09-23
 
-La arquitectura histórica presenta QZ Tray como activo. La implementación y documentación nuevas indican que GZ Agent lo reemplazó. Los archivos QZ deben considerarse históricos hasta confirmación operativa.
+La arquitectura histórica presenta QZ Tray como activo. La implementación y documentación nuevas indican que GZ Agent lo reemplazó. **NEGOCIO CONFIRMADO (2026-12-29):** QZ ya no se usa, solo GZ. Los archivos QZ se quitaron del repo.
 
 ### Catálogo vanilla versus Next
 

@@ -9,15 +9,6 @@ if (process.env.FYL_AUDIT_INSECURE_TLS === "1") {
 
 const checks = [
   {
-    name: "qz-sign requires JWT",
-    url: `${SUPABASE_URL}/functions/v1/qz-sign`,
-    options: { method: "POST", body: "probe", headers: { "content-type": "text/plain" } },
-    expect: (status, body) =>
-      status === 401 &&
-      /authorization|jwt|auth/i.test(body) &&
-      !/x-qz-secret/i.test(body),
-  },
-  {
     name: "catalog snapshot anon readable",
     url: `${SUPABASE_URL}/rest/v1/catalog_public_snapshot?select=Articulo&limit=1`,
     options: { headers: { apikey: SUPABASE_ANON_KEY, authorization: `Bearer ${SUPABASE_ANON_KEY}` } },

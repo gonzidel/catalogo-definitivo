@@ -241,7 +241,7 @@ function getClosedOrderUnitPrice(item) {
   return resolveOrderItemUnitPrice(item?.price_snapshot, variantPrice);
 }
 
-// QZ Tray: conexión vía qz-printing.js
+// GZ: conexión vía qz-printing.js
 
 // Nombre de impresora ya resuelto (TSC / POS-80). Evita pedirle la lista de impresoras
 // al agente local en cada impresión. Se limpia ante cualquier error de impresión.
@@ -629,19 +629,9 @@ async function printTscShippingLabel(shippingLabel, copies = 1) {
     // Mensaje de error más claro
     let errorMessage = "No se pudo imprimir el rótulo en la impresora TSC.\n\n";
     
-    if (err.message && err.message.includes("QZ Tray no está disponible")) {
-      errorMessage += "❌ QZ Tray no está disponible.\n\n";
-      errorMessage += "Pasos para solucionarlo:\n";
-      errorMessage += "1. Verificá que QZ Tray esté instalado\n";
-      errorMessage += "2. Abrí QZ Tray desde el menú Inicio\n";
-      errorMessage += "3. Verificá que aparezca el ícono de QZ Tray en la bandeja del sistema\n";
-      errorMessage += "4. Recargá esta página y volvé a intentar\n";
-    } else if (err.message && err.message.includes("Unable to establish connection")) {
-      errorMessage += "❌ No se pudo conectar con QZ Tray.\n\n";
-      errorMessage += "Verificá que:\n";
-      errorMessage += "1. QZ Tray esté corriendo (ícono en la bandeja del sistema)\n";
-      errorMessage += "2. No haya firewall o antivirus bloqueando la conexión\n";
-      errorMessage += "3. El certificado esté correctamente configurado\n";
+    if (err.message && err.message.includes("GZ")) {
+      errorMessage += err.message + "\n\n";
+      errorMessage += "Verificá que el ícono de GZ aparezca en la bandeja del sistema, recargá esta página y volvé a intentar.";
     } else {
       errorMessage += "Error: " + (err.message || 'Error desconocido');
     }
@@ -2834,14 +2824,14 @@ async function buildEscposTicketOrder(order) {
 }
 
 /**
- * Imprime el ticket del pedido usando QZ Tray
+ * Imprime el ticket del pedido usando GZ
  * @param {Object} order - Objeto del pedido completo
  * @returns {Promise<void>}
  */
 async function printOrderTicketWithQZ(order) {
   // Verificar si QZ está disponible antes de intentar
   if (typeof qz === 'undefined' || !qz) {
-    throw new Error("QZ Tray no está disponible");
+    throw new Error("GZ no está disponible");
   }
 
   try {
@@ -2881,14 +2871,14 @@ async function printOrderTicketWithQZ(order) {
 }
 
 /**
- * Imprime el ticket del pedido directamente usando QZ Tray
+ * Imprime el ticket del pedido directamente usando GZ
  * @param {Object} order - Objeto del pedido completo
  * @returns {Promise<void>}
  */
 async function printOrderTicketDirectly(order) {
-  // Verificar que QZ Tray esté disponible
+  // Verificar que GZ esté disponible
   if (typeof qz === 'undefined' || !qz || !qz.websocket) {
-    alert("⚠️ QZ Tray no está disponible. Por favor, instala QZ Tray para imprimir tickets.");
+    alert("⚠️ GZ no está disponible. Verificá que gz-agent.exe esté corriendo en esta PC para imprimir tickets.");
     return;
   }
 
@@ -3079,9 +3069,9 @@ function attachEventHandlers() {
         return;
       }
 
-      // Verificar que QZ Tray esté disponible
+      // Verificar que GZ esté disponible
       if (typeof qz === 'undefined' || !qz || !qz.websocket) {
-        alert("⚠️ QZ Tray no está disponible. Por favor, instala QZ Tray para imprimir rótulos.");
+        alert("⚠️ GZ no está disponible. Verificá que gz-agent.exe esté corriendo en esta PC para imprimir rótulos.");
         return;
       }
 
@@ -3242,7 +3232,7 @@ function attachEventHandlers() {
           }
 
           if (typeof qz === 'undefined' || !qz || !qz.websocket) {
-            throw new Error("QZ Tray no está disponible.");
+            throw new Error("GZ no está disponible.");
           }
 
           // Cantidad = lo que se ve en pantalla, ya guardada (espera guardados en curso)
@@ -3284,7 +3274,7 @@ function attachEventHandlers() {
         } else if (labelsSuccess || ticketSuccess) {
           alert(`Se imprimió ${labelsSuccess ? 'rótulos' : ''}${labelsSuccess && ticketSuccess ? ' y ' : ''}${ticketSuccess ? 'ticket' : ''}, pero hubo un error con ${!labelsSuccess ? 'rótulos' : 'ticket'}.`);
         } else {
-          alert("Error al imprimir. Verifica que QZ Tray esté disponible y que el pedido tenga transporte asignado.");
+          alert("Error al imprimir. Verificá que gz-agent.exe esté corriendo en esta PC y que el pedido tenga transporte asignado.");
         }
 
       } catch (error) {

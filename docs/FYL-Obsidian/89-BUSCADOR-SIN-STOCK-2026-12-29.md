@@ -1,6 +1,6 @@
 # 89 — Buscador: errores de tipeo, sinónimos y modelos "Sin stock" (2026-12-29)
 
-Estado: rama `feat/buscador-sin-stock`. Sin publicar. Sin SQL.
+Estado: publicado en `www` el 2026-12-29 11:46 ART (`dpl_9qURq4juQtYAz8bjUMtKKAaqKkXH`), rama `feat/buscador-sin-stock`. Sin SQL.
 
 ## Qué cambia
 

@@ -313,16 +313,19 @@ function refreshProductCardSelectionUI(productId, color) {
   }
 }
 
+/** Web pública. Ficha: /producto/<artículo>?color=<color>. Promos 2x: /ofertas/promo/<id>. */
+const FYL_PUBLIC_WEB_ORIGIN = "https://www.fylmoda.com.ar";
+
 /**
- * Link a la ficha en la web actual: /producto/<artículo>?color=<color>.
- * Va en la columna "URL WEB" (Sheet y n8n) y termina en el texto de las publicaciones.
+ * URL de la ficha del producto (abre en ese color) para pegar en Sheets.
+ * El artículo es `products.name`, el mismo valor que usa la web en `/producto/<artículo>`.
  */
 function buildPublicProductUrl(item) {
   const articulo = String(item?.productName ?? "").trim();
   if (!articulo) return "";
   const color = String(item?.color ?? "").trim();
-  const url = `${FYL_PUBLIC_WEB_ORIGIN}/producto/${encodeURIComponent(articulo)}`;
-  return color ? `${url}?color=${encodeURIComponent(color)}` : url;
+  const query = color ? `?color=${encodeURIComponent(color)}` : "";
+  return `${FYL_PUBLIC_WEB_ORIGIN}/producto/${encodeURIComponent(articulo)}${query}`;
 }
 
 // Programados por día (lunes, martes, miercoles, jueves, viernes, sabado)
@@ -3080,9 +3083,6 @@ const PUBLICATION_EXPORT_HEADERS = [
   ...Array.from({ length: 12 }, (_, i) => `URLs ${i + 1}`),
   "URL WEB",
 ];
-
-/** Catálogo público NJ (fichas en /producto/:articulo, promos 2x en /ofertas/promo/:id). */
-const FYL_PUBLIC_WEB_ORIGIN = "https://www.fylmoda.com.ar";
 
 function formatPromoTitle(promo) {
   if (!promo) return "Promoción";

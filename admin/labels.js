@@ -790,7 +790,7 @@ function setupLabelProductSearch() {
 }
 
 // ============================================================================
-// QZ Tray: conexión vía qz-printing.js (impresora GK420t + forceRaw abajo)
+// GZ: conexión vía qz-printing.js (impresora GK420t + forceRaw abajo)
 // ============================================================================
 
 // ============================================================================
@@ -1010,18 +1010,14 @@ async function printProductLabelsZebra(sku, productName, color, size, copies, qr
     // Mensaje de error más específico
     let errorMessage = "No se pudo imprimir la etiqueta en la Zebra.";
 
-    if (err.message && err.message.includes("QZ Tray no está disponible")) {
+    if (err.message && err.message.includes("GZ no está disponible")) {
       errorMessage = err.message;
     } else if (err.message && err.message.includes("No se pudo establecer conexión")) {
       errorMessage = err.message;
-    } else if (err.message && err.message.includes("certificate")) {
-      errorMessage += "\n\nError de certificado/firma. Verifica que la Edge Function qz-sign esté desplegada y funcionando.";
-    } else if (err.message && err.message.includes("Connection blocked")) {
-      errorMessage += "\n\nConexión bloqueada. Verifica que QZ Tray esté instalado y ejecutándose.";
     } else if (err.message && err.message.includes("No session token")) {
       errorMessage += "\n\nDebes estar autenticado para imprimir.";
     } else {
-      errorMessage += "\n\nVerifica que:\n- QZ Tray esté instalado y ejecutándose\n- La impresora esté conectada\n- Tengas sesión activa";
+      errorMessage += "\n\nVerifica que:\n- gz-agent.exe esté corriendo en esta PC\n- La impresora esté conectada\n- Tengas sesión activa";
     }
 
     alert(errorMessage);
@@ -1067,7 +1063,7 @@ async function printLabelBatchZebra(items) {
 
     let errorMessage = "No se pudo imprimir las etiquetas.";
 
-    if (err.message && err.message.includes("QZ Tray no está disponible")) {
+    if (err.message && err.message.includes("GZ no está disponible")) {
       errorMessage = err.message;
     } else if (err.message && err.message.includes("No se pudo establecer conexión")) {
       errorMessage = err.message;
@@ -1080,7 +1076,7 @@ async function printLabelBatchZebra(items) {
 }
 
 // ============================================================================
-// Indicador de estado de QZ Tray
+// Indicador de estado de GZ
 // ============================================================================
 
 function updateQZStatus(isConnected) {
@@ -1105,24 +1101,24 @@ function updateQZStatus(isConnected) {
   }
   
   if (isConnected) {
-    statusIndicator.textContent = "✓ QZ Tray Conectado";
+    statusIndicator.textContent = "✓ GZ Conectado";
     statusIndicator.style.background = "#10b981";
     statusIndicator.style.color = "white";
   } else {
-    statusIndicator.textContent = "✗ QZ Tray Desconectado";
+    statusIndicator.textContent = "✗ GZ Desconectado";
     statusIndicator.style.background = "#ef4444";
     statusIndicator.style.color = "white";
   }
 }
 
-// Intentar conectar QZ Tray al cargar la página
+// Intentar conectar GZ al cargar la página
 async function initQZTray() {
   try {
     await loadQZ();
     await qzConnect();
     updateQZStatus(true);
   } catch (error) {
-    console.warn("No se pudo conectar a QZ Tray al iniciar:", error.message);
+    console.warn("No se pudo conectar a GZ al iniciar:", error.message);
     updateQZStatus(false);
   }
 }
@@ -1133,10 +1129,10 @@ async function initQZTray() {
 
 setupLabelProductSearch();
 
-// Inicializar QZ Tray después de que la página cargue
+// Inicializar GZ después de que la página cargue
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', () => {
-    setTimeout(initQZTray, 1000); // Esperar un poco para que QZ se cargue desde el CDN
+    setTimeout(initQZTray, 1000); // Esperar un poco para que cargue gz-shim.js
   });
 } else {
   setTimeout(initQZTray, 1000);

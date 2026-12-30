@@ -1,6 +1,6 @@
 ﻿// admin/qz-printing.js
 // Módulo compartido: única fuente de carga y conexión al agente de impresión.
-// Usa GZ (agente local propio, admin/gz-shim.js + gz-agent/) en vez de QZ Tray:
+// Usa GZ (agente local propio, admin/gz-shim.js + gz-agent/):
 // sin certificados ni popups de "confiar en este sitio". Todas las páginas
 // que importan este módulo cargan admin/gz-shim.js antes, así que `qz` acá
 // abajo siempre termina siendo el shim de GZ.
@@ -8,12 +8,11 @@
 const QZ_TRAY_SCRIPT_SRC = "./gz-shim.js";
 
 let qzLibraryReadyPromise = null;
-let qzSecurityConfigured = false;
 let qzConnectChain = Promise.resolve();
 /** Contador temporal para validación operativa (doble connect / cola). */
 let qzConnectRunnerInvocations = 0;
 
-/** Observabilidad runtime: monkey-patch fetch (qz-sign) + API QZ. No altera lógica de setup/connect. */
+/** Observabilidad runtime: envuelve la API de impresión para dejar traza. No altera la conexión. */
 let qzRuntimeTraceInstalled = false;
 
 function qzTraceSnapshot() {
@@ -21,7 +20,6 @@ function qzTraceSnapshot() {
     timestamp: new Date().toISOString(),
     websocketActive:
       typeof qz !== "undefined" && qz && qz.websocket && qz.websocket.isActive() === true,
-    signatureConfigured: qzSecurityConfigured,
   };
 }
 
@@ -47,70 +45,13 @@ function tracePromise(action, p) {
 }
 
 /**
- * Instala una sola vez: intercepta fetch hacia qz-sign y métodos qz.* listados.
+ * Instala una sola vez la traza de los métodos qz.* listados.
  * Debe ejecutarse cuando `qz` ya está definido.
  */
 function installQzRuntimeTrace() {
   if (qzRuntimeTraceInstalled) return;
   if (typeof qz === "undefined" || !qz) return;
   qzRuntimeTraceInstalled = true;
-
-  if (typeof window !== "undefined" && !window.__QZ_TRACE_FETCH_WRAPPED) {
-    window.__QZ_TRACE_FETCH_WRAPPED = true;
-    const origFetch = window.fetch.bind(window);
-    window.fetch = async function (input, init) {
-      const url = typeof input === "string" ? input : input && input.url ? String(input.url) : "";
-      const isQzSign = url.indexOf("/functions/v1/qz-sign") !== -1;
-      if (isQzSign) {
-        const body = init && init.body;
-        const bodyInfo =
-          typeof body === "string"
-            ? { toSignLength: body.length }
-            : body != null
-              ? { bodyKind: typeof body }
-              : { body: "missing" };
-        qzTraceLine("sign_fetch_request", Object.assign({ signRequestSent: true }, bodyInfo));
-      }
-      let res;
-      try {
-        res = await origFetch(input, init);
-      } catch (err) {
-        if (isQzSign) {
-          qzTraceLine("sign_fetch_throw", {
-            signRequestFailed: true,
-            errorMessage: err && err.message ? err.message : String(err),
-          });
-        }
-        throw err;
-      }
-      if (isQzSign) {
-        const st = res.status;
-        let text = "";
-        try {
-          text = (await res.clone().text()) || "";
-        } catch (readErr) {
-          qzTraceLine("sign_response_body_read_failed", {
-            responseStatus: st,
-            errorMessage: readErr && readErr.message,
-          });
-        }
-        const trim = text.trim();
-        const b64ish = /^[A-Za-z0-9+/=\s]+$/.test(trim) && trim.length > 20;
-        qzTraceLine("sign_fetch_response", {
-          responseStatus: st,
-          responseTextLength: text.length,
-          responseEmpty: text.length === 0,
-          responseLooksHtml:
-            trim.startsWith("<!") || trim.toLowerCase().startsWith("<html"),
-          responseLooksJson: trim.startsWith("{") || trim.startsWith("["),
-          responseLooksBase64Signature: b64ish,
-          signRequestSuccess: res.ok && text.length > 0 && !trim.startsWith("<"),
-          signRequestFailed: !res.ok || text.length === 0,
-        });
-      }
-      return res;
-    };
-  }
 
   try {
     if (
@@ -234,7 +175,7 @@ function loadQZInternal() {
     const deadline = Date.now() + 15000;
     while (typeof qz === "undefined" || !qz || !qz.websocket) {
       if (Date.now() > deadline) {
-        throw new Error("QZ Tray no está disponible");
+        throw new Error("GZ no está disponible");
       }
       await new Promise((r) => setTimeout(r, 50));
     }
@@ -243,7 +184,7 @@ function loadQZInternal() {
 }
 
 /**
- * Carga la librería qz-tray si hace falta y espera a que exista qz.websocket.
+ * Carga gz-shim.js si hace falta y espera a que exista qz.websocket.
  */
 export function loadQZ() {
   if (typeof qz !== "undefined" && qz && qz.websocket) {
@@ -280,18 +221,6 @@ async function qzConnectRunner() {
 
   console.log("[QZ STATE] websocket closed");
 
-  const signatureConfigured = await setupQZSignature();
-  if (!signatureConfigured) {
-    console.warn("[QZ] setup signature incomplete");
-    console.log("[QZ STATE] setup incomplete (signature not ready)");
-  }
-
-  if (qz.websocket.isActive()) {
-    console.log("[QZ STATE] websocket active");
-    console.log("[QZ] websocket already active");
-    return;
-  }
-
   console.log("[QZ STATE] reconnect requested");
   console.log("[QZ] websocket connecting");
   try {
@@ -305,38 +234,13 @@ async function qzConnectRunner() {
 }
 
 /**
- * Serializa conexiones: loadQZ -> setup (una vez) -> connect.
+ * Serializa conexiones: loadQZ -> connect.
  * Un intento fallido no bloquea los siguientes (.catch vacío entre pasos).
  */
 export function qzConnect() {
   console.log("[QZ STATE] qzConnect queued");
   qzConnectChain = qzConnectChain.catch(() => {}).then(() => qzConnectRunner());
   return qzConnectChain;
-}
-
-/**
- * GZ no usa certificados ni firma digital (es software propio, sin popup de
- * "confiar en este sitio" que gestionar). Se mantiene esta función solo para
- * no tocar el flujo de qzConnectRunner; llama a los no-ops del shim y listo.
- */
-export async function setupQZSignature() {
-  await loadQZ();
-
-  if (typeof qz === "undefined" || !qz || !qz.security) {
-    console.warn("[QZ] security API missing");
-    return false;
-  }
-
-  if (qzSecurityConfigured) {
-    return true;
-  }
-
-  qz.security.setCertificatePromise(() => {});
-  qz.security.setSignaturePromise(() => {});
-  qz.security.setSignatureAlgorithm("SHA512");
-
-  qzSecurityConfigured = true;
-  return true;
 }
 
 /**

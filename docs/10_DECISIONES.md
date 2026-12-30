@@ -15,7 +15,7 @@ Este registro reconstruye decisiones a partir de código y documentación. Cuand
 | Servir catálogo desde snapshot con fallback disponible | TÉCNICA VERIFICADA | `CATALOG_SOURCE`, migraciones 193/213 | Rendimiento y estabilidad de lectura | 2026-09-23 |
 | Mantener Next.js y superficies legacy durante la transición | TÉCNICA VERIFICADA | Firebase redirects y árboles raíz/`nj` | No documentado todavía | 2026-09-23 |
 | Separar operación de Retiro del tablero general | TÉCNICA VERIFICADA | `/admin/retiro`, dominio y migraciones 307-334 | Adaptar venta/cobro/apartado presencial | 2026-09-23 |
-| Reemplazar QZ Tray por GZ Agent para impresión local | TÉCNICA VERIFICADA | `gz-agent`, `nj/lib/print/gz-agent.ts` | Confirmación formal pendiente | 2026-09-23 |
+| Reemplazar QZ Tray por GZ Agent para impresión local | TÉCNICA VERIFICADA | `gz-agent`, `nj/lib/print/gz-agent.ts` | Confirmado por el dueño el 2026-12-29: QZ no se usa más | 2026-09-23 |
 | Desregistrar el service worker legacy en Next | TÉCNICA VERIFICADA | Layout Next | Evitar que caches antiguos interfieran con la app actual | 2026-09-23 |
 | Autorización admin en dos niveles: pertenencia y permisos | TÉCNICA VERIFICADA | `admins`, `admin_permissions`, layouts | Separar superadmin de colaboradores | 2026-09-23 |
 | Introducir YCloud por modos graduales | EN EVALUACIÓN | Migraciones/funciones locales sin seguimiento | Reducir riesgo antes de envíos live | 2026-09-23 |

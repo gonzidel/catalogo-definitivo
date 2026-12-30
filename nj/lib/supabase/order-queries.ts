@@ -1065,6 +1065,24 @@ export async function fetchVariantSizeStockQty(
   return Number(data.stock_qty) || 0;
 }
 
+/** Proveedor de fabricación propia: su stock es ficticio a propósito (se fabrica a pedido). */
+const OWN_MANUFACTURE_SUPPLIER_CODE = "FYL";
+
+/** Si falla la consulta devuelve false: el control que manda está en la RPC (SQL 435). */
+export async function isOwnManufactureVariant(
+  supabase: SupabaseClient,
+  variantId: string
+): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("product_variants")
+    .select("products(suppliers(code))")
+    .eq("id", variantId)
+    .maybeSingle();
+  if (error || !data) return false;
+  const row = data as unknown as { products?: { suppliers?: { code?: string } | null } | null };
+  return row.products?.suppliers?.code === OWN_MANUFACTURE_SUPPLIER_CODE;
+}
+
 function normalizeSizeForStockLookup(size: string | null | undefined): string {
   const trimmed = String(size ?? "").trim();
   if (!trimmed) return "";

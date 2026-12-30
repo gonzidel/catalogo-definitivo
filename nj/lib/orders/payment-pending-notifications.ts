@@ -8,6 +8,7 @@
 import { create } from "zustand";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { isCustomerSourcedOrder } from "@/lib/orders/domain";
+import type { OrderWithAmounts } from "@/lib/orders/order-amounts-store";
 import {
   confirmClosedOrderPayment,
   fetchAdminPaymentPending,
@@ -22,9 +23,14 @@ export interface PaymentPendingNotification {
   phone: string | null;
   transportName: string;
   createdAt: string;
+  /** Montos del pedido: quien confirma tiene que ver cuánto se cobra. */
+  order: OrderWithAmounts | null;
 }
 
-function rowToPayment(row: AdminPaymentPendingRow): PaymentPendingNotification {
+function rowToPayment(
+  row: AdminPaymentPendingRow,
+  orders: Map<string, OrderWithAmounts>
+): PaymentPendingNotification {
   return {
     id: row.id,
     orderId: row.order_id,
@@ -32,20 +38,23 @@ function rowToPayment(row: AdminPaymentPendingRow): PaymentPendingNotification {
     phone: row.customer_phone,
     transportName: row.transport_name,
     createdAt: row.created_at,
+    order: orders.get(row.order_id) ?? null,
   };
 }
 
 /** Descarta filas de pedidos admin/PAU (no auto-gestión clienta). */
 async function filterCustomerSourcedPayments(
   rows: AdminPaymentPendingRow[]
-): Promise<AdminPaymentPendingRow[]> {
-  if (rows.length === 0) return rows;
+): Promise<PaymentPendingNotification[]> {
+  if (rows.length === 0) return [];
 
   const supabase = getSupabaseBrowserClient();
   const orderIds = [...new Set(rows.map((r) => r.order_id))];
   const { data, error } = await supabase
     .from("orders")
-    .select("id, source")
+    .select(
+      "id, source, status, total_amount, notes, correo_shipping_cost, payment_confirmed_at, invoice_status"
+    )
     .in("id", orderIds);
 
   if (error || !data) {
@@ -53,13 +62,13 @@ async function filterCustomerSourcedPayments(
     return [];
   }
 
-  const allowed = new Set(
-    data
-      .filter((o: { id: string; source?: string | null }) => isCustomerSourcedOrder(o))
-      .map((o: { id: string }) => o.id)
+  const orders = new Map(
+    (data as Array<OrderWithAmounts & { source?: string | null }>)
+      .filter((o) => isCustomerSourcedOrder(o))
+      .map((o) => [o.id, o])
   );
 
-  return rows.filter((r) => allowed.has(r.order_id));
+  return rows.filter((r) => orders.has(r.order_id)).map((r) => rowToPayment(r, orders));
 }
 
 interface PaymentPendingState {
@@ -84,8 +93,8 @@ export const usePaymentPendingStore = create<PaymentPendingState>((set, get) => 
     try {
       const supabase = getSupabaseBrowserClient();
       const rows = await fetchAdminPaymentPending(supabase);
-      const customerRows = await filterCustomerSourcedPayments(rows);
-      set({ payments: customerRows.map(rowToPayment), hydrated: true, loading: false });
+      const payments = await filterCustomerSourcedPayments(rows);
+      set({ payments, hydrated: true, loading: false });
     } catch {
       set({ loading: false });
     }

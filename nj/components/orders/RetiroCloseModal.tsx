@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import {
+  floorOrderTotalAr,
   formatPriceAr,
   getOrderDisplayNumber,
   isCancelledOrderItem,
@@ -42,6 +43,20 @@ export default function RetiroCloseModal({
 
   const [promo, setPromo] = useState<OrderPromoPricing | null>(null);
   const [promoError, setPromoError] = useState<string | null>(null);
+  const [orderTotal, setOrderTotal] = useState<number | null | undefined>(undefined);
+
+  useEffect(() => {
+    let cancelled = false;
+    setOrderTotal(undefined);
+    getSupabaseBrowserClient()
+      .rpc("rpc_closed_order_products_total", { p_order_id: order.id })
+      .then(({ data, error }: { data: unknown; error: unknown }) => {
+        if (!cancelled) setOrderTotal(error || data == null ? null : Number(data));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [order]);
 
   useEffect(() => {
     let cancelled = false;
@@ -77,6 +92,20 @@ export default function RetiroCloseModal({
   const orderLabel = getOrderDisplayNumber(order);
   const locked = busy || submitting;
   const pricingReady = promo !== null;
+
+  // La caja arma la venta con sus propias líneas: si no coincide con el total
+  // del pedido, quien cobra lo tiene que ver antes de imprimir.
+  const totalCheck =
+    orderTotal === undefined || !pricingReady ? null : orderTotal === null ? (
+      <p className="order-amounts__warning" role="alert">
+        No pude verificar el total del pedido. Revisalo antes de cobrar.
+      </p>
+    ) : Math.abs(floorOrderTotalAr(cashTotals.total) - floorOrderTotalAr(orderTotal)) >= 10 ? (
+      <p className="order-amounts__warning" role="alert">
+        El pedido dice {formatPriceAr(floorOrderTotalAr(orderTotal))} y la caja va a cobrar{" "}
+        {formatPriceAr(cashTotals.total)} (sin recargo). Revisalo antes de cobrar.
+      </p>
+    ) : null;
 
   const promoRow =
     promo && promo.discount > 0 ? (
@@ -195,6 +224,7 @@ export default function RetiroCloseModal({
               </div>
             </div>
             {pricingStatus}
+            {totalCheck}
             <div className="order-modal__actions order-modal__actions--retiro">
               <button
                 type="button"
@@ -260,6 +290,7 @@ export default function RetiroCloseModal({
               </div>
             </div>
             {pricingStatus}
+            {totalCheck}
             <div className="order-modal__actions order-modal__actions--retiro">
               <button
                 type="button"

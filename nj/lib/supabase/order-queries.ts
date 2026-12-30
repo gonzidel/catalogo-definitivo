@@ -24,6 +24,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  *  Nota: `cancelled_from_status` requiere la migración 344 antes de desplegar este frontend. */
 export const ORDER_SELECT = `
   id, order_number, status, customer_id, total_amount, notes, source, payment_method,
+  payment_confirmed_at, correo_shipping_cost, invoice_status,
   created_at, updated_at, sent_at, expires_at, dismantle_at, expired_at, local_deferred_pickup, pickup_timer_started_at, transport_id,
   customers(id, full_name, phone, email, dni, transport_id, city, province, kanban_inbox_owner, kanban_inbox_assigned_at, whatsapp_invalid_at),
   order_items(
@@ -36,6 +37,7 @@ export const ORDER_SELECT = `
 /** Fallback si 382 aún no está aplicada (sin whatsapp_invalid_at). */
 const ORDER_SELECT_WITHOUT_WA_INVALID = `
   id, order_number, status, customer_id, total_amount, notes, source, payment_method,
+  payment_confirmed_at, correo_shipping_cost, invoice_status,
   created_at, updated_at, sent_at, expires_at, dismantle_at, expired_at, local_deferred_pickup, pickup_timer_started_at, transport_id,
   customers(id, full_name, phone, email, dni, transport_id, city, province, kanban_inbox_owner, kanban_inbox_assigned_at),
   order_items(
@@ -48,6 +50,7 @@ const ORDER_SELECT_WITHOUT_WA_INVALID = `
 /** Fallback si 338 aún no está aplicada (columnas inbox ausentes). */
 const ORDER_SELECT_WITHOUT_INBOX = `
   id, order_number, status, customer_id, total_amount, notes, source, payment_method,
+  payment_confirmed_at, correo_shipping_cost, invoice_status,
   created_at, updated_at, sent_at, expires_at, dismantle_at, expired_at, local_deferred_pickup, pickup_timer_started_at, transport_id,
   customers(id, full_name, phone, email, dni, transport_id, city, province),
   order_items(

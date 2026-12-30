@@ -23,6 +23,7 @@ import { loadWarehouses } from "@/lib/supabase/order-queries";
 import type { WarehouseIds } from "@/types/orders";
 import CartTab from "@/components/cart/CartTab";
 import ActiveOrderTab from "@/components/cart/ActiveOrderTab";
+import CustomerOrderAmount from "@/components/cart/CustomerOrderAmount";
 import LineItemRow from "@/components/cart/LineItemRow";
 import ProfileTab from "@/components/profile/ProfileTab";
 import { useProfileGate } from "@/components/profile/ProfileGateProvider";
@@ -140,6 +141,7 @@ interface Order {
   order_number: string;
   status: string;
   total_amount: number;
+  correo_shipping_cost?: number | null;
   created_at: string;
   payment_method?: string;
   dismantle_at?: string | null;
@@ -280,7 +282,10 @@ function OrderCard({ order, expanded, onToggle }: {
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexShrink: 0 }}>
           <span style={{ fontSize: 15, fontWeight: 700, color: "#CD844D" }}>
-            {formatARS(floorOrderTotalAr(order.total_amount))}
+            <CustomerOrderAmount
+              products={floorOrderTotalAr(order.total_amount)}
+              shipping={order.correo_shipping_cost}
+            />
           </span>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none"
             stroke="#aaa" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"
@@ -491,7 +496,7 @@ export default function DashboardClient({ user, customer: initialCustomer, order
     const { data } = await supabase
       .from("orders")
       .select(`
-        id, order_number, status, total_amount, created_at, payment_method, dismantle_at, local_deferred_pickup, expires_at, notes,
+        id, order_number, status, total_amount, correo_shipping_cost, created_at, payment_method, dismantle_at, local_deferred_pickup, expires_at, notes,
         order_items ( id, product_name, color, size, quantity, price_snapshot, imagen, sku, status, created_at, variant_id, order_item_stock_sources(warehouse_id, qty) )
       `)
       .eq("customer_id", user.id)

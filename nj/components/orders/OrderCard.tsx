@@ -10,7 +10,6 @@ import {
   countPickedOrderItems,
   countRegularProductUnits,
   formatOrderNotesExtras,
-  formatOrderTotalAr,
   appendExtrasToOrderCardItems,
   getCancelledItemsPendingStockReturn,
   getCancelledOrderItems,
@@ -57,6 +56,7 @@ import {
   saveLocalWaitSnapshotFromConfirm,
   updateLocalWaitSnapshotPriorFromConfirm,
 } from "@/lib/orders/local-wait-notifications";
+import OrderAmounts, { OrderTotalInline } from "@/components/orders/OrderAmounts";
 import { getRetiroActiveOriginTone } from "@/lib/orders/board-scope";
 import { getWaitingLocalVisualKind } from "@/lib/orders/retiro-deposit-waiting";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -103,7 +103,9 @@ function OrderCardFooter({
           {productCount} producto{productCount === 1 ? "" : "s"}
         </span>
         {showTotal ? (
-          <span className="order-card__total">{formatOrderTotalAr(order.total_amount)}</span>
+          <div className="order-card__total">
+            <OrderAmounts order={order} />
+          </div>
         ) : null}
         {extrasLines.length > 0 ? (
           <div className="order-card__extras">
@@ -761,7 +763,7 @@ export default function OrderCard({ order }: OrderCardProps) {
               </span>
               {column !== "cancelled" && column !== "expired" ? (
                 <span className="order-card__header-price">
-                  {formatOrderTotalAr(order.total_amount)}
+                  <OrderTotalInline order={order} />
                 </span>
               ) : null}
             </span>
@@ -890,7 +892,7 @@ export default function OrderCard({ order }: OrderCardProps) {
           ) : null}
           {showWaitingHeaderTotals && column !== "cancelled" && column !== "expired" ? (
             <span className="order-card__meta-price">
-              {formatOrderTotalAr(order.total_amount)}
+              <OrderTotalInline order={order} />
             </span>
           ) : null}
         </div>

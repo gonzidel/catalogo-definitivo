@@ -19,6 +19,7 @@ import {
 } from "@/lib/orders/local-wait-notifications";
 import { useOrdersStore } from "@/hooks/useOrders";
 import { loadBellSentIds, persistBellSentId } from "@/lib/orders/bell-sent";
+import ClosedNoticeActions from "@/components/orders/ClosedNoticeActions";
 
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -34,12 +35,16 @@ function NotifCard({
   onCopy,
   onSend,
   onDismiss,
+  onSendClosed,
+  orderVersion,
   sent,
 }: {
   notif: OrderMsgNotification;
   onCopy: () => void;
   onSend: () => void;
   onDismiss: () => void;
+  onSendClosed: (text: string) => Promise<void>;
+  orderVersion: string;
   sent: boolean;
 }) {
   const waEmpty = buildWhatsAppUrl(notif.phone);
@@ -84,20 +89,30 @@ function NotifCard({
           Sin teléfono
         </span>
       )}
-      <div className="order-msg-bell__card-actions">
-        <button type="button" className="order-msg-bell__btn" onClick={onCopy}>
-          Copiar mensaje
-        </button>
-        <button
-          type="button"
-          className="order-msg-bell__btn order-msg-bell__btn--primary"
-          disabled={!notif.phone}
-          title={sent ? "Ya enviado — se puede reenviar" : "Enviar por WhatsApp"}
-          onClick={onSend}
-        >
-          Enviar mensaje
-        </button>
-      </div>
+      {isClosed ? (
+        <ClosedNoticeActions
+          notif={notif}
+          orderVersion={orderVersion}
+          sent={sent}
+          copyText={copyText}
+          onSend={onSendClosed}
+        />
+      ) : (
+        <div className="order-msg-bell__card-actions">
+          <button type="button" className="order-msg-bell__btn" onClick={onCopy}>
+            Copiar mensaje
+          </button>
+          <button
+            type="button"
+            className="order-msg-bell__btn order-msg-bell__btn--primary"
+            disabled={!notif.phone}
+            title={sent ? "Ya enviado — se puede reenviar" : "Enviar por WhatsApp"}
+            onClick={onSend}
+          >
+            Enviar mensaje
+          </button>
+        </div>
+      )}
     </article>
   );
 }
@@ -198,7 +213,6 @@ export default function OrderMessageBell({ boardScope }: OrderMessageBellProps) 
     const ok = await copyText(notif.message);
     if (!ok) return;
     if (notif.kind === "expiry_warning") return;
-    if (isCustomerClosedNotificationKind(notif.kind)) return;
     await markCopied(notif.id);
   };
 
@@ -216,17 +230,16 @@ export default function OrderMessageBell({ boardScope }: OrderMessageBellProps) 
       return;
     }
 
-    if (isCustomerClosedNotificationKind(notif.kind)) {
-      await completeClosed(notif.id, true);
-      const url = buildWhatsAppUrl(notif.phone, notif.message);
-      if (url) window.open(url, "_blank", "noopener,noreferrer");
-      markCardSent(notif.id);
-      return;
-    }
-
     await markCopied(notif.id);
     const url = buildWhatsAppUrl(notif.phone, notif.message);
     if (url) window.open(url, "_blank", "noopener,noreferrer");
+    markCardSent(notif.id);
+  };
+
+  const handleSendClosed = async (notif: OrderMsgNotification, text: string) => {
+    const url = buildWhatsAppUrl(notif.phone, text);
+    if (url) window.open(url, "_blank", "noopener,noreferrer");
+    await completeClosed(notif.id, true);
     markCardSent(notif.id);
   };
 
@@ -290,16 +303,21 @@ export default function OrderMessageBell({ boardScope }: OrderMessageBellProps) 
               <p className="order-msg-bell__empty">Sin avisos pendientes</p>
             ) : (
               <div className="order-msg-bell__list">
-                {messageNotifications.map((notif) => (
-                  <NotifCard
-                    key={notif.id}
-                    notif={notif}
-                    sent={sentIds.has(notif.id)}
-                    onCopy={() => void handleCopy(notif)}
-                    onSend={() => void handleSend(notif)}
-                    onDismiss={() => handleDismiss(notif)}
-                  />
-                ))}
+                {messageNotifications.map((notif) => {
+                  const order = notif.orderId ? ordersById.get(notif.orderId) : undefined;
+                  return (
+                    <NotifCard
+                      key={notif.id}
+                      notif={notif}
+                      orderVersion={`${order?.status}|${order?.total_amount}|${order?.notes}`}
+                      sent={sentIds.has(notif.id)}
+                      onCopy={() => void handleCopy(notif)}
+                      onSend={() => void handleSend(notif)}
+                      onSendClosed={(text) => handleSendClosed(notif, text)}
+                      onDismiss={() => handleDismiss(notif)}
+                    />
+                  );
+                })}
               </div>
             )}
           </div>

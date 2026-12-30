@@ -94,4 +94,4 @@ npm run smoke:prod-nj                                        # contra www
 
 - **SQL con número repetido:** `383_home_feature_flags.sql` y `383_tv_local_settings.sql` comparten número. Revisar orden/aplicación antes de tocar `supabase/canonical`.
 - **Estado en producción de las migraciones 383 (ambas) y 411/411b:** *no verificado*. Ver `docs/12_PENDIENTES.md` ARQ-02.
-- **Flags temporales:** el banner dice `PROMO` (sin fecha de fin). Cuando termine la promo hay que poner `TEMP_MIN_ONE_ENABLED`, `TEMP_CYBER_BANNER` y los demás en `false` y actualizar los marcadores del smoke.
+- **Mínimo 1 permanente (decisión del 2026-12-30):** no apagar `TEMP_MIN_ONE_ENABLED` ni los demás flags. Lo publicado todavía muestra la etiqueta `PROMO`; se quita con el PR 64, pendiente de autorización. Las landings de Firebase y la función SQL `rpc_wa_cron_enqueue_expiry_events` publicadas todavía dicen 4.

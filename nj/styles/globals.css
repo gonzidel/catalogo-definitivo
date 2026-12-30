@@ -867,18 +867,6 @@ html[data-exp="full"] .exp-catalog-only {
   color: #9a5a2b;
 }
 
-.info-banner-top--promo .info-banner-top__promo-pill {
-  display: inline-block;
-  padding: 3px 7px;
-  border-radius: 999px;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: 0.06em;
-  color: #fff;
-  background: #9a5a2b;
-}
-
 .info-banner-top--promo .info-banner-top__line {
   margin: 0 0 8px;
   font-size: 12.5px;

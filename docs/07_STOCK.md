@@ -154,7 +154,7 @@ En el NJ el aviso aparece al guardar en editar pedido y en crear pedido. El admi
 - **Desconocido:** si todos los canales externos descuentan por las RPCs canónicas o existen ventas fuera del sistema.
 - **Desconocido:** definición comercial completa de `reserved_qty`, incluidos aumentos, disminuciones, componentes y tratamiento de vencimiento/cancelación/retiro diferido.
 
-## Guardar no pisa ventas recientes (SQL 437, pendiente de aplicar y publicar)
+## Guardar no pisa ventas recientes (SQL 437, en producción en el admin desde el 2026-12-30)
 
 - Productos (admin y NJ) y `/admin/stock` mandan `expected_qty`: la cantidad que mostraba la pantalla.
 - Talle sin editar: se conserva el stock actual. Talle editado cuyo stock cambió mientras tanto: no se guarda nada, la función devuelve `code: "stock_changed"` y la pantalla muestra el número actual; el segundo guardado aplica lo decidido.

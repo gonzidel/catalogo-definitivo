@@ -17,8 +17,6 @@ import CuratedSpecialBanner from "@/components/banners/CuratedSpecialBanner";
 import CuratedBanner from "@/components/banners/CuratedBanner";
 import InfoBanner from "@/components/banners/InfoBanner";
 import OfertasBanner from "@/components/banners/OfertasBanner";
-import HomeLaunchOnboarding from "@/components/guide/HomeLaunchOnboarding";
-import FullOnly from "@/components/rollout/FullOnly";
 
 export const revalidate = 300;
 
@@ -128,9 +126,6 @@ export default async function HomePage() {
 
   return (
     <>
-      <FullOnly>
-        <HomeLaunchOnboarding />
-      </FullOnly>
       <Suspense
         fallback={
           <CatalogShellSkeleton

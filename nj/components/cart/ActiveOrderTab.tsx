@@ -2621,6 +2621,14 @@ export default function ActiveOrderTab({
           </p>
         )}
 
+        {/* Sin esto muchas creen que el pedido ya está hecho y se vence sin cerrarlo. */}
+        {showCloseButton && canSend && !isExpired && !isClosed && !hideDeadlineUntilApartado && !warnSoon && (
+          <p className="active-order-header__sub active-order-header__sub--detail">
+            Todavía no lo preparamos. Cuando termines de sumar productos, tocá el botón verde{" "}
+            <strong className="active-order-header__close-word">Cerrar pedido</strong>
+          </p>
+        )}
+
         {isLocalDeferredReady && (
           <div className="active-order-header__ready-body">
             <p className="active-order-header__sub active-order-header__sub--detail">
@@ -2746,12 +2754,12 @@ export default function ActiveOrderTab({
             >
               {isLocalPickupZone
                 ? "Recibimos tu pedido"
-                : "Tus productos ya están en el pedido"}
+                : "Falta un paso: cerrar el pedido"}
             </div>
             <div className="active-order-first-guide__lead">
               {isLocalPickupZone
                 ? "Ahora vamos a preparar y confirmar los productos que pediste."
-                : "Acá podés revisarlos antes de cerrarlo."}
+                : "Tus productos ya están en Mi pedido, pero todavía no los preparamos para enviarte."}
             </div>
             <div className="active-order-first-guide__list">
               <div className="active-order-first-guide__item">
@@ -2792,12 +2800,12 @@ export default function ActiveOrderTab({
                   <strong>
                     {isLocalPickupZone
                       ? "Tenés 24 horas para retirarlo"
-                      : "Tenés 7 días"}
+                      : "Tenés 7 días para sumar más"}
                   </strong>
                   <small>
                     {isLocalPickupZone
                       ? "El plazo comienza desde el momento en que te confirmamos que tu pedido está listo."
-                      : "Podés cerrar el pedido cuando quieras."}
+                      : "Cuando termines, tocá Cerrar pedido y lo preparamos. Si no lo cerrás en ese plazo, se cancela."}
                   </small>
                 </span>
               </div>

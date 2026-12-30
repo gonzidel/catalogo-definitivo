@@ -1,6 +1,5 @@
 /**
- * Regla única de montos de un pedido (espejo: admin/order-amounts.js y
- * client del dashboard). El total real lo calcula la base
+ * Regla única de montos de un pedido (espejo: admin/order-amounts.js). El total real lo calcula la base
  * (fn_order_canonical_total); acá solo se decide qué número mostrar.
  *
  * - Enviado, facturado o cobrado: se muestra lo registrado. Recalcularlo con las
@@ -38,6 +37,8 @@ export interface OrderAmounts {
   shipping: number;
   total: number;
   lock: PriceLock | null;
+  /** Ya retirado en el local: no queda nada por despachar. */
+  delivered: boolean;
   /** Cerrado sin cobrar y todavía sin verificar contra el total real. */
   unverified: boolean;
   warning: string | null;
@@ -74,7 +75,9 @@ export function resolveOrderAmounts(
   const stored = floorOrderTotalAr(order.total_amount);
   const shipping = Math.round(Number(order.correo_shipping_cost) || 0);
   const lock = getPriceLock(order, evidence);
+  const delivered = Boolean(parseOrderNotesObject(order.notes).local_pickup_fulfilled_at);
   const amounts = (products: number, warning: string | null, unverified = false): OrderAmounts => ({
+    delivered,
     products,
     shipping,
     total: products + shipping,

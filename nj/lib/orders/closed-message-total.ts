@@ -80,7 +80,7 @@ export function parseClosedNoticeAmounts(
   return total == null ? null : { products: total, shipping: null, total };
 }
 
-function rewriteAmounts(message: string, amounts: ClosedNoticeAmounts): string {
+export function rewriteClosedNoticeAmounts(message: string, amounts: ClosedNoticeAmounts): string {
   // Los avisos guardados por SQL usan coma de miles; los armados en TS, punto.
   const separator = /\$\d+,\d{3}/.test(message) ? "," : ".";
   const put = (text: string, re: RegExp, amount: number) =>
@@ -155,7 +155,7 @@ export function evaluateClosedNotice(
 
   return {
     ok: true,
-    text: rewriteAmounts(notice.message, current),
+    text: rewriteClosedNoticeAmounts(notice.message, current),
     previous,
     current,
     changed:

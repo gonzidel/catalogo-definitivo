@@ -11,6 +11,7 @@ import {
   getPhoneSearchSuffix,
   phonesMatchBySuffix,
   PHONE_SEARCH_SUFFIX_LEN,
+  floorOrderTotalAr,
 } from "./orders-domain.js?v=m261224";
 import { normalizeSize } from "../scripts/utils/size-normalizer.js?v=m260607";
 import { hasCatalogPrice, catalogPriceGuardMessage } from "../scripts/utils/price.js?v=m260607";
@@ -735,6 +736,13 @@ function formatItemPriceForCopy(item) {
   return signedUnit;
 }
 
+/** El total guardado es el real (incluye envío y extras); el cálculo local es respaldo. */
+function savedOrderTotal(order, breakdown) {
+  const stored = floorOrderTotalAr(order?.total_amount);
+  if (stored > 0) return stored;
+  return Number.isFinite(breakdown.payable) ? breakdown.payable : 0;
+}
+
 /** Texto listo para pegar en WhatsApp (negritas con *). Incluye ofertas/promos. */
 async function buildPauOrderWhatsAppText() {
   const order = state.order;
@@ -782,10 +790,7 @@ async function buildPauOrderWhatsAppText() {
   });
 
   const totalQty = items.reduce((s, i) => s + (Number(i.quantity) || 0), 0);
-  const total =
-    Number.isFinite(breakdown.payable)
-      ? breakdown.payable
-      : Number(order?.total_amount) || 0;
+  const total = savedOrderTotal(order, breakdown);
 
   lines.push("");
   lines.push(`*Cantidad de productos:* ${totalQty}`);
@@ -1497,9 +1502,7 @@ async function refreshOrderUi() {
     console.warn("PAU: no se pudieron calcular ofertas/promos", e);
   }
 
-  const total = Number.isFinite(breakdown.payable)
-    ? breakdown.payable
-    : Number(state.order.total_amount) || 0;
+  const total = savedOrderTotal(state.order, breakdown);
   const discountNote =
     breakdown.totalDiscount > 0
       ? ` · promo -$${breakdown.totalDiscount.toLocaleString("es-AR")}`

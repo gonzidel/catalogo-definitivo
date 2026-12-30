@@ -1,5 +1,6 @@
 "use client";
 
+import InformedTotalAlert from "@/components/orders/InformedTotalAlert";
 import { formatPriceAr } from "@/lib/orders/domain";
 import { useOrderAmounts, type OrderWithAmounts } from "@/lib/orders/order-amounts-store";
 
@@ -10,6 +11,9 @@ export function OrderTotalInline({ order }: { order: OrderWithAmounts }) {
     <>
       {formatPriceAr(amounts.total)}
       {amounts.shipping ? <small className="order-amounts__tag"> c/envío</small> : null}
+      {amounts.informed?.differs ? (
+        <small className="order-amounts__changed"> ⚠ cambió</small>
+      ) : null}
       {amounts.warning ? (
         <span className="order-amounts__flag" role="img" aria-label={amounts.warning}>
           {" "}
@@ -45,6 +49,9 @@ export default function OrderAmounts({ order }: { order: OrderWithAmounts }) {
         <span className="order-amounts__warning" role="alert">
           {amounts.warning}
         </span>
+      ) : null}
+      {amounts.informed?.differs ? (
+        <InformedTotalAlert orderId={order.id} informed={amounts.informed} />
       ) : null}
     </div>
   );

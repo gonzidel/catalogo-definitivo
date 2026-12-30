@@ -20,6 +20,9 @@ import {
 import { useOrdersStore } from "@/hooks/useOrders";
 import { loadBellSentIds, persistBellSentId } from "@/lib/orders/bell-sent";
 import ClosedNoticeActions from "@/components/orders/ClosedNoticeActions";
+import { recordInformedNotice, saveSentNoticeText } from "@/lib/orders/informed-total";
+import { useOrderAmountsStore } from "@/lib/orders/order-amounts-store";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 async function copyText(text: string): Promise<boolean> {
   try {
@@ -36,6 +39,7 @@ function NotifCard({
   onSend,
   onDismiss,
   onSendClosed,
+  onCopiedClosed,
   orderVersion,
   sent,
 }: {
@@ -44,6 +48,7 @@ function NotifCard({
   onSend: () => void;
   onDismiss: () => void;
   onSendClosed: (text: string) => Promise<void>;
+  onCopiedClosed: (text: string) => Promise<void>;
   orderVersion: string;
   sent: boolean;
 }) {
@@ -96,6 +101,7 @@ function NotifCard({
           sent={sent}
           copyText={copyText}
           onSend={onSendClosed}
+          onCopied={onCopiedClosed}
         />
       ) : (
         <div className="order-msg-bell__card-actions">
@@ -133,6 +139,7 @@ export default function OrderMessageBell({ boardScope }: OrderMessageBellProps) 
   const markCopied = useOrderMsgNotifsStore((s) => s.markCopied);
   const dismiss = useOrderMsgNotifsStore((s) => s.dismiss);
   const completeClosed = useOrderMsgNotifsStore((s) => s.completeClosed);
+  const invalidateAmounts = useOrderAmountsStore((s) => s.invalidate);
 
   const hydrateExpirySent = useExpiryWarnSentStore((s) => s.hydrate);
   const markExpirySent = useExpiryWarnSentStore((s) => s.markSent);
@@ -236,10 +243,32 @@ export default function OrderMessageBell({ boardScope }: OrderMessageBellProps) 
     markCardSent(notif.id);
   };
 
+  const noticeTarget = (notif: OrderMsgNotification) =>
+    notif.orderId
+      ? {
+          orderId: notif.orderId,
+          kind: notif.kind,
+          customerName: notif.customerName,
+          phone: notif.phone,
+        }
+      : null;
+
+  const handleCopiedClosed = async (notif: OrderMsgNotification, text: string) => {
+    const target = noticeTarget(notif);
+    if (!target) return;
+    await recordInformedNotice(getSupabaseBrowserClient(), target, text);
+    invalidateAmounts(target.orderId);
+  };
+
   const handleSendClosed = async (notif: OrderMsgNotification, text: string) => {
     const url = buildWhatsAppUrl(notif.phone, text);
     if (url) window.open(url, "_blank", "noopener,noreferrer");
+    const target = noticeTarget(notif);
+    if (target) {
+      await saveSentNoticeText(getSupabaseBrowserClient(), notif.id, target, text);
+    }
     await completeClosed(notif.id, true);
+    if (target) invalidateAmounts(target.orderId);
     markCardSent(notif.id);
   };
 
@@ -314,6 +343,7 @@ export default function OrderMessageBell({ boardScope }: OrderMessageBellProps) 
                       onCopy={() => void handleCopy(notif)}
                       onSend={() => void handleSend(notif)}
                       onSendClosed={(text) => handleSendClosed(notif, text)}
+                      onCopiedClosed={(text) => handleCopiedClosed(notif, text)}
                       onDismiss={() => handleDismiss(notif)}
                     />
                   );

@@ -23,6 +23,7 @@ export default function ClosedNoticeActions({
   sent,
   copyText,
   onSend,
+  onCopied,
 }: {
   notif: OrderMsgNotification;
   /** Cambia cuando el tablero ve otro total o estado del pedido. */
@@ -30,6 +31,7 @@ export default function ClosedNoticeActions({
   sent: boolean;
   copyText: (text: string) => Promise<boolean>;
   onSend: (text: string) => Promise<void>;
+  onCopied: (text: string) => Promise<void>;
 }) {
   const [result, setResult] = useState<{
     evaluation: ClosedNoticeEvaluation;
@@ -79,7 +81,13 @@ export default function ClosedNoticeActions({
       return;
     }
     if (action === "copy") {
-      setFeedback(`Copiado con ${formatPriceAr(evaluation.current.total)}.`);
+      const copied = `Copiado con ${formatPriceAr(evaluation.current.total)}.`;
+      try {
+        await onCopied(evaluation.text);
+        setFeedback(copied);
+      } catch {
+        setFeedback(`${copied} No quedó registrado como informado.`);
+      }
       return;
     }
     try {

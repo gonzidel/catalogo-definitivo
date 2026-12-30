@@ -8,6 +8,11 @@ import {
   getActiveOrderItems,
   sumOrderItemQuantities,
 } from "./orders-domain.js?v=m261224";
+import {
+  closeLockDate,
+  closeLockPromotions,
+  loadCloseLocks,
+} from "./order-amounts.js?v=m261230";
 import { formatDniDisplay } from "../scripts/utils/dni.js?v=m260607";
 import {
   buildCustomerLabelNamePoolDetailed,
@@ -1920,6 +1925,10 @@ async function getOffersAndPromotionsForSentOrder(order) {
   };
   if (!supabase || !order?.order_items || order.order_items.length === 0) return empty;
 
+  // Con precio fijado al cierre (SQL 438) valen el total registrado y las promos de ese momento.
+  const lock = (await loadCloseLocks(supabase, [order.id])).get(String(order.id)) || null;
+  empty.locked = Boolean(lock);
+
   const items = getActiveOrderItems(order).filter((item) => item.status !== "missing");
   const variantIds = [];
   const itemVariantMap = new Map();
@@ -1936,7 +1945,19 @@ async function getOffersAndPromotionsForSentOrder(order) {
     argentinaDateStrFromIso(order.original_sent_at) ||
     argentinaDateStrFromIso(order.sent_at) ||
     argentinaDateStrFromIso(order.created_at);
-  const promotions = await getActivePromotionsForVariantsAtDate(variantIds, refDate);
+  let promotions;
+  if (lock) {
+    const { data: variants } = await supabase
+      .from("product_variants")
+      .select("id, product_id")
+      .in("id", variantIds);
+    promotions = closeLockPromotions(
+      lock,
+      new Map((variants || []).map((v) => [v.id, v.product_id]))
+    );
+  } else {
+    promotions = await getActivePromotionsForVariantsAtDate(variantIds, refDate);
+  }
 
   const itemPromosMap = new Map();
   for (const promo of promotions) {
@@ -1971,10 +1992,13 @@ async function getOffersAndPromotionsForSentOrder(order) {
     totalDiscount,
     itemOffers: new Map(),
     itemPromos: itemPromosMap,
+    locked: Boolean(lock),
   };
 }
 
 function computeSentOrderPayableTotal(order, offersData = { totalDiscount: 0 }) {
+  if (offersData.locked) return floorOrderTotalAr(order.total_amount);
+
   const activeItems = getActiveOrderItems(order).filter((item) => item.status !== "missing");
   const productsSubtotal = activeItems.reduce(
     (sum, item) => sum + (item.quantity || 0) * getSentOrderUnitPrice(item),

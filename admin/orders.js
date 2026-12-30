@@ -18,6 +18,7 @@ import {
   clampIncidentPoints,
   computeOrderItemsPromoDiscount,
 } from "./orders-domain.js?v=m261224";
+import { confirmDispatchTotal } from "./informed-total.js?v=m261230";
 
 /**
  * Scope de pedidos: libera el spinner de "#orders-content" cuando la primera
@@ -4059,7 +4060,7 @@ function generateOrderSummary(order) {
     <div class="order-summary-total">
       <div style="display: flex; justify-content: space-between; align-items: center;">
         <span style="font-size: 14px; color: #666;">Total de productos: <strong>${totalQuantity}</strong></span>
-        <span>Total: ${formatCurrency(floorOrderTotal(total))}</span>
+        <span>Total: ${formatCurrency(floorOrderTotal(order.total_amount ?? total))}</span>
       </div>
     </div>
   `;
@@ -6330,6 +6331,8 @@ async function markOrderAsSent(orderId) {
     alert("No se pudo marcar el pedido como terminado. Por favor, recarga la página.");
     return;
   }
+
+  if (!(await confirmDispatchTotal(supabase, orderId))) return;
 
   console.log("🔄 Marcando pedido como terminado:", orderId);
 

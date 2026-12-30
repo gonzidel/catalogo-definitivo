@@ -1,24 +1,30 @@
 -- Vuelve a las promos vigentes hoy (definición desplegada antes de 438, la de 430).
 -- La función va con los finales de línea CRLF de producción: queda byte a byte igual.
 -- Deja order_price_locks y sus filas (no se borran datos), pero las marca como
--- liberadas: sin el trigger, reabrir un pedido ya no soltaría su precio y al
--- volver a aplicar 438 reaparecería uno viejo. Después de reaplicar 438 hay que
--- correr 438b de nuevo. Para borrar la tabla: DROP TABLE public.order_price_locks;
+-- liberadas: sin los triggers quedarían viejas y al volver a aplicar 438
+-- reaparecerían. No reescribe totales guardados: un pedido cuyo descuento venía de
+-- una promo terminada vuelve a calcularse con las de hoy la próxima vez que cambie.
+-- Para borrar la tabla: DROP TABLE public.order_price_locks;
 
 BEGIN;
 
 DO $guard$
 BEGIN
   IF (SELECT md5(regexp_replace(prosrc, '\s+', '', 'g')) FROM pg_proc
-      WHERE oid = 'public.fn_order_promo_discount(uuid)'::regprocedure) <> 'c860de7f02f1dcbec124a7084b8c3e4f'
+      WHERE oid = 'public.fn_order_promo_discount(uuid)'::regprocedure) <> '514b73c73f7ead20ab992c54136bb425'
   THEN
     RAISE EXCEPTION 'rollback 438: fn_order_promo_discount ya no es la de 438; no la piso';
   END IF;
 END;
 $guard$;
 
+SET LOCAL lock_timeout = '5s';
+
+DROP TRIGGER IF EXISTS trg_order_items_price_layers ON public.order_items;
 DROP TRIGGER IF EXISTS trg_orders_a_price_lock ON public.orders;
+DROP FUNCTION IF EXISTS public.trg_order_items_price_layers();
 DROP FUNCTION IF EXISTS public.trg_orders_price_lock();
+DROP FUNCTION IF EXISTS public.fn_order_price_layers_shrink(uuid);
 
 CREATE OR REPLACE FUNCTION public.fn_order_promo_discount(p_order_id uuid)
  RETURNS numeric
@@ -144,6 +150,10 @@ END;
 $function$
 ;
 
+DROP FUNCTION IF EXISTS public.rpc_order_promo_detail(uuid);
+DROP FUNCTION IF EXISTS public.fn_order_promo_detail(uuid);
+DROP FUNCTION IF EXISTS public.fn_promo_discount_units(jsonb, jsonb);
+DROP FUNCTION IF EXISTS public.fn_order_price_units(uuid, jsonb);
 DROP FUNCTION IF EXISTS public.fn_current_promo_rules();
 
 UPDATE public.order_price_locks SET released_at = now() WHERE released_at IS NULL;

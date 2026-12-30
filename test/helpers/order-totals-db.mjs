@@ -65,11 +65,32 @@ CREATE FUNCTION public.has_all_items_picked(p uuid) RETURNS boolean LANGUAGE sql
 $$;
 `;
 
-export async function createDb({ with436 }) {
+const REOPEN_SCHEMA = `
+ALTER TABLE public.orders ADD COLUMN dismantle_at timestamptz, ADD COLUMN closed_fulfillment_status text;
+CREATE SCHEMA fyl_private;
+CREATE FUNCTION fyl_private.admin_order_payload_sha256(j jsonb) RETURNS text LANGUAGE sql AS $$ SELECT md5(j::text) $$;
+CREATE FUNCTION fyl_private.normalize_size_admin_order(t text) RETURNS text LANGUAGE sql AS $$ SELECT trim(coalesce(t, '')) $$;
+CREATE FUNCTION fyl_private.admin_order_item_qualifies_deduction(j jsonb) RETURNS boolean LANGUAGE sql AS $$ SELECT false $$;
+CREATE TABLE public.admin_order_edit_idempotency (
+  idempotency_key uuid PRIMARY KEY, admin_user_id uuid, order_id uuid, payload_hash text,
+  status text, response_jsonb jsonb, completed_at timestamptz
+);
+CREATE TABLE public.admin_order_message_notifications (
+  order_id uuid, kind text, dismissed_at timestamptz, copied_at timestamptz
+);
+CREATE FUNCTION public.fn_compute_order_deadline(t timestamptz, d integer) RETURNS timestamptz
+  LANGUAGE sql AS $$ SELECT t + make_interval(days => d) $$;
+`;
+
+export async function createDb({ with436, withReopen = false }) {
   const db = new PGlite();
   await db.exec(SCHEMA);
   await db.exec(PROD_FUNCTIONS);
   if (with436) await db.exec(SQL_436);
+  if (withReopen) {
+    await db.exec(REOPEN_SCHEMA);
+    await db.exec(read("test/fixtures/order-totals/prod-reopen-functions-2026-12-30.sql"));
+  }
   return db;
 }
 

@@ -283,6 +283,13 @@ const MARKERS = [
     admin: true,
   },
   {
+    name: "Admin: Publicaciones copia para Sheet el link a la ficha",
+    path: "/admin/publications.js",
+    kind: "html",
+    expect: "buildPublicProductUrl",
+    admin: true,
+  },
+  {
     name: "Admin: PAU campana espera depósito Retiro (landing)",
     path: "/admin/pau.html",
     kind: "html",

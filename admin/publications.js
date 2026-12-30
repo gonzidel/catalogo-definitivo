@@ -313,34 +313,16 @@ function refreshProductCardSelectionUI(productId, color) {
   }
 }
 
-/** Catálogo público en producción. PDP: …/catalogo#/pdp/<SKU> */
-const FYL_CATALOG_PUBLIC_WEB_BASE = "https://fylmoda.com.ar/catalogo#";
-
-function extractPdpSkuFromPublicationItem(item) {
-  const variants = Array.isArray(item?.variants) ? item.variants : [];
-
-  // 1) SKU base de la variante (calzado y casos legacy).
-  const variantSku = variants
-    .map(v => String(v?.sku || "").trim())
-    .find(Boolean);
-  if (variantSku) return variantSku;
-
-  // 2) Fallback: SKU por talle desde variant_sizes (ropa/otros).
-  for (const variant of variants) {
-    const sizeSku = (Array.isArray(variant?.sizes) ? variant.sizes : [])
-      .map(s => String(s?.sku || "").trim())
-      .find(Boolean);
-    if (sizeSku) return sizeSku;
-  }
-
-  return "";
-}
-
-/** URL al PDP del primer SKU de la variante (color) para pegar en Sheets como hipervínculo. */
-function buildFylCatalogPdpUrlFromPublicationItem(item) {
-  const sku = extractPdpSkuFromPublicationItem(item);
-  if (!sku) return "";
-  return `${FYL_CATALOG_PUBLIC_WEB_BASE}/pdp/${encodeURIComponent(sku)}`;
+/**
+ * Link a la ficha en la web actual: /producto/<artículo>?color=<color>.
+ * Va en la columna "URL WEB" (Sheet y n8n) y termina en el texto de las publicaciones.
+ */
+function buildPublicProductUrl(item) {
+  const articulo = String(item?.productName ?? "").trim();
+  if (!articulo) return "";
+  const color = String(item?.color ?? "").trim();
+  const url = `${FYL_PUBLIC_WEB_ORIGIN}/producto/${encodeURIComponent(articulo)}`;
+  return color ? `${url}?color=${encodeURIComponent(color)}` : url;
 }
 
 // Programados por día (lunes, martes, miercoles, jueves, viernes, sabado)
@@ -3099,7 +3081,7 @@ const PUBLICATION_EXPORT_HEADERS = [
   "URL WEB",
 ];
 
-/** Catálogo público NJ (promos 2x viven en /ofertas/promo/:id). */
+/** Catálogo público NJ (fichas en /producto/:articulo, promos 2x en /ofertas/promo/:id). */
 const FYL_PUBLIC_WEB_ORIGIN = "https://www.fylmoda.com.ar";
 
 function formatPromoTitle(promo) {
@@ -3588,7 +3570,7 @@ async function buildPublicationExportRows(selection, offerSelection = selectedFo
       priceValue,
       descriptionCell,
       ...Array.from({ length: 12 }, (_, i) => allUrls[i] || ""),
-      buildFylCatalogPdpUrlFromPublicationItem(first),
+      buildPublicProductUrl(first),
     ];
 
     rowArrays.push(rowArray);

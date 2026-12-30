@@ -97,7 +97,7 @@ export default function PdpSizePicker({
         {selectionLabel === "medida" ? "Medidas" : "Talles"} en {activeColor}
       </div>
       <div className={`pdp-sizes__help ${EXP_FULL_ONLY}`}>
-        Tocá {selectionArticle} {selectionLabel} para abrir el selector de cantidad.
+        Tocá {selectionArticle} {selectionLabel} para sumar 1. Podés elegir varios.
       </div>
 
       {sortedTalles.length > 0 && (
@@ -135,7 +135,8 @@ export default function PdpSizePicker({
                 type="button"
                 onClick={() => {
                   if (!canSelect) return;
-                  onSelectionChange(activeVariantId, talle, isSelected ? -1 : 0);
+                  // Un toque ya suma 1 unidad; otro toque lo quita.
+                  onSelectionChange(activeVariantId, talle, isSelected ? -1 : 1);
                 }}
                 aria-pressed={isSelected}
                 aria-label={`${capitalizedSelectionLabel} ${talle}${outOfStock ? " (sin stock)" : ""}${isSelected ? ` (${qty} seleccionado${qty > 1 ? "s" : ""})` : ""}`}
@@ -164,7 +165,7 @@ export default function PdpSizePicker({
           "roto" al cambiar de color). */}
       {!readOnly && allSelections.length > 0 && (
         <div className="pdp-qty-list" ref={qtyListRef}>
-          <div className="pdp-qty-list__title">Ahora elegí cantidad</div>
+          <div className="pdp-qty-list__title">Tu selección</div>
           {allSelections.map((item) => {
             const qty = item.qty;
             const stock = stockByVariant.get(item.variantId)?.get(item.size);

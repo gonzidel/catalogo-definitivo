@@ -151,7 +151,8 @@ export default function SearchBar() {
   }, [current, pathname]);
 
   useEffect(() => {
-    if (!canShowSearchHint()) return;
+    // Solo en el inicio: en la ficha oscurecía el producto y se tragaba el primer toque.
+    if (!isHomeCatalogPath(pathname) || !canShowSearchHint()) return;
 
     let cancelled = false;
     let sawStories = false;
@@ -198,7 +199,7 @@ export default function SearchBar() {
       window.clearTimeout(revealTimer);
       window.clearTimeout(fallback);
     };
-  }, []);
+  }, [pathname]);
 
   const closeHint = useCallback(() => {
     setShowHint(false);

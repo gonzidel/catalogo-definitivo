@@ -12470,3 +12470,27 @@ body.modal-open nextjs-portal {
   line-height: 1;
   cursor: pointer;
 }
+
+/* Talles disponibles en la tarjeta del catálogo (color activo). */
+.card .card-footer-size {
+  /* Renglón propio: al lado de los colores no entran los talles dobles. */
+  grid-area: auto;
+  grid-column: 1 / -1;
+  justify-self: start;
+  padding: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 600;
+  color: #4a3f36;
+  overflow-wrap: anywhere;
+}
+
+.card .card-footer-size__label {
+  font-weight: 400;
+  color: #75695f;
+}
+
+/* La barra «Agregar al carrito» es fija: que no tape la última fila elegida. */
+.pdp-qty-list {
+  scroll-margin-bottom: calc(150px + env(safe-area-inset-bottom, 0px));
+}

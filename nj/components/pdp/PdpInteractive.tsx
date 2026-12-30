@@ -199,7 +199,9 @@ export default function PdpInteractive({
         window.requestAnimationFrame(() => {
           qtyListRef.current?.scrollIntoView({
             behavior: "smooth",
-            block: "center",
+            // Solo se mueve si la lista quedó fuera de pantalla: así se pueden
+            // tocar varios talles seguidos sin que se corran los botones.
+            block: "nearest",
           });
         });
       });
@@ -556,7 +558,7 @@ export default function PdpInteractive({
                 <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
               </svg>
               <span className="pdp-hint__text">
-                Tocá {selectionArticle} {selectionLabel} y después ajustá la cantidad
+                Tocá {selectionArticle} {selectionLabel} para sumar 1 y agregalo al carrito
               </span>
             </div>
           )}

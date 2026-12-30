@@ -1,12 +1,14 @@
 -- 439 — Dos avisos de WhatsApp para pedidos web con envío que están por caerse. SE INSTALA APAGADO.
 --
 --   pedido_por_vencer  último día hábil antes del plazo, desde las 10:00
---   pedido_en_gracia   mañana siguiente al plazo (lunes a sábado, no feriados), desde las 9:00
+--   pedido_en_gracia   primera mañana de atención después del plazo (lunes a sábado, no feriado), desde las 10:00
+--                      (plantilla _final_ si la clienta ya usó su única prórroga)
 --
 -- Interruptor propio: wa_pedidos_web_settings.modo = off | prueba | live. No usa wa_settings.enabled_kinds ni las
 -- plantillas pedido_plazo_* (hablan de mínimo 4 y enlazan al sitio de pruebas), pero si wa_settings.mode = 'off'
 -- tampoco sale nada.
--- Requiere 438 (cerrar durante la gracia), las cuatro plantillas aprobadas y wa-dispatch con
+-- Requiere 438 (cerrar durante la gracia), las seis plantillas aprobadas, el bot preparado para estos chats
+-- (fn_wa_aviso_pedido_vigente) y wa-dispatch con
 -- fn_wa_pedidos_web_revisar ANTES de pasar a 'live'.
 
 BEGIN;
@@ -40,20 +42,23 @@ BEGIN
   EXECUTE 'ALTER TABLE public.wa_outbox ADD CONSTRAINT wa_outbox_kind_check ' || v_new;
 END $$;
 
-CREATE FUNCTION public.fn_wa_pedidos_web_texto(p_kind text, p_linea text, p_nombre text, p_plazo text)
+-- p_plantilla es el nombre de la plantilla en Meta. p_dia solo se usa en el primer aviso ("mañana", "el lunes").
+CREATE FUNCTION public.fn_wa_pedidos_web_texto(p_plantilla text, p_nombre text, p_dia text)
 RETURNS text LANGUAGE sql IMMUTABLE SET search_path TO 'public', 'pg_catalog' AS $$
-  SELECT CASE p_kind || ':' || p_linea
-    WHEN 'pedido_por_vencer:fati' THEN format('Hola %s, soy Fati de FyL. Tu pedido web está reservado y vence el %s. Para que lo despachemos, cerralo desde el botón. Si necesitás cambiar algo, respondeme por acá.', p_nombre, p_plazo)
-    WHEN 'pedido_por_vencer:ani' THEN format('Hola %s, soy Ani de FyL. Su pedido web está reservado y vence el %s. Para que lo despachemos, ciérrelo desde el botón. Si necesita cambiar algo, respóndame por acá.', p_nombre, p_plazo)
-    WHEN 'pedido_en_gracia:fati' THEN format('Hola %s, soy Fati de FyL. El plazo de tu pedido web terminó, pero lo tenemos reservado hasta hoy a las %s. ¿Lo despachamos? Respondeme por acá y lo cerramos, o hacelo desde el botón.', p_nombre, p_plazo)
-    WHEN 'pedido_en_gracia:ani' THEN format('Hola %s, soy Ani de FyL. El plazo de su pedido web terminó, pero lo tenemos reservado hasta hoy a las %s. ¿Lo despachamos? Respóndame por acá y lo cerramos, o hágalo desde el botón.', p_nombre, p_plazo)
-  END;
+  SELECT replace(replace(CASE p_plantilla
+    WHEN 'pedido_por_vencer_fati' THEN '¡Hola {{nombre}}! Soy Fati de FyL 👋 Falta solo tu confirmación para que preparemos tu pedido y salga para allá 📦 Te lo guardamos hasta {{dia}}, así no perdés los modelos y talles que elegiste. ¿Lo enviamos?'
+    WHEN 'pedido_por_vencer_ani' THEN '¡Hola {{nombre}}! Soy Ani de FyL 👋 Falta solo su confirmación para que preparemos su pedido y salga para allá 📦 Se lo guardamos hasta {{dia}}, así no pierde los modelos y talles que eligió. ¿Lo enviamos?'
+    WHEN 'pedido_en_gracia_fati' THEN 'Hola {{nombre}}, soy Fati de FyL. Tu pedido venció, pero todavía no lo desarmamos. ¿Te lo enviamos o preferís que lo desarmemos? Si necesitás un día más, podés pedirlo desde tu cuenta. También podés responderme por acá.'
+    WHEN 'pedido_en_gracia_ani' THEN 'Hola {{nombre}}, soy Ani de FyL. Su pedido venció, pero todavía no lo desarmamos. ¿Se lo enviamos o prefiere que lo desarmemos? Si necesita un día más, puede pedirlo desde su cuenta. También puede responderme por acá.'
+    WHEN 'pedido_en_gracia_final_fati' THEN 'Hola {{nombre}}, soy Fati de FyL. Tu pedido venció, pero todavía no lo desarmamos. ¿Te lo enviamos o preferís que lo desarmemos? Respondeme por acá o confirmalo desde tu cuenta.'
+    WHEN 'pedido_en_gracia_final_ani' THEN 'Hola {{nombre}}, soy Ani de FyL. Su pedido venció, pero todavía no lo desarmamos. ¿Se lo enviamos o prefiere que lo desarmemos? Respóndame por acá o confírmelo desde su cuenta.'
+  END, '{{nombre}}', p_nombre), '{{dia}}', coalesce(p_dia, ''));
 $$;
 
 -- Pedidos a los que les toca aviso en p_ahora, con el motivo por el que alguno no sale.
 CREATE FUNCTION public.fn_wa_pedidos_web_candidatas(p_ahora timestamptz DEFAULT now())
 RETURNS TABLE (kind text, order_id uuid, order_number text, dismantle_at timestamptz, customer_name text,
-               nombre text, phone_e164 text, channel_owner text, plazo text, motivo_exclusion text)
+               nombre text, phone_e164 text, channel_owner text, plantilla text, dia text, motivo_exclusion text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public', 'pg_catalog' AS $$
   WITH hoy AS (
     SELECT l.t::date AS d, l.t::time AS h
@@ -72,7 +77,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public', 'pg_catalog' A
     WHERE o.status IN ('active', 'closing_soon')
       AND o.source = 'customer'
       AND NOT coalesce(o.local_deferred_pickup, false)
-      AND o.dismantle_at > p_ahora - interval '24 hours'
+      AND o.dismantle_at > p_ahora - interval '15 days'
       AND o.dismantle_at < p_ahora + interval '15 days'
   ),
   momento AS (
@@ -80,10 +85,9 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public', 'pg_catalog' A
         WHEN b.vence_d > hoy.d AND public.fn_is_business_day(hoy.d)
           AND public.fn_next_business_day(hoy.d + 1) >= b.vence_d
           AND hoy.h >= time '10:00' AND hoy.h < time '13:00' THEN 'pedido_por_vencer'
-        WHEN b.vence_d = hoy.d - 1 AND extract(isodow FROM hoy.d) < 7
-          AND NOT EXISTS (SELECT 1 FROM public.order_deadline_holidays f WHERE f.holiday_date = hoy.d)
-          AND hoy.h >= time '09:00' AND hoy.h < time '12:00' THEN 'pedido_en_gracia'
-      END AS k, b.*
+        WHEN b.vence_d < hoy.d AND public.fn_order_grace_notice_day(b.vence_d) = hoy.d
+          AND hoy.h >= time '10:00' AND hoy.h < time '13:00' THEN 'pedido_en_gracia'
+      END AS k, hoy.d AS hoy_d, b.*
     FROM base b CROSS JOIN hoy
   ),
   evaluado AS (
@@ -109,8 +113,11 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public', 'pg_catalog' A
   )
   SELECT e.k, e.id, e.order_number, e.dismantle_at, e.full_name,
          coalesce(public.fn_wa_nombre_pila(e.full_name), 'qué tal'), e.tel, e.linea,
-         CASE e.k WHEN 'pedido_por_vencer' THEN public.fn_wa_format_deadline_es(e.dismantle_at)
-           ELSE to_char(e.dismantle_at AT TIME ZONE 'America/Argentina/Buenos_Aires', 'HH24:MI') END,
+         e.k || CASE WHEN e.k = 'pedido_en_gracia' AND public.fn_wa_customer_24h_uses(e.notes) >= 1
+                     THEN '_final_' ELSE '_' END || e.linea,
+         CASE WHEN e.k = 'pedido_por_vencer' THEN CASE e.vence_d - e.hoy_d WHEN 1 THEN 'mañana'
+           ELSE 'el ' || (ARRAY['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'])[extract(isodow FROM e.vence_d)::int]
+         END END,
          e.motivo
   FROM evaluado e
   ORDER BY e.dismantle_at, e.id;
@@ -134,10 +141,11 @@ BEGIN
   INSERT INTO public.wa_outbox (order_id, kind, dismantle_at, channel_owner, to_phone_e164, customer_name,
                                 order_number, template_name, template_params, preview_text, status)
   SELECT x.order_id, x.kind, x.dismantle_at, x.channel_owner, x.phone_e164, x.customer_name, x.order_number,
-         x.kind || '_' || x.channel_owner,
-         jsonb_build_array(jsonb_build_object('name', 'nombre', 'text', x.nombre),
-                           jsonb_build_object('name', 'plazo', 'text', x.plazo)),
-         public.fn_wa_pedidos_web_texto(x.kind, x.channel_owner, x.nombre, x.plazo), 'queued'
+         x.plantilla,
+         jsonb_build_array(jsonb_build_object('name', 'nombre', 'text', x.nombre))
+           || CASE WHEN x.dia IS NULL THEN '[]'::jsonb
+                   ELSE jsonb_build_array(jsonb_build_object('name', 'dia', 'text', x.dia)) END,
+         public.fn_wa_pedidos_web_texto(x.plantilla, x.nombre, x.dia), 'queued'
   FROM (
     -- Un solo mensaje por teléfono aunque tenga dos pedidos.
     SELECT DISTINCT ON (c.phone_e164) c.* FROM public.fn_wa_pedidos_web_candidatas(p_ahora) c
@@ -203,26 +211,38 @@ BEGIN
   RETURN NULL;
 END $$;
 
--- Si firmamos como Fati o Ani y piden que les respondan, contesta la persona: 2 días sin bot (mismo criterio que 429).
-DO $$
-DECLARE
-  v_fn regprocedure := 'public.rpc_wa_ai_pending_turns(timestamptz,integer,integer)';
-  v_def text := pg_get_functiondef(v_fn);
-  v_old text := 'AND w.kind LIKE ''reactivacion\_%''';
-BEGIN
-  IF (length(v_def) - length(replace(v_def, v_old, ''))) / length(v_old) <> 1 THEN
-    RAISE EXCEPTION '439: rpc_wa_ai_pending_turns cambió. No se aplicó nada.';
-  END IF;
-  EXECUTE replace(v_def, v_old, 'AND (w.kind LIKE ''reactivacion\_%'' OR (w.kind IN (''pedido_por_vencer'', ''pedido_en_gracia'') AND w.created_at >= li.received_at - interval ''2 days''))');
-END $$;
+-- Para el bot: último aviso enviado a ese teléfono en los últimos 2 días. Cero filas = no hay aviso vigente.
+CREATE FUNCTION public.fn_wa_aviso_pedido_vigente(p_phone text, p_ahora timestamptz DEFAULT now())
+RETURNS TABLE (kind text, order_id uuid, enviado_at timestamptz, order_status text, sigue_reservado boolean,
+               puede_pedir_prorroga boolean)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path TO 'public', 'pg_catalog' AS $$
+  SELECT w.kind, o.id, w.sent_at, o.status,
+         -- Un pedido expired conserva el stock hasta que el equipo lo desarma (ahí se borra y no hay fila).
+         o.status IN ('active', 'closing_soon', 'expired'),
+         -- Mismas condiciones que rpc_customer_request_order_extension_24h.
+         o.status IN ('active', 'closing_soon') AND p_ahora >= o.dismantle_at
+           AND public.fn_wa_customer_24h_uses(o.notes) = 0
+           AND NOT public.fn_is_local_pickup_short_deadline_zone(c.province, c.city)
+  FROM public.wa_outbox w
+  JOIN public.orders o ON o.id = w.order_id
+  JOIN public.customers c ON c.id = o.customer_id
+  WHERE w.to_phone_e164 = public.fn_wa_phone_e164(p_phone)
+    AND w.kind IN ('pedido_por_vencer', 'pedido_en_gracia')
+    AND w.status IN ('sent', 'delivered', 'read')
+    AND w.sent_at >= p_ahora - interval '2 days'
+  ORDER BY w.sent_at DESC
+  LIMIT 1;
+$$;
 
-REVOKE ALL ON FUNCTION public.fn_wa_pedidos_web_texto(text, text, text, text),
+REVOKE ALL ON FUNCTION public.fn_wa_pedidos_web_texto(text, text, text),
+  public.fn_wa_aviso_pedido_vigente(text, timestamptz),
   public.fn_wa_pedidos_web_candidatas(timestamptz), public.rpc_wa_cron_enqueue_pedidos_web(timestamptz),
   public.fn_wa_pedidos_web_revisar(uuid, timestamptz) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.fn_wa_pedidos_web_revisar(uuid, timestamptz) TO service_role;
+GRANT EXECUTE ON FUNCTION public.fn_wa_pedidos_web_revisar(uuid, timestamptz),
+  public.fn_wa_aviso_pedido_vigente(text, timestamptz) TO service_role;
 
--- 9:00 a 12:45 ART. La función decide qué toca; repetir no duplica.
-SELECT cron.schedule('wa-pedidos-web-enqueue', '*/15 12-15 * * 1-6',
+-- 10:00 a 12:45 ART. La función decide qué toca; repetir no duplica.
+SELECT cron.schedule('wa-pedidos-web-enqueue', '*/15 13-15 * * 1-6',
                      'SELECT public.rpc_wa_cron_enqueue_pedidos_web();');
 
 NOTIFY pgrst, 'reload schema';

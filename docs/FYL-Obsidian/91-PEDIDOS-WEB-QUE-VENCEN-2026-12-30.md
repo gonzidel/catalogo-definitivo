@@ -4,23 +4,30 @@ Estado: **preparado y probado en local. Nada aplicado ni publicado.** Cada paso 
 
 ## Qué cambia
 
-- **438**: se puede cerrar hasta 24 h después del plazo; el retiro común con cierre pedido no vence solo; 1/1/2027 feriado (corre también los pedidos abiertos); desarmar con motivo.
+- **438**: se puede cerrar hasta el mediodía del día hábil siguiente al último aviso (vence martes, avisa miércoles, límite jueves 12:00). Con las 24 h de antes, quien contestaba después de las 17 ya no llegaba. Vale para todos los pedidos con envío, también los cargados por el equipo. Además: el retiro común con cierre pedido no vence solo; 1/1/2027 feriado (corre también los pedidos abiertos); desarmar con motivo.
 - **439**: dos avisos de WhatsApp, con interruptor propio `wa_pedidos_web_settings.modo` (`off` de fábrica).
-- **NJ**: "Cerrar pedido" en la columna Vencido durante la gracia, campana desde el mínimo vigente (hoy 1) y motivo obligatorio al desarmar.
+- **NJ**: "Cerrar pedido" en la columna Vencido mientras la base lo permita, campana desde el mínimo vigente (hoy 1) y motivo obligatorio al desarmar.
 - **wa-dispatch**: parte de la versión 32 (la de producción) y revisa el pedido justo antes de enviar.
 
 El panel anterior (`admin/`) no cambia: cierra en gracia por la misma RPC, pero sigue desarmando sin motivo.
 
 ## Avisos
 
-Pedidos web (`source = 'customer'`) con envío, desde 1 producto. Un mensaje por teléfono y por día. No sale si ya pidió cerrar, tiene productos en espera, pidió la baja o el equipo le escribió en las últimas 24 h. Sin línea asignada va por Fati. Durante 2 días contesta la persona, no el bot.
+Pedidos hechos por la clienta (`source = 'customer'`) con envío, desde 1 producto. Un mensaje por teléfono y por día. No sale si ya pidió cerrar, tiene productos en espera, pidió la baja o el equipo le escribió en las últimas 24 h. Sin línea asignada va por Fati.
 
-| Aviso | Cuándo |
-|---|---|
-| `pedido_por_vencer` | Último día hábil antes del plazo, desde las 10:00 |
-| `pedido_en_gracia` | Mañana siguiente al plazo, de lunes a sábado no feriado, desde las 9:00 |
+| Plantilla (`_fati` y `_ani`) | Cuándo, desde las 10:00 | Texto |
+|---|---|---|
+| `pedido_por_vencer` | Último día hábil antes del plazo | **EN EVALUACIÓN:** Gonzalo no eligió todavía la versión |
+| `pedido_en_gracia` | Primera mañana de atención después del plazo (lunes a sábado, no feriado) | Le gustó a Gonzalo (30/12) |
+| `pedido_en_gracia_final` | Igual, si ya usó su única prórroga de 24 h | Le gustó a Gonzalo (30/12) |
 
-Plantillas a cargar: `pedido_por_vencer_fati`, `pedido_por_vencer_ani`, `pedido_en_gracia_fati`, `pedido_en_gracia_ani`. Categoría Utility, idioma es_AR, variables con nombre `{{nombre}}` y `{{plazo}}`, botón de URL fija "Ver mi pedido" a `https://www.fylmoda.com.ar/nj/dashboard?tab=active-order`. El texto de cada una es el de `fn_wa_pedidos_web_texto`. Se dice "reservado" y no "apartado" porque puede faltar que el equipo lo aparte.
+Los textos están en `fn_wa_pedidos_web_texto`. Los de Ani son la versión en usted de los de Fati. Categoría Utility, idioma es_AR (Meta puede reclasificar la primera como Marketing por el tono). Variables `{{nombre}}` en todas y `{{dia}}` ("mañana" o "el lunes") solo en la primera. Botón de URL fija "Ver mi pedido" a `https://www.fylmoda.com.ar/nj/dashboard?tab=active-order`.
+
+**Criterio operativo sin confirmar:** no desarmar el pedido hasta la mañana siguiente al segundo aviso.
+
+## Respuestas fuera de horario
+
+Las contesta el bot, que se prepara aparte (su código no está en este repositorio). Consulta `fn_wa_aviso_pedido_vigente(telefono)`. No encender los avisos antes de publicar ese cambio.
 
 ## Orden de publicación
 
@@ -28,7 +35,7 @@ Plantillas a cargar: `pedido_por_vencer_fati`, `pedido_por_vencer_ani`, `pedido_
 2. NJ, siguiendo `docs/15_PRODUCCION_NJ_ACTUAL.md`. Va después de 438: el botón Desarmar llama a `rpc_admin_dismantle_order`.
 3. Migración 439 (queda apagada).
 4. `wa-dispatch`. Va después de 439.
-5. Plantillas en las dos líneas y espera de la aprobación de Meta.
+5. Seis plantillas (tres por línea), con los textos aprobados por Gonzalo, y espera de la aprobación de Meta. Bot publicado.
 6. `modo = 'prueba'` con el teléfono de Gonzalo en `telefonos_prueba`.
 7. `modo = 'live'`.
 

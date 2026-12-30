@@ -115,7 +115,7 @@ El equipo puede hablar de un pedido “apartado” o “en espera” según su c
 ### Cierre
 
 - `rpc_close_order` rechaza pedidos vencidos o con ítems `reserved`, `waiting` o `awaiting_apartado`.
-- **PREPARADO, SIN APLICAR (438):** el pedido con envío se puede cerrar hasta 24 h después de `dismantle_at` (la misma gracia del cron). El límite vive en `fn_order_close_limit_at` y su espejo `getOrderCloseLimitMs`. El retiro diferido sigue sin gracia.
+- **PREPARADO, SIN APLICAR (438):** el pedido con envío se puede cerrar hasta el mediodía del día hábil siguiente al último aviso, y el cron lo pasa a `expired` en ese mismo momento. El límite vive en `fn_order_close_limit_at`. El retiro diferido sigue sin gracia.
 - No vuelve a descontar stock.
 - **TÉCNICA VERIFICADA:** resuelve pago configurado en software: COD (SEDE/MyM/Expreso Norte) a `Contra Reembolso`, resto a `Pagado`, salvo método explícito no pendiente. No convertir Expreso Norte ni el fallback de Andreani en política comercial confirmada.
 - Encola avisos administrativos del pedido cerrado.

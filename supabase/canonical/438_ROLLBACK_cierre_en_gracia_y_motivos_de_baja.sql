@@ -22,5 +22,6 @@ SELECT pg_temp.reemplazar('public.rpc_orders_daily_maintenance()',
   $q$now() >= o.dismantle_at + interval '24 hours')$q$);
 DROP FUNCTION public.rpc_admin_dismantle_order(uuid, text, text);
 DROP FUNCTION public.fn_order_close_limit_at(uuid);
+DROP FUNCTION public.fn_order_grace_notice_day(date);
 NOTIFY pgrst, 'reload schema';
 COMMIT;

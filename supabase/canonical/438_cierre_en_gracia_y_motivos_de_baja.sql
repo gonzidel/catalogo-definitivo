@@ -1,9 +1,11 @@
 -- 438 — Cierre durante la gracia, retiro común con cierre pedido, feriado 1/1/2027 y motivos de baja.
 --
 -- 1) rpc_close_order y rpc_customer_request_close rechazaban ("Pedido vencido") desde dismantle_at, aunque el
---    pedido sigue vivo 24 h más y la web le dice a la clienta que todavía puede cerrarlo.
+--    pedido sigue vivo después y la web le dice a la clienta que todavía puede cerrarlo.
+--    La gracia pasa de 24 h a "el mediodía del día hábil siguiente al último aviso": el aviso sale a las 10 de la
+--    mañana posterior al plazo, y con 24 h quien contestaba después de las 17 ya no llegaba.
 -- 2) rpc_orders_daily_maintenance vencía pedidos de retiro común en los que la clienta ya había pedido cerrar.
--- 3) El límite queda en un solo lugar: fn_order_close_limit_at. Espejo en NJ: getOrderCloseLimitMs.
+-- 3) El límite queda en un solo lugar: fn_order_close_limit_at.
 -- 4) rpc_admin_dismantle_order desarma con motivo. El pedido se borra; el motivo queda en order_dismantle_reasons.
 --    rpc_cancel_order_full no cambia (la sigue usando el panel anterior, sin motivo).
 --
@@ -11,6 +13,20 @@
 -- no aparece exactamente una vez, la migración aborta entera en vez de pisar un cambio ajeno.
 
 BEGIN;
+
+-- Primer día después del plazo en que el equipo atiende (lunes a sábado, no feriado): ahí sale el último aviso.
+CREATE OR REPLACE FUNCTION public.fn_order_grace_notice_day(p_deadline_day date)
+RETURNS date
+LANGUAGE sql
+STABLE SECURITY DEFINER
+SET search_path TO 'public', 'pg_catalog'
+AS $$
+  SELECT min(d)::date
+  FROM generate_series(p_deadline_day + 1, p_deadline_day + 30, interval '1 day') d
+  WHERE extract(isodow FROM d) < 7
+    AND NOT EXISTS (SELECT 1 FROM public.order_deadline_holidays h WHERE h.holiday_date = d::date);
+$$;
+REVOKE ALL ON FUNCTION public.fn_order_grace_notice_day(date) FROM PUBLIC, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION public.fn_order_close_limit_at(p_order_id uuid)
 RETURNS timestamptz
@@ -24,7 +40,9 @@ AS $$
     -- Retiro común con el cierre ya pedido: espera que la clienta pase; lo resuelve el equipo.
     WHEN lower(trim(coalesce(t.name, ''))) IN ('retira local', 'retiro de local')
       AND coalesce(o.notes, '') ~ '"customer_requested_close"\s*:\s*true' THEN 'infinity'::timestamptz
-    ELSE o.dismantle_at + interval '24 hours'
+    ELSE (public.fn_next_business_day(public.fn_order_grace_notice_day(
+            (o.dismantle_at AT TIME ZONE 'America/Argentina/Buenos_Aires')::date) + 1) + time '12:00')
+         AT TIME ZONE 'America/Argentina/Buenos_Aires'
   END
   FROM public.orders o
   LEFT JOIN public.transports t ON t.id = o.transport_id

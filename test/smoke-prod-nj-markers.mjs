@@ -429,6 +429,19 @@ const MARKERS = [
     expect: "isOwnManufactureVariant",
     admin: true,
   },
+  {
+    name: "Talles en las tarjetas del catálogo",
+    path: "/Calzado",
+    kind: "html",
+    expect: "card-footer-size__label",
+  },
+  {
+    name: "Landings de Firebase con mínimo 1 (publicar Firebase antes que la web)",
+    path: "/revendedoras",
+    kind: "html",
+    expect: '"stat-label">producto mínimo de compra',
+    admin: true,
+  },
 ];
 
 async function check(marker) {

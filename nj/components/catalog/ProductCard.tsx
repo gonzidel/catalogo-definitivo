@@ -7,6 +7,7 @@ import { resolveImageSrc } from "@/lib/cloudinary";
 import { formatARS, colorDetailHasImage } from "@/lib/utils/catalog";
 import { pickDisplayColorDetail } from "@/lib/utils/catalog-variant-enrich";
 import { getColorEffectivePrice } from "@/lib/utils/variant-price";
+import { formatCardSizes } from "@/lib/utils/card-sizes";
 import type { ColorDetail, GroupedProduct } from "@/types/catalog";
 
 interface ProductCardProps {
@@ -115,6 +116,7 @@ export default function ProductCard({
     if (idx <= 0) return list;
     return [list[idx], ...list.filter((_, i) => i !== idx)];
   }, [product.DetalleColor, activeColor]);
+  const sizesLabel = formatCardSizes(activeDetail?.talles ?? []);
   const visible = colors.slice(0, 3);
   const overflow = colors.length - 3;
 
@@ -216,7 +218,11 @@ export default function ProductCard({
             )}
           </div>
         </div>
-        <div className="card-footer-size" data-articulo={product.Articulo} />
+        {sizesLabel && !showSinStock && (
+          <div className="card-footer-size" data-articulo={product.Articulo}>
+            <span className="card-footer-size__label">Talles</span> {sizesLabel}
+          </div>
+        )}
       </div>
     </Link>
   );

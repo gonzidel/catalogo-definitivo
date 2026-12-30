@@ -2,6 +2,18 @@
 -- Deja order_price_locks y sus filas: no se borran datos y sin el trigger ni la
 -- función nueva nadie las lee. Para borrarla: DROP TABLE public.order_price_locks;
 
+BEGIN;
+
+DO $guard$
+BEGIN
+  IF (SELECT md5(regexp_replace(prosrc, '\s+', '', 'g')) FROM pg_proc
+      WHERE oid = 'public.fn_order_promo_discount(uuid)'::regprocedure) <> 'c860de7f02f1dcbec124a7084b8c3e4f'
+  THEN
+    RAISE EXCEPTION 'rollback 438: fn_order_promo_discount ya no es la de 438; no la piso';
+  END IF;
+END;
+$guard$;
+
 DROP TRIGGER IF EXISTS trg_orders_a_price_lock ON public.orders;
 DROP FUNCTION IF EXISTS public.trg_orders_price_lock();
 
@@ -130,3 +142,5 @@ $function$
 ;
 
 DROP FUNCTION IF EXISTS public.fn_current_promo_rules();
+
+COMMIT;

@@ -3,7 +3,6 @@
 import { useEffect } from "react";
 import { create } from "zustand";
 import {
-  getPriceLock,
   needsRealTotal,
   resolveOrderAmounts,
   type OrderAmounts,
@@ -18,7 +17,6 @@ interface Entry {
   stamp: string;
   realTotal?: number | null;
   paymentConfirmed?: boolean;
-  chargedTotal?: number | null;
 }
 
 interface OrderAmountsState {
@@ -43,8 +41,8 @@ function stampOf(order: OrderWithAmounts): string {
 export const useOrderAmountsStore = create<OrderAmountsState>((set, get) => ({
   byId: {},
   request: (order) => {
-    // Los abiertos usan el total guardado: no hace falta consultar nada.
-    if (!needsRealTotal(order) && !getPriceLock(order)) return;
+    // Abiertos, enviados y cobrados usan el total guardado: no hace falta consultar nada.
+    if (!needsRealTotal(order)) return;
     const stamp = stampOf(order);
     const current = get().byId[order.id];
     if (current?.stamp === stamp && current.realTotal !== null) return;

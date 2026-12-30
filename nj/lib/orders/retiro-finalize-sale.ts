@@ -829,7 +829,7 @@ export async function finalizeRetiroOrderSale(
 
   const availableCredit = await fetchAvailableCredit(supabase, publicSalesCustomerId);
 
-  const promo = await loadOrderPromoPricing(supabase, billableItems(order));
+  const promo = await loadOrderPromoPricing(supabase, order.id, billableItems(order));
 
   const { items, totals } = buildSaleItems(order, surchargePct, availableCredit, promo);
 

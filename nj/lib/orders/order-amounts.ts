@@ -30,8 +30,6 @@ export interface OrderAmountsEvidence {
   realTotal?: number | null;
   /** Pago confirmado en el panel de Pagos (admin_order_payment_pending). */
   paymentConfirmed?: boolean;
-  /** Lo registrado al cobrar/enviar (migración 437, si está aplicada). */
-  chargedTotal?: number | null;
 }
 
 export interface OrderAmounts {
@@ -56,7 +54,7 @@ export function getPriceLock(
   const status = normalizeStatus(order.status);
   if (status === "sent" || status === "devolución") return "enviado";
   if (order.invoice_status === "approved") return "facturado";
-  if (evidence.chargedTotal != null || evidence.paymentConfirmed) return "cobrado";
+  if (evidence.paymentConfirmed) return "cobrado";
   if (parseOrderNotesObject(order.notes).local_pickup_fulfilled_at) return "cobrado";
   return null;
 }
@@ -84,17 +82,6 @@ export function resolveOrderAmounts(
     unverified,
     warning,
   });
-
-  if (lock) {
-    if (evidence.chargedTotal == null) return amounts(stored, null);
-    const charged = floorOrderTotalAr(evidence.chargedTotal);
-    return amounts(
-      charged,
-      charged === stored
-        ? null
-        : `El pedido se modificó después: ahora figura ${formatPriceAr(stored)}.`
-    );
-  }
 
   if (!needsRealTotal(order, evidence)) return amounts(stored, null);
 

@@ -65,7 +65,7 @@ export default function RetiroCloseModal({
     const billable = (order.order_items || []).filter(
       (item) => !isCancelledOrderItem(item) && !isMissingOrderItem(item)
     );
-    loadOrderPromoPricing(getSupabaseBrowserClient(), billable)
+    loadOrderPromoPricing(getSupabaseBrowserClient(), order.id, billable)
       .then((pricing) => {
         if (!cancelled) setPromo(pricing);
       })

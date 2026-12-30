@@ -9,6 +9,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { floorOrderTotalAr, formatPriceAr, parseOrderNotesObject } from "@/lib/orders/domain";
 import { getPriceLock, type PriceLock } from "@/lib/orders/order-amounts";
 import { loadOrderAmountsEvidence } from "@/lib/orders/order-amounts-loader";
+import { loadOrderCloseLock } from "@/lib/orders/order-promo-pricing";
 
 const CORREO_KIND = "customer_closed_correo";
 const TIMEOUT_MS = 12_000;
@@ -167,7 +168,7 @@ export function evaluateClosedNotice(
 }
 
 /**
- * fn_order_promo_discount solo mira promos activas hoy: si una se desactivó o se
+ * Sin SQL 438, fn_order_promo_discount solo mira promos activas hoy: si una se desactivó o se
  * editó después del cierre, el total real sube solo. Una promo borrada no deja
  * rastro y no se puede detectar acá.
  */
@@ -234,9 +235,7 @@ async function loadAndEvaluate(
   const lock = getPriceLock(order.data, evidence);
   const evaluation = evaluateClosedNotice(notice, {
     status: order.data.status,
-    cardTotal:
-      evidence.chargedTotal ??
-      (order.data.total_amount == null ? null : Number(order.data.total_amount)),
+    cardTotal: order.data.total_amount == null ? null : Number(order.data.total_amount),
     notes: order.data.notes,
     correoShippingCost: order.data.correo_shipping_cost,
     canonicalTotal: evidence.realTotal ?? null,
@@ -246,6 +245,8 @@ async function loadAndEvaluate(
   if (!evaluation.ok || lock || !evaluation.productsWentUp) return evaluation;
 
   try {
+    // Con el precio fijado al cierre (SQL 438) una promo no puede haber subido el total.
+    if (await loadOrderCloseLock(supabase, orderId)) return evaluation;
     const since = order.data.closed_at || notice.createdAt;
     if (await promosChangedSince(supabase, orderId, since)) {
       evaluation.warnings.push(

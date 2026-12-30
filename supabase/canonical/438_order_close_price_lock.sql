@@ -13,6 +13,21 @@
 --
 -- Rollback: 438_ROLLBACK_order_close_price_lock.sql
 
+BEGIN;
+
+-- No pisar cambios ajenos: parte de la definición desplegada verificada el
+-- 2026-12-30 12:22 ART. Si alguien la cambió después, aborta sin tocar nada.
+DO $guard$
+BEGIN
+  IF (SELECT md5(regexp_replace(prosrc, '\s+', '', 'g')) FROM pg_proc
+      WHERE oid = 'public.fn_order_promo_discount(uuid)'::regprocedure)
+     NOT IN ('85e1b2b4dea7e32ca2acda13ff002c09', 'c860de7f02f1dcbec124a7084b8c3e4f')
+  THEN
+    RAISE EXCEPTION '438: fn_order_promo_discount cambió en la base; comparar con pg_get_functiondef antes de aplicar';
+  END IF;
+END;
+$guard$;
+
 CREATE TABLE IF NOT EXISTS public.order_price_locks (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   order_id uuid NOT NULL REFERENCES public.orders(id) ON DELETE CASCADE,
@@ -251,3 +266,5 @@ CREATE TRIGGER trg_orders_a_price_lock
   AFTER INSERT OR UPDATE OF status ON public.orders
   FOR EACH ROW
   EXECUTE FUNCTION public.trg_orders_price_lock();
+
+COMMIT;

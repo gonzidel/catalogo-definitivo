@@ -13,7 +13,10 @@ import { createDb, createOrder, read, totals } from "./helpers/order-totals-db.m
 const SQL_438 = read("supabase/canonical/438_order_close_price_lock.sql");
 const ROLLBACK_438 = read("supabase/canonical/438_ROLLBACK_order_close_price_lock.sql");
 
+const BACKFILL = read("supabase/canonical/438b_lock_existing_closed_orders.sql");
 const PROMO = "00000000-0000-0000-0000-000000000a01";
+/** La promo activa que 438b exige sin cambios. */
+const PROD_PROMO = "3a4a995d-4d8a-4589-a55d-026a4c68b623";
 
 /** A60607: 19 unidades de $16.000 en promo 2x$24.000 + $61.800 fuera de promo = $293.800. */
 const A60607_LINES = [
@@ -198,5 +201,61 @@ test("rollback: vuelve el cálculo con las promos de hoy y conserva las filas", 
   await recalc(db, orderId);
   assert.equal((await totals(db, orderId)).stored, 42000);
   assert.equal((await activeLocks(db, orderId)).length, 1);
+  await db.close();
+});
+
+/** Pedido cerrado antes de 438: sin lock, con la promo de producción. */
+async function closedBeforeMigration(db, orderNumber) {
+  await db.query(
+    `INSERT INTO public.promotions (id, promo_type, fixed_amount, start_date, end_date, status, updated_at)
+     VALUES ($1, '2xMonto', 24000, current_date - 10, current_date + 10, 'active', '2026-12-19 14:38:25+00')`,
+    [PROD_PROMO]
+  );
+  const order = await createOrder(db, { lines: A60607_LINES });
+  await db.query(
+    `INSERT INTO public.promotion_items (promotion_id, variant_id)
+     SELECT $1, variant_id FROM public.order_items WHERE order_id = $2 AND product_name LIKE 'PR%'`,
+    [PROD_PROMO, order.orderId]
+  );
+  await db.query(
+    "UPDATE public.orders SET order_number = $2, status = 'closed', closed_at = now() WHERE id = $1",
+    [order.orderId, orderNumber]
+  );
+  await db.query("UPDATE public.orders SET total_amount = 0 WHERE id = $1", [order.orderId]);
+  await db.exec(SQL_438);
+  return order;
+}
+
+test("438b fija los cerrados existentes en el valor aprobado (A60607 $293.800)", async () => {
+  const db = await createDb({ with436: true });
+  const { orderId } = await closedBeforeMigration(db, "A60607");
+  assert.equal((await activeLocks(db, orderId)).length, 0);
+  await db.exec(BACKFILL);
+  assert.equal(Number((await activeLocks(db, orderId))[0].total_at_lock), 293800);
+  await db.query("UPDATE public.promotions SET status = 'inactive'");
+  await recalc(db, orderId);
+  assert.equal((await totals(db, orderId)).stored, 293800);
+  await db.close();
+});
+
+test("438b no fija nada si un total ya no da lo aprobado", async () => {
+  const db = await createDb({ with436: true });
+  const { orderId } = await closedBeforeMigration(db, "A60694");
+  await assert.rejects(db.exec(BACKFILL), /totales distintos de lo aprobado/);
+  await db.exec("ROLLBACK");
+  assert.equal((await activeLocks(db, orderId)).length, 0);
+  await db.close();
+});
+
+test("438 aborta sin tocar nada si la función desplegada cambió", async () => {
+  const db = await createDb({ with436: true });
+  await db.exec(
+    `CREATE OR REPLACE FUNCTION public.fn_order_promo_discount(p_order_id uuid)
+     RETURNS numeric LANGUAGE sql STABLE AS $$ SELECT 0::numeric $$`
+  );
+  await assert.rejects(db.exec(SQL_438), /cambió en la base/);
+  await db.exec("ROLLBACK");
+  const { rows } = await db.query("SELECT to_regclass('public.order_price_locks') AS t");
+  assert.equal(rows[0].t, null);
   await db.close();
 });

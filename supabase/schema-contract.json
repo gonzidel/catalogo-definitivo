@@ -34,6 +34,10 @@
   ],
   "functions": [
     {
+      "signature": "public.rpc_closed_order_products_total(uuid)",
+      "why": "Total real para avisos de cierre, /orders y retiro (383, aplicada). Sin ella no se puede copiar el aviso."
+    },
+    {
       "signature": "public.rpc_mark_order_item_waiting_source(uuid,text,uuid)",
       "why": "Marcar espera / pregunta al local desde /orders."
     },

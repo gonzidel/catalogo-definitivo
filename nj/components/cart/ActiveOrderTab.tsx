@@ -2623,9 +2623,20 @@ export default function ActiveOrderTab({
 
         {/* Sin esto muchas creen que el pedido ya está hecho y se vence sin cerrarlo. */}
         {showCloseButton && canSend && !isExpired && !isClosed && !hideDeadlineUntilApartado && !warnSoon && (
-          <p className="active-order-header__sub active-order-header__sub--detail">
-            Todavía no lo preparamos. Cuando termines de sumar productos, tocá <strong>Cerrar pedido</strong>.
-          </p>
+          <>
+            <p className="active-order-header__sub active-order-header__sub--detail">
+              Todavía no lo preparamos. Cuando termines de sumar productos, cerralo.
+            </p>
+            {/* Mismo paso que el botón de abajo: abre la confirmación, no cierra directo. */}
+            <button
+              type="button"
+              onClick={handleSendCtaClick}
+              disabled={sending}
+              className="active-order-header__close-btn"
+            >
+              {sending ? "Cerrando..." : "Cerrar pedido"}
+            </button>
+          </>
         )}
 
         {isLocalDeferredReady && (

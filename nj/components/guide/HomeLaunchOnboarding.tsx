@@ -9,6 +9,12 @@ import {
 } from "@/lib/guide/launch-onboarding";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
+/**
+ * El recorrido fue de lanzamiento y tapaba el inicio en la primera visita.
+ * Ya no se abre solo; sigue disponible con ?novedades=1.
+ */
+const AUTO_OPEN_ENABLED = false;
+
 const SLIDES = [
   {
     title: "Ahora podés hacer tu pedido cuando quieras",
@@ -48,6 +54,7 @@ export default function HomeLaunchOnboarding() {
 
     async function maybeOpen() {
       if (!shouldForceOpen) {
+        if (!AUTO_OPEN_ENABLED) return;
         try {
           const supabase = getSupabaseBrowserClient();
           const { data } = await supabase.auth.getSession();

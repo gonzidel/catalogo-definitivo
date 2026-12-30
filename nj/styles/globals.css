@@ -475,113 +475,6 @@ html[data-exp="full"] .exp-catalog-only {
   background: #ccc;
 }
 
-/* ── Buscador: pulso + globito de aviso "nuevo buscador" ─────────────────── */
-
-/* Capa transparente que se queda con el toque. Si no, al cerrar el aviso
-   el click sigue y abre la categoría que queda debajo (por ejemplo lencería). */
-.search-hint-shield {
-  position: fixed;
-  inset: 0;
-  z-index: 11930;
-  background: transparent;
-  touch-action: manipulation;
-}
-
-/* Capa oscura de toda la pantalla con un "agujero" recortado (box-shadow
-   gigante) exactamente sobre la barra de busqueda + el aviso, para que
-   el resto del inicio quede atenuado y resalten solo esos dos elementos.
-   No recibe toques: los agarra el shield, o la barra si está encima. */
-.search-hint-spotlight {
-  position: fixed;
-  z-index: 11940;
-  border-radius: 22px;
-  box-shadow: 0 0 0 9999px rgba(12, 9, 7, 0.66);
-  pointer-events: none;
-}
-
-.search-bar-inner--hint {
-  z-index: 11950;
-}
-
-@keyframes fyl-hint-ring {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(205, 132, 77, 0.5); }
-  50% { box-shadow: 0 0 0 6px rgba(205, 132, 77, 0); }
-}
-
-.search-bar__field--hint {
-  border-color: #CD844D;
-  animation: fyl-hint-ring 1.8s ease-in-out infinite;
-}
-
-@keyframes fyl-hint-float-pulse {
-  0%, 100% { transform: translateX(-50%) scale(1); }
-  50% { transform: translateX(-50%) scale(1.04); }
-}
-
-.search-hint-float {
-  position: absolute;
-  top: calc(100% + 16px);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 11950;
-  width: max-content;
-  max-width: 220px;
-  background: #fff;
-  border-radius: 16px;
-  padding: 10px 26px 11px 14px;
-  box-shadow:
-    0 0 0 2px rgba(205, 132, 77, 0.95),
-    0 0 26px 7px rgba(205, 132, 77, 0.55),
-    0 14px 32px rgba(0, 0, 0, 0.3);
-  text-align: left;
-  animation: fyl-hint-float-pulse 1.8s ease-in-out infinite;
-}
-
-.search-hint-float__arrow {
-  position: absolute;
-  top: -24px;
-  left: 20px;
-  width: 26px;
-  height: 24px;
-  color: #CD844D;
-}
-
-.search-hint-float__close {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: #f0f0f0;
-  color: #999;
-  cursor: pointer;
-}
-
-.search-hint-float__title {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.25;
-  color: #222;
-}
-
-.search-hint-float__example {
-  margin: 3px 0 0;
-  font-size: 12px;
-  color: #999;
-}
-
-.search-hint-float__example strong {
-  color: #CD844D;
-  font-weight: 700;
-}
-
 .search-suggest {
   position: absolute;
   top: calc(100% + 6px);
@@ -5060,6 +4953,31 @@ html[data-exp="full"] .exp-catalog-only {
   font-size: 11.5px;
   margin-top: 4px;
   line-height: 1.35;
+}
+
+.active-order-header__close-btn {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  margin-top: 10px;
+  padding: 10px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: #fff;
+  color: #8a4b1f;
+  font-family: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.active-order-header__close-btn:active {
+  background: #fbeee2;
+}
+
+.active-order-header__close-btn:disabled {
+  opacity: 0.7;
+  cursor: default;
 }
 
 .active-order-header__loading-pill--prep {
@@ -12476,9 +12394,4 @@ body.modal-open nextjs-portal {
 .card .card-footer-size__label {
   font-weight: 400;
   color: #75695f;
-}
-
-/* La barra «Agregar al carrito» es fija: que no tape la última fila elegida. */
-.pdp-qty-list {
-  scroll-margin-bottom: calc(150px + env(safe-area-inset-bottom, 0px));
 }

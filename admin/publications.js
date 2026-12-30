@@ -313,34 +313,19 @@ function refreshProductCardSelectionUI(productId, color) {
   }
 }
 
-/** Catálogo público en producción. PDP: …/catalogo#/pdp/<SKU> */
-const FYL_CATALOG_PUBLIC_WEB_BASE = "https://fylmoda.com.ar/catalogo#";
+/** Web pública. Ficha: /producto/<artículo>?color=<color>. Promos 2x: /ofertas/promo/<id>. */
+const FYL_PUBLIC_WEB_ORIGIN = "https://www.fylmoda.com.ar";
 
-function extractPdpSkuFromPublicationItem(item) {
-  const variants = Array.isArray(item?.variants) ? item.variants : [];
-
-  // 1) SKU base de la variante (calzado y casos legacy).
-  const variantSku = variants
-    .map(v => String(v?.sku || "").trim())
-    .find(Boolean);
-  if (variantSku) return variantSku;
-
-  // 2) Fallback: SKU por talle desde variant_sizes (ropa/otros).
-  for (const variant of variants) {
-    const sizeSku = (Array.isArray(variant?.sizes) ? variant.sizes : [])
-      .map(s => String(s?.sku || "").trim())
-      .find(Boolean);
-    if (sizeSku) return sizeSku;
-  }
-
-  return "";
-}
-
-/** URL al PDP del primer SKU de la variante (color) para pegar en Sheets como hipervínculo. */
-function buildFylCatalogPdpUrlFromPublicationItem(item) {
-  const sku = extractPdpSkuFromPublicationItem(item);
-  if (!sku) return "";
-  return `${FYL_CATALOG_PUBLIC_WEB_BASE}/pdp/${encodeURIComponent(sku)}`;
+/**
+ * URL de la ficha del producto (abre en ese color) para pegar en Sheets.
+ * El artículo es `products.name`, el mismo valor que usa la web en `/producto/<artículo>`.
+ */
+function buildPublicProductUrl(item) {
+  const articulo = String(item?.productName ?? "").trim();
+  if (!articulo) return "";
+  const color = String(item?.color ?? "").trim();
+  const query = color ? `?color=${encodeURIComponent(color)}` : "";
+  return `${FYL_PUBLIC_WEB_ORIGIN}/producto/${encodeURIComponent(articulo)}${query}`;
 }
 
 // Programados por día (lunes, martes, miercoles, jueves, viernes, sabado)
@@ -3099,9 +3084,6 @@ const PUBLICATION_EXPORT_HEADERS = [
   "URL WEB",
 ];
 
-/** Catálogo público NJ (promos 2x viven en /ofertas/promo/:id). */
-const FYL_PUBLIC_WEB_ORIGIN = "https://www.fylmoda.com.ar";
-
 function formatPromoTitle(promo) {
   if (!promo) return "Promoción";
   if (promo.promo_type === "2x1") return "2x1";
@@ -3588,7 +3570,7 @@ async function buildPublicationExportRows(selection, offerSelection = selectedFo
       priceValue,
       descriptionCell,
       ...Array.from({ length: 12 }, (_, i) => allUrls[i] || ""),
-      buildFylCatalogPdpUrlFromPublicationItem(first),
+      buildPublicProductUrl(first),
     ];
 
     rowArrays.push(rowArray);

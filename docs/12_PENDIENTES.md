@@ -66,6 +66,8 @@ Estas preguntas siguen requiriendo respuesta humana o acceso productivo. Las res
 | PED-04 | IMPORTANTE | ¿Qué cadencia de avisos debe ser la política oficial: 3/2/1 días, 2/1 día, plazo cumplido, desarme final u otra combinación? |
 | PED-05 | IMPORTANTE | Pedidos de Retira Local diferido con todos los ítems `missing` (hoy A58763, A58863, A58941) no tienen `dismantle_at` ni `expires_at` y nunca vencen. La regla de 5 días (411) los excluye por decisión del dueño (2026-11-20). ¿Qué regla de vencimiento/eliminación les corresponde? |
 | PED-06 | IMPORTANTE | El modal "Archivar pedido vencido" afirma que el stock ya volvió al vencer y cuenta fuentes de ítems `missing` como unidades a sumar; ninguna de las dos cosas coincide con producción (ver nota Obsidian 76). Pendiente corregir texto y cálculo. |
+| PED-07 | CRÍTICA | La Edge `facturante-invoice` factura sumando `price_snapshot` por renglón: no resta promos, no suma extras ni baja a la decena. ¿Cómo debe repartirse el total del pedido en la factura? Ver `FYL-Obsidian/91`. |
+| PED-08 | IMPORTANTE | Las listas de envío de `admin/closed-orders` piden `orders.shipping_amount`, que no existe, y muestran el total guardado sin recalcular. Corregir la consulta. |
 
 ## Stock
 

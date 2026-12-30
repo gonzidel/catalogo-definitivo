@@ -1,12 +1,13 @@
 /**
- * TEMPORAL — Cyber Monday / mínimo 1
+ * MÍNIMO 1 — PERMANENTE desde el 2026-12-30 (decisión del dueño). NO APAGAR.
+ * Nació como promo de Cyber Monday; los nombres TEMP_* quedan por compatibilidad.
  *
- * Poner todos los flags en `false` y redeployar para volver al comportamiento
+ * Con todos los flags en `false` y un redeploy vuelve el comportamiento
  * original (mínimo 4, recomendados solo si falta mínimo, textos "4 productos",
  * banner COMPRA MÍNIMA con icono-carrito-x4).
  *
- * La regla CANÓNICA del negocio sigue siendo 4 productos surtidos
- * (docs/02_MODELO_NEGOCIO.md). Esto es EN EVALUACIÓN / temporal.
+ * Regla CANÓNICA: compra desde 1 producto, sin fecha de fin
+ * (docs/02_MODELO_NEGOCIO.md).
  */
 
 /** false = vuelve el mínimo 4 (salvo zona retiro local corto, que ya es 1). */

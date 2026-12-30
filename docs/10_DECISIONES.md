@@ -22,7 +22,8 @@ Este registro reconstruye decisiones a partir de código y documentación. Cuand
 | Mantener cron de WhatsApp separado de los flujos de pedido | EN EVALUACIÓN | `wa_outbox`, `wa-dispatch` | Desacoplar transacción y proveedor externo | 2026-09-23 |
 | Usar **FyL Moda** como nombre comercial vigente | CANÓNICA | Contexto + uso principal en producto | Reemplaza **FyL Calzados** salvo referencias históricas/técnicas | 2026-09-23 |
 | Orientar la web principalmente al mayorista B2B con surtido libre | CANÓNICA | Contexto + producto web | Permitir variedad sin grandes cantidades del mismo modelo | 2026-09-23 |
-| Exigir 4 productos surtidos en el pedido web normal | CANÓNICA | Contexto + UI Next | Mínimo comercial mayorista | 2026-09-23 |
+| Vender en la web desde 1 producto, sin fecha de fin | CANÓNICA | Dueño | Reemplaza el mínimo de 4 productos surtidos | 2026-12-30 |
+| Exigir 4 productos surtidos en el pedido web normal | HISTÓRICA (reemplazada el 2026-12-30) | Contexto + UI Next | Mínimo comercial mayorista | 2026-09-23 |
 | Excluir `local_deferred_pickup` del mínimo general | NEGOCIO CONFIRMADO | Contexto; implementación acoplada a zona | Regla específica de la modalidad | 2026-09-23 |
 | No descontar/reservar inmediatamente en `local_deferred_pickup` | CANÓNICA | Contexto + migraciones 309/335 | El local confirma físicamente antes de apartar | 2026-09-23 |
 | Dar 36 horas para retirar desde que el pedido local se comunica listo | CANÓNICA | Contexto + implementación parcial de plazo corto | Limitar la reserva posterior a la preparación | 2026-09-23 |

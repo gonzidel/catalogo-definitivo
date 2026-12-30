@@ -6,7 +6,7 @@
 
 | Tema | Clasificación actual | Resultado documental |
 |---|---|---|
-| Mínimo web | CANÓNICA: 4 productos surtidos | Regla resuelta; copys de “4 pares/por modelo” siguen en código como contradicción pendiente |
+| Mínimo web | CANÓNICA: desde 1 producto (2026-12-30) | Regla resuelta; copys de “4 pares/por modelo” siguen en código como contradicción pendiente |
 | Mínimo de local físico | NEGOCIO CONFIRMADO: referencia de 3 pares | Separado de la web; no trasladar a software |
 | Excepción de mínimo | NEGOCIO CONFIRMADO: solo `local_deferred_pickup` | Regla resuelta; acoplamiento técnico a ubicación sigue abierto |
 | Estados `picked`/`waiting` | TÉCNICA VERIFICADA: estados de ítem/columnas derivadas | Contradicción documental resuelta |
@@ -75,7 +75,9 @@ Estado: Regla documental resuelta; contradicción de copy todavía abierta
 Fuente: Contexto confirmado por responsable frente a metadata/`llms.txt`  
 Última revisión: 2026-09-23
 
-La regla comercial confirmada es **4 productos surtidos** para la compra web normal. La UI Next habla de 4 unidades combinables, pero otros textos dicen "desde 4 pares" y `catalogo1/public/llms.txt` afirma "4 pares por modelo". Esta última formulación contradice directamente la propuesta de surtido libre y puede inducir a clientes o agentes a una regla equivocada.
+**Actualización 2026-12-30:** la regla pasó a ser **desde 1 producto**, sin fecha de fin. Las páginas de venta por mayor de la raíz del repo (`revendedoras.html`, `*-por-mayor.html`, `quienes-somos.html`) se corrigen en `feat/desde-1-producto-permanente`; hay que publicarlas con Firebase. Lo que sigue describe el estado anterior.
+
+La regla comercial confirmada era **4 productos surtidos** para la compra web normal. La UI Next habla de 4 unidades combinables, pero otros textos dicen "desde 4 pares" y `catalogo1/public/llms.txt` afirma "4 pares por modelo". Esta última formulación contradice directamente la propuesta de surtido libre y puede inducir a clientes o agentes a una regla equivocada.
 
 ### Excepción de mínimo en retiro diferido
 

@@ -1,5 +1,7 @@
 # Temporal: mínimo 1 + Cyber Monday (NJ)
 
+**Actualización 2026-12-30:** el dueño decidió mantenerlo indefinidamente. Comprar desde 1 producto es la regla CANÓNICA (`docs/02_MODELO_NEGOCIO.md`) y los flags no se apagan. Lo que sigue queda como historia.
+
 **Actualización 2026-11-26:** la promo (mínimo 1) sigue vigente pero ya no es Cyber Monday. La etiqueta del banner pasó de `CYBER MONDAY` a `PROMO` (`TEMP_CYBER_BANNER_COPY.label`); el resto del copy y el ícono no cambiaron. Los nombres internos (`TEMP_CYBER_BANNER`, clases `--cyber`) se conservan para no tocar CSS ni flags.
 
 **Actualización 2026-12-26 (rama `feat/banner-desde-1-producto`, sin publicar):** el banner deja el estilo Cyber Monday y pasa a los colores de FyL (`info-banner-top--promo`, imagen `promo-bolsa.webp`). `/como-comprar` abre con la misma promesa del banner y el botón "Elegir productos". Los textos con mínimo siguen saliendo de `temp-order-min.ts`: con los flags en `false` vuelven a 4 productos.

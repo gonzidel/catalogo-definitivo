@@ -70,7 +70,7 @@ Fuente: Contexto confirmado por responsable del negocio; coincidencia parcial co
 
 - **CANÓNICA:** en `local_deferred_pickup`, crear el pedido no descuenta ni reserva stock inmediatamente. El personal del local verifica físicamente y solo después confirma/aparta, marca listo y avisa.
 - **CANÓNICA:** antes de esa confirmación no se debe comunicar que el producto está reservado. Después de confirmar y comprometer físicamente el stock, puede comunicarse como reservado y listo para retirar.
-- **NEGOCIO CONFIRMADO:** si el pedido utiliza `local_deferred_pickup`, no aplica el mínimo general web de 4 productos. La ubicación puede habilitar la modalidad, pero no es la definición comercial de la excepción.
+- **NEGOCIO CONFIRMADO:** si el pedido utiliza `local_deferred_pickup`, no hay mínimo. Desde el 2026-12-30 el general de la web también es de 1 producto. La ubicación puede habilitar la modalidad, pero no es la definición comercial de la excepción.
 - **CANÓNICA:** una vez que un pedido de retiro local fue preparado y se comunicó como **listo para retirar**, el cliente dispone de **36 horas**. El plazo comienza con esa confirmación/comunicación, no con la creación del pedido.
 - **CANÓNICA:** cumplidas las 36 horas sin retiro, el pedido puede desarmarse y los productos dejan de mantenerse reservados para ese cliente.
 - **HISTÓRICA:** las referencias de 24 horas, 24–36 horas, 48 horas y frases como "hasta mañana 15:00" quedan reemplazadas por la regla de 36 horas para retiro local.

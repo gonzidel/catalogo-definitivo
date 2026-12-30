@@ -13,7 +13,7 @@ Fuente: Código y configuración
 - El catálogo muestra productos, colores, talles, precios, ofertas y promociones.
 - El flujo cliente no cobra en línea: carrito, pedido abierto y cierre son etapas distintas.
 - El cliente puede seguir agregando productos a un pedido abierto antes de cerrarlo.
-- La interfaz usa un mínimo general de 4 unidades para cerrar pedidos fuera de la zona de retiro especial.
+- La interfaz permite cerrar pedidos desde 1 unidad en todas las zonas (flags de `nj/lib/config/temp-order-min.ts`).
 - Hay entregas por transporte y retiro local. Algunos transportes se clasifican como contra reembolso.
 
 ### Precios y promociones
@@ -58,13 +58,13 @@ Fuente: Contexto confirmado por responsable del negocio
 
 ### Mínimos
 
-- **CANÓNICA:** compra web mayorista normal con mínimo de **4 productos surtidos**. Pueden ser productos, modelos, colores y talles diferentes; no significa 4 pares por modelo, 4 unidades del mismo producto ni 4 pares obligatoriamente.
+- **CANÓNICA (dueño, 2026-12-30):** compra web mayorista **desde 1 producto**, a precio mayorista y **sin fecha de fin**. Se combinan libremente modelos, colores, talles y categorías. Reemplaza el mínimo de 4 productos surtidos, vigente hasta la promo de noviembre de 2026.
 - **NEGOCIO CONFIRMADO:** local físico con referencia operativa actual de **3 pares**. Esta regla pertenece al canal físico y no debe trasladarse a la web.
-- **NEGOCIO CONFIRMADO:** si el pedido usa `local_deferred_pickup`, el mínimo general de 4 productos **no aplica**.
+- **NEGOCIO CONFIRMADO:** si el pedido usa `local_deferred_pickup`, tampoco hay mínimo (la excepción existía cuando el general era de 4).
 
-**TÉCNICA VERIFICADA:** Next.js usa `4` como mínimo normal y `1` para determinadas localidades de retiro corto. La ubicación puede decidir si la modalidad está disponible, pero no define la excepción comercial. El acoplamiento geográfico de `getOrderCloseMinimumUnits` está registrado en `11_PROBLEMAS_Y_FIXES.md`.
+**TÉCNICA VERIFICADA:** con `TEMP_MIN_ONE_ENABLED = true` el mínimo es `1` en todas las zonas. Con el flag apagado, Next.js usa `4` como mínimo normal y `1` para determinadas localidades de retiro corto. La ubicación puede decidir si la modalidad está disponible, pero no define la excepción comercial. El acoplamiento geográfico de `getOrderCloseMinimumUnits` está registrado en `11_PROBLEMAS_Y_FIXES.md`.
 
-**EN EVALUACIÓN / temporal (2026-11-03):** promo Cyber Monday en NJ baja el mínimo web a 1 producto vía flags en `nj/lib/config/temp-order-min.ts`. La regla CANÓNICA sigue siendo 4. Detalle y rollback: `docs/FYL-Obsidian/64-TEMP-MINIMO-1-CYBER-MONDAY-2026-11-03.md`.
+**HISTÓRICA:** el mínimo 1 nació como promo de Cyber Monday (2026-11-03), con flags en `nj/lib/config/temp-order-min.ts`. Desde el 2026-12-30 es la regla permanente: no apagar esos flags, aunque su nombre diga `TEMP`. Detalle: `docs/FYL-Obsidian/64-TEMP-MINIMO-1-CYBER-MONDAY-2026-11-03.md`.
 
 ### Envíos y pagos conocidos
 

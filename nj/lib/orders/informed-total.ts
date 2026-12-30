@@ -10,7 +10,12 @@ import {
   parseClosedNoticeAmounts,
   rewriteClosedNoticeAmounts,
 } from "@/lib/orders/closed-message-total";
-import type { OrderAmounts } from "@/lib/orders/order-amounts";
+import {
+  needsRealTotal,
+  resolveOrderAmounts,
+  type OrderAmounts,
+} from "@/lib/orders/order-amounts";
+import { loadOrderAmountsEvidence } from "@/lib/orders/order-amounts-loader";
 
 export const CLOSED_NOTICE_KINDS = [
   "customer_closed_cod",
@@ -97,6 +102,9 @@ export function evaluateInformedTotal(
   };
 }
 
+const NOTICE_COLUMNS =
+  "id, order_id, kind, message, customer_name, customer_phone, copied_at, dismissed_at, created_at";
+
 export async function loadClosedNotices(
   supabase: SupabaseClient,
   orderIds: string[]
@@ -105,9 +113,7 @@ export async function loadClosedNotices(
   for (let i = 0; i < orderIds.length; i += CHUNK) {
     const { data, error } = await supabase
       .from("admin_order_message_notifications")
-      .select(
-        "id, order_id, kind, message, customer_name, customer_phone, copied_at, dismissed_at, created_at"
-      )
+      .select(NOTICE_COLUMNS)
       .in("order_id", orderIds.slice(i, i + CHUNK))
       .in("kind", CLOSED_NOTICE_KINDS);
     if (error) return out;
@@ -118,6 +124,87 @@ export async function loadClosedNotices(
     }
   }
   return out;
+}
+
+export type FreshInformedTotal =
+  | { ok: false; reason: string }
+  | { ok: true; informed: InformedTotal | null };
+
+/**
+ * Antes de copiar desde la tarjeta: vuelve a leer el pedido, su total real y
+ * los avisos. Cambiar una promo no toca el pedido, así que lo cargado en la
+ * tarjeta puede haber quedado viejo. Si algo falla, no se entrega texto.
+ */
+export async function loadFreshInformedTotal(
+  supabase: SupabaseClient,
+  orderId: string
+): Promise<FreshInformedTotal> {
+  try {
+    const order = await supabase
+      .from("orders")
+      .select(
+        "id, status, total_amount, notes, correo_shipping_cost, payment_confirmed_at, invoice_status"
+      )
+      .eq("id", orderId)
+      .maybeSingle();
+    if (order.error) throw order.error;
+    if (!order.data) return { ok: false, reason: "No encontré el pedido." };
+    if (order.data.status !== "closed") {
+      return { ok: false, reason: "El pedido ya no está cerrado (se reabrió o se despachó)." };
+    }
+
+    const evidence = (await loadOrderAmountsEvidence(supabase, [order.data])).get(orderId) ?? {};
+    if (needsRealTotal(order.data, evidence)) {
+      // loadOrderAmountsEvidence deja null si la consulta del pago falló.
+      const confirmed = await supabase
+        .from("admin_order_payment_pending")
+        .select("order_id")
+        .eq("order_id", orderId)
+        .not("confirmed_at", "is", null);
+      if (confirmed.error) throw confirmed.error;
+      if (evidence.realTotal == null) {
+        return { ok: false, reason: "No pude calcular el total real. Revisá la conexión." };
+      }
+    }
+    const amounts = resolveOrderAmounts(order.data, evidence);
+    if (amounts.unverified) {
+      return { ok: false, reason: "No pude calcular el total real. Revisá la conexión." };
+    }
+
+    const notices = await supabase
+      .from("admin_order_message_notifications")
+      .select(NOTICE_COLUMNS)
+      .eq("order_id", orderId)
+      .in("kind", CLOSED_NOTICE_KINDS);
+    if (notices.error) throw notices.error;
+
+    return { ok: true, informed: evaluateInformedTotal((notices.data ?? []) as NoticeRow[], amounts) };
+  } catch {
+    return { ok: false, reason: "No pude calcular el total real. Revisá la conexión." };
+  }
+}
+
+export type InformedCopyDecision =
+  | { action: "copy"; text: string; template: NoticeRow }
+  | { action: "changed"; informed: InformedTotal | null }
+  | { action: "blocked"; reason: string };
+
+/** Qué hacer al tocar "Copiar aviso actualizado", con lo recién consultado. */
+export function decideInformedCopy(
+  shown: InformedTotal,
+  fresh: FreshInformedTotal
+): InformedCopyDecision {
+  if (!fresh.ok) return { action: "blocked", reason: fresh.reason };
+  const informed = fresh.informed;
+  if (!informed?.differs || !informed.updatedText) return { action: "changed", informed };
+  if (
+    informed.updatedText !== shown.updatedText ||
+    informed.current !== shown.current ||
+    informed.informed !== shown.informed
+  ) {
+    return { action: "changed", informed };
+  }
+  return { action: "copy", text: informed.updatedText, template: informed.template };
 }
 
 export interface InformedNoticeTarget {

@@ -1,8 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { formatPriceAr } from "@/lib/orders/domain";
-import { recordInformedNotice, type InformedTotal } from "@/lib/orders/informed-total";
+import {
+  decideInformedCopy,
+  loadFreshInformedTotal,
+  recordInformedNotice,
+  type InformedTotal,
+} from "@/lib/orders/informed-total";
 import { useOrderAmountsStore } from "@/lib/orders/order-amounts-store";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
@@ -17,14 +22,41 @@ export default function InformedTotalAlert({
   const invalidate = useOrderAmountsStore((s) => s.invalidate);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  // Lo recién consultado reemplaza lo que mostraba la tarjeta hasta que esta se recargue.
+  const [fresh, setFresh] = useState<InformedTotal | null>(null);
+  const shown = fresh ?? informed;
+
+  // Si la tarjeta se recarga con otros montos, vuelve a mandar lo que muestra.
+  useEffect(() => {
+    setFresh(null);
+  }, [informed.current, informed.informed, informed.updatedText]);
 
   const copy = async () => {
-    const { updatedText, template } = informed;
-    if (!updatedText) return;
+    if (!shown.updatedText) return;
     setBusy(true);
     setFeedback(null);
+    const decision = decideInformedCopy(
+      shown,
+      await loadFreshInformedTotal(getSupabaseBrowserClient(), orderId)
+    );
+    if (decision.action === "blocked") {
+      setFeedback(`No se copió nada. ${decision.reason}`);
+      setBusy(false);
+      return;
+    }
+    if (decision.action === "changed") {
+      if (decision.informed?.differs) {
+        setFresh(decision.informed);
+        setFeedback("El total cambió recién. Revisalo y tocá de nuevo.");
+      } else {
+        setFeedback("El total ya coincide con el último aviso. No hace falta copiar.");
+      }
+      invalidate(orderId);
+      setBusy(false);
+      return;
+    }
     try {
-      await navigator.clipboard.writeText(updatedText);
+      await navigator.clipboard.writeText(decision.text);
     } catch {
       setFeedback("No se pudo copiar. Tocá de nuevo.");
       setBusy(false);
@@ -35,11 +67,11 @@ export default function InformedTotalAlert({
         getSupabaseBrowserClient(),
         {
           orderId,
-          kind: template.kind,
-          customerName: template.customer_name,
-          phone: template.customer_phone,
+          kind: decision.template.kind,
+          customerName: decision.template.customer_name,
+          phone: decision.template.customer_phone,
         },
-        updatedText
+        decision.text
       );
       invalidate(orderId);
     } catch {
@@ -52,12 +84,12 @@ export default function InformedTotalAlert({
     <div className="order-amounts__informed" role="alert">
       <strong>El total cambió desde el último aviso</strong>
       <span>
-        Informado: <strong>{formatPriceAr(informed.informed)}</strong>
+        Informado: <strong>{formatPriceAr(shown.informed)}</strong>
       </span>
       <span>
-        Actual: <strong>{formatPriceAr(informed.current)}</strong>
+        Actual: <strong>{formatPriceAr(shown.current)}</strong>
       </span>
-      {informed.updatedText ? (
+      {shown.updatedText ? (
         <button
           type="button"
           className="order-card__btn order-card__btn--primary order-amounts__copy"

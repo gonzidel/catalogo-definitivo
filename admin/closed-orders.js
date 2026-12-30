@@ -1317,12 +1317,19 @@ document.addEventListener("click", async (event) => {
     const status = evaluateInformedTotal(closedNotices.get(order.id), amounts);
     if (!status?.updatedText) throw new Error("No pude armar el aviso con el total actual.");
     await copyUpdatedNotice(supabase, status);
-    closedNotices.set(order.id, (await loadClosedNotices(supabase, [order.id])).get(order.id) || []);
     button.textContent = "Aviso copiado";
   } catch (error) {
     console.error("No se pudo copiar el aviso:", error);
     button.disabled = false;
     alert(error.message || "No se pudo copiar el aviso.");
+  }
+});
+
+document.addEventListener("fyl:aviso-copiado", async ({ detail: orderId }) => {
+  try {
+    closedNotices.set(orderId, (await loadClosedNotices(supabase, [orderId])).get(orderId) || []);
+  } catch (error) {
+    console.warn("No se pudo releer el aviso informado:", error);
   }
 });
 

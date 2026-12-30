@@ -8311,10 +8311,11 @@ a.order-card__wa-btn:active {
   text-align: left;
 }
 
-.order-amounts__copy {
+.order-amounts__informed .order-amounts__copy {
   min-height: 44px;
   width: 100%;
   margin-top: 4px;
+  font-size: 0.8rem;
 }
 
 .order-card__actions {

@@ -52,6 +52,9 @@ export async function copyUpdatedNotice(supabase, status) {
   await navigator.clipboard.writeText(status.updatedText);
   try {
     await recordInformedNotice(supabase, status.template, status.updatedText);
+    document.dispatchEvent(
+      new CustomEvent("fyl:aviso-copiado", { detail: status.template.order_id })
+    );
   } catch (error) {
     console.warn("No se pudo registrar el aviso copiado:", error);
     alert("El aviso se copió, pero no quedó registrado como informado. La alerta va a seguir visible.");
@@ -114,6 +117,9 @@ function askDispatch(supabase, orderId, status) {
       copy.disabled = true;
       try {
         await copyUpdatedNotice(supabase, status);
+        document
+          .querySelectorAll(`[data-copy-updated-notice="${orderId}"]`)
+          .forEach((button) => button.closest('[role="alert"]')?.remove());
         // Copiar no despacha: primero hay que mandar el aviso.
         copy.textContent = "Copiado. Mandalo y después despachá.";
       } catch (error) {

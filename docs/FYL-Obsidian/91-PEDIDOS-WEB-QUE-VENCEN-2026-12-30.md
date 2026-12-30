@@ -17,7 +17,7 @@ Pedidos hechos por la clienta (`source = 'customer'`) con envío, desde 1 produc
 
 | Plantilla (`_fati` y `_ani`) | Cuándo, desde las 10:00 | Texto |
 |---|---|---|
-| `pedido_por_vencer` | Último día hábil antes del plazo | **EN EVALUACIÓN:** Gonzalo no eligió todavía la versión |
+| `pedido_por_vencer` | Último día hábil antes del plazo | Elegido por Gonzalo (30/12) |
 | `pedido_en_gracia` | Primera mañana de atención después del plazo (lunes a sábado, no feriado) | Le gustó a Gonzalo (30/12) |
 | `pedido_en_gracia_final` | Igual, si ya usó su única prórroga de 24 h | Le gustó a Gonzalo (30/12) |
 

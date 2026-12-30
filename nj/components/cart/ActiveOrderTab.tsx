@@ -48,6 +48,7 @@ import { endExclusive, tryBeginExclusive } from "@/lib/cart/intra-tab-lock";
 import { clearCheckoutOperation } from "@/lib/cart/checkout-operation";
 import { useCartStore } from "@/store/cart";
 import type { WarehouseIds } from "@/types/orders";
+import CustomerOrderAmount from "@/components/cart/CustomerOrderAmount";
 import LineItemRow, { formatItemARS, QuantityUnitLabel } from "@/components/cart/LineItemRow";
 import PromoGroupRow from "@/components/cart/PromoGroupRow";
 import CartRecommendedCarousel from "@/components/cart/CartRecommendedCarousel";
@@ -185,6 +186,7 @@ interface ActiveOrder {
   order_number: string;
   status: string;
   total_amount: number;
+  correo_shipping_cost?: number | null;
   created_at: string;
   payment_method?: string | null;
   dismantle_at?: string | null;
@@ -1199,8 +1201,9 @@ export default function ActiveOrderTab({
       computeItemsLineSubtotal(prepBillable)
     );
     const totalAmt = floorOrderTotalAr(
-      sumPromoAwareTotal(prepPromoBuilt.groups, prepPromoBuilt.ungrouped) +
-      prepNoteExtras.net
+      order.total_amount ||
+        sumPromoAwareTotal(prepPromoBuilt.groups, prepPromoBuilt.ungrouped) +
+          prepNoteExtras.net
     );
     const prepOperationalItems = prepBillable;
     const allPrepItemsPicked =
@@ -1338,7 +1341,7 @@ export default function ActiveOrderTab({
               {totalUnits} unidad{totalUnits !== 1 ? "es" : ""}
             </span>
             <span className="active-order-summary__amount">
-              {formatARS(totalAmt)}
+              <CustomerOrderAmount products={totalAmt} shipping={order.correo_shipping_cost} />
             </span>
           </div>
         </div>
@@ -1581,9 +1584,11 @@ export default function ActiveOrderTab({
     order.notes,
     computeItemsLineSubtotal(regularItems)
   );
+  // El total del pedido lo calcula la base; la suma local es solo respaldo.
   const totalAmount = floorOrderTotalAr(
-    sumPromoAwareTotal(regularPromoBuilt.groups, regularPromoBuilt.ungrouped) +
-    noteExtras.net
+    order.total_amount ||
+      sumPromoAwareTotal(regularPromoBuilt.groups, regularPromoBuilt.ungrouped) +
+        noteExtras.net
   );
   // Block send if there are unresolved missing items
   const hasMissing      = missingItems.length > 0;
@@ -2396,7 +2401,7 @@ export default function ActiveOrderTab({
           {totalItems} unidad{totalItems !== 1 ? "es" : ""}
         </div>
         <div className="active-order-summary__amount">
-          {formatARS(totalAmount)}
+          <CustomerOrderAmount products={totalAmount} shipping={order.correo_shipping_cost} />
         </div>
       </div>
 

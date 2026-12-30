@@ -1,6 +1,7 @@
 "use client";
 
-import { formatOrderTotalAr, getCustomerFromOrder, getOrderDisplayNumber } from "@/lib/orders/domain";
+import { OrderTotalInline } from "@/components/orders/OrderAmounts";
+import { getCustomerFromOrder, getOrderDisplayNumber } from "@/lib/orders/domain";
 import type { AdminOrder } from "@/types/orders";
 
 const STATUS_LABELS: Record<string, string> = {
@@ -49,7 +50,9 @@ export default function OrderSearchResultCard({ order }: OrderSearchResultCardPr
         <span>
           {itemCount} ítem{itemCount === 1 ? "" : "s"}
         </span>
-        <span>{formatOrderTotalAr(order.total_amount)}</span>
+        <span>
+          <OrderTotalInline order={order} />
+        </span>
       </div>
     </article>
   );

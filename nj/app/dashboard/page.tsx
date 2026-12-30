@@ -38,6 +38,7 @@ export default async function DashboardPage() {
       order_number,
       status,
       total_amount,
+      correo_shipping_cost,
       created_at,
       payment_method,
       dismantle_at,

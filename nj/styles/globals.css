@@ -3916,6 +3916,19 @@ html[data-exp="full"] .exp-catalog-only {
   text-align: right;
 }
 
+.customer-order-amount {
+  display: inline-flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.customer-order-amount__detail {
+  font-size: 11px;
+  font-weight: 600;
+  color: #777;
+  white-space: nowrap;
+}
+
 .active-order-btn--compact {
   width: auto;
   min-height: auto;
@@ -8237,6 +8250,74 @@ a.order-card__wa-btn:active {
   font-size: 0.88rem;
 }
 
+.order-amounts {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-weight: 500;
+  font-size: 0.78rem;
+  color: #374151;
+}
+
+.order-amounts__row strong {
+  font-weight: 800;
+  color: #111827;
+  font-size: 0.88rem;
+}
+
+.order-amounts__row--total strong {
+  font-size: 0.95rem;
+}
+
+.order-amounts__warning {
+  max-width: 260px;
+  padding: 4px 6px;
+  border: 1px solid #f59e0b;
+  border-radius: 6px;
+  background: #fffbeb;
+  color: #78350f;
+  font-size: 0.72rem;
+  line-height: 1.3;
+}
+
+.order-amounts__tag {
+  font-size: 0.6rem;
+  font-weight: 600;
+  color: #6b7280;
+}
+
+.order-amounts__flag {
+  color: #b45309;
+}
+
+.order-amounts__changed {
+  color: #b02a37;
+  font-size: 0.65rem;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.order-amounts__informed {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-width: 260px;
+  padding: 8px;
+  border: 2px solid #b02a37;
+  border-radius: 8px;
+  background: #fdecee;
+  color: #58151c;
+  font-size: 0.8rem;
+  text-align: left;
+}
+
+.order-amounts__informed .order-amounts__copy {
+  min-height: 44px;
+  width: 100%;
+  margin-top: 4px;
+  font-size: 0.8rem;
+}
+
 .order-card__actions {
   padding: 5px 6px;
   border-top: 1px solid #f3f4f6;
@@ -10938,6 +11019,62 @@ a.order-card__wa-btn:active {
 .order-msg-bell__card--expiry .order-msg-bell__btn--primary {
   background: #dc2626;
   border-color: #b91c1c;
+}
+
+.order-msg-bell__card--closed .order-msg-bell__btn {
+  min-height: 44px;
+}
+
+.order-msg-bell__btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.order-msg-bell__card-total {
+  margin: 0 0 8px;
+  font-size: 0.8rem;
+  color: #111827;
+}
+
+.order-msg-bell__notice {
+  margin-bottom: 8px;
+  padding: 8px;
+  border: 1px solid #f59e0b;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #78350f;
+  font-size: 0.78rem;
+  line-height: 1.35;
+}
+
+.order-msg-bell__notice p {
+  margin: 0;
+}
+
+.order-msg-bell__notice p + p {
+  margin-top: 6px;
+}
+
+.order-msg-bell__notice--error {
+  border-color: #f87171;
+  background: #fef2f2;
+  color: #991b1b;
+}
+
+.order-msg-bell__notice .order-msg-bell__btn {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.order-msg-bell__feedback {
+  margin: 6px 0 0;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #111827;
+}
+
+.order-msg-bell__feedback:empty {
+  display: none;
 }
 
 /* Panel Pagos Kanban */

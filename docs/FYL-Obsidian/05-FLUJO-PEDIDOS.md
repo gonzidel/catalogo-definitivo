@@ -212,6 +212,10 @@ Cuando la clienta cierra desde `/nj/dashboard` con **todos los productos confirm
 6. MyM con botón Contra Reembolso → Pagado solo este envío → finalizar sin Pagos.
 7. MyM con botón → Pagado conservar → campana transfer (texto SEDE/MyM) + Pagos.
 
+## Montos del aviso de cierre (2026-12-30)
+
+El aviso guardado es una foto del cierre. Al copiarlo o enviarlo, el monto sale del total real vigente, y antes de despachar el panel muestra si difiere de lo informado. Detalle, inventario y publicación: [[91-MONTOS-REALES-2026-12-30]].
+
 ## Cruces
 
 - Stock: [[04-FLUJO-STOCK]], [[16-AUDITORIA-MODULO-STOCK]]

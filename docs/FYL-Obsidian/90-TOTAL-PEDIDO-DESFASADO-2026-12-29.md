@@ -39,8 +39,14 @@ Regla para código nuevo: no hace falta escribir `total_amount` al tocar renglon
 
 ## Sin corregir
 
-- A60694 (cerrado, "Pagado"): guardado 76400, real 56500. El dueño pidió dejarlo hasta confirmar cuánto pagó.
-- Cerrados anteriores con diferencia: A59317 (+58000), A60420 (+4800), A56703 (−52000), A58058 (−12000), A58840 (+6), A58706 (+2). No se auditaron uno por uno.
+- Cerrados anteriores con diferencia: A56703 (−52000), A58058 (−12000), A58840 (+6), A58706 (+2). No se auditaron uno por uno.
+
+## Corregido después (2026-12-30, con OK del dueño)
+
+- A60694: 76400 → 56500 (productos; con envío $13.300 suma $69.800), 12:10 ART.
+- A59317 → 203000 y A60420 → 20000, 12:31 ART.
+
+El aviso copiado y el resto de las pantallas: [[91-MONTOS-REALES-2026-12-30]].
 
 ## Evidencia y credenciales
 

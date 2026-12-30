@@ -8,6 +8,7 @@ import {
   getActiveOrderItems,
   sumOrderItemQuantities,
 } from "./orders-domain.js?v=m261224";
+import { getPriceLock, resolveOrderAmounts } from "./order-amounts.js?v=m261230";
 import { formatDniDisplay } from "../scripts/utils/dni.js?v=m260607";
 import {
   buildCustomerLabelNamePoolDetailed,
@@ -302,6 +303,7 @@ async function loadSentOrders(customerIds = []) {
             sent_at,
             original_sent_at,
             total_amount,
+            correo_shipping_cost,
             notes,
             transport_id,
             sent_transport_id,
@@ -328,6 +330,7 @@ async function loadSentOrders(customerIds = []) {
             updated_at,
             sent_at,
             total_amount,
+            correo_shipping_cost,
             notes,
             transport_id,
             status,
@@ -934,7 +937,9 @@ function openCustomerModal(customer) {
 
         // Usar total_amount del pedido (que incluye extras) o calcularlo
         const hasStoredTotal = order.total_amount != null && String(order.total_amount).trim() !== "";
-        const total = hasStoredTotal ? parseARSNumber(order.total_amount) : (subtotal + extrasTotal);
+        const total =
+          registeredSentAmounts(order)?.total ??
+          (hasStoredTotal ? parseARSNumber(order.total_amount) : (subtotal + extrasTotal));
         const totalProducts = validItems.reduce(
           (sum, item) => sum + Number(item.quantity || 0),
           0
@@ -1974,7 +1979,20 @@ async function getOffersAndPromotionsForSentOrder(order) {
   };
 }
 
+/**
+ * Enviado o devuelto: vale lo registrado (order-amounts.js), no se recalcula.
+ * Null si no corresponde o no hay total guardado.
+ */
+function registeredSentAmounts(order) {
+  const stored = order.total_amount;
+  if (getPriceLock(order) !== "enviado" || stored == null || stored === "") return null;
+  return resolveOrderAmounts(order);
+}
+
 function computeSentOrderPayableTotal(order, offersData = { totalDiscount: 0 }) {
+  const registered = registeredSentAmounts(order);
+  if (registered) return registered.total;
+
   const activeItems = getActiveOrderItems(order).filter((item) => item.status !== "missing");
   const productsSubtotal = activeItems.reduce(
     (sum, item) => sum + (item.quantity || 0) * getSentOrderUnitPrice(item),
@@ -2003,7 +2021,7 @@ async function prepareShippingLabelFromOrder(order, customer) {
   const activeItems = getActiveOrderItems(order);
   const itemsCount = sumOrderItemQuantities(activeItems);
 
-  // Monto a cobrar: recalculado con promos 2x (igual que closed-orders), no solo total_amount.
+  // Monto a cobrar: el registrado en el pedido.
   const offersData = await getOffersAndPromotionsForSentOrder(order);
   const total = computeSentOrderPayableTotal(order, offersData);
 
@@ -3250,6 +3268,12 @@ async function buildEscposTicketOrder(order) {
     ticket.push("");
   }
 
+  const correoShipping = registeredSentAmounts(order)?.shipping || 0;
+  if (correoShipping > 0) {
+    ticket.push(`Envio Correo: ${padLeft(`$${correoShipping.toLocaleString('es-AR')}`, TICKET_WIDTH - 14)}`);
+    ticket.push("");
+  }
+
   // Extras (si existen)
   if (extrasAmount > 0) {
     ticket.push(`Extras: ${padLeft(`$${extrasAmount.toLocaleString('es-AR')}`, TICKET_WIDTH - 8)}`);
@@ -3269,16 +3293,7 @@ async function buildEscposTicketOrder(order) {
     ticket.push("");
   }
 
-  // TOTAL recalculado en vivo (no solo total_amount) para coincidir con la promo impresa
-  const extrasPercentAmountForTotal = extrasPercentage > 0 ? (productsSubtotal * extrasPercentage / 100) : 0;
-  const totalAmount = floorOrderTotalAr(
-    productsSubtotal
-    + shippingAmount
-    - discountAmount
-    + extrasAmount
-    + extrasPercentAmountForTotal
-    - offersData.totalDiscount
-  );
+  const totalAmount = computeSentOrderPayableTotal(order, offersData);
   const totalStr = `$${totalAmount.toLocaleString('es-AR')}`;
   ticket.push(padLeft(`TOTAL: ${totalStr}`, TICKET_WIDTH));
   ticket.push("");

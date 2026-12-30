@@ -24,6 +24,17 @@ import {
   parseClosedOrderPricingExtras,
   sumOrderItemQuantities,
 } from "./orders-domain.js?v=m261224";
+import {
+  evaluateInformedTotal,
+  loadOrderAmountsEvidence,
+  resolveOrderAmounts,
+} from "./order-amounts.js?v=m261230";
+import {
+  confirmDispatchTotal,
+  copyUpdatedNotice,
+  informedTotalHtml,
+  loadClosedNotices,
+} from "./informed-total.js?v=m261230";
 
 const TIMEZONE_BUENOS_AIRES = "America/Argentina/Buenos_Aires";
 
@@ -706,32 +717,7 @@ async function prepareShippingLabelFromOrder(order) {
   const activeItems = getActiveOrderItems(order);
   const itemsCount = sumOrderItemQuantities(activeItems);
 
-  // Extras: notes.shipping y/o correo_shipping_cost (Correo Argentino)
-  const {
-    shippingAmount,
-    discountAmount,
-    extrasAmount,
-    extrasPercentage,
-  } = parseClosedOrderPricingExtras(order);
-
-  // Monto a cobrar en el rótulo (contra reembolso): SIEMPRE recalculado en vivo, igual que en
-  // el ticket y el detalle del pedido. No usar order.total_amount directo: puede no tener
-  // aplicado el descuento de promociones 2x1/2xMonto (bug corregido 2026-07-23 en
-  // order-creator.js/rpc_checkout_cart, aún pendiente en pedidos históricos).
-  const offersData = await getOffersForOrderCached(order);
-  const productsSubtotal = activeItems.reduce(
-    (sum, item) => sum + (item.quantity || 0) * getClosedOrderUnitPrice(item),
-    0
-  );
-  const extrasPercentAmount = extrasPercentage > 0 ? (productsSubtotal * extrasPercentage / 100) : 0;
-  const total = floorOrderTotalAr(
-    productsSubtotal
-    + shippingAmount
-    - discountAmount
-    + extrasAmount
-    + extrasPercentAmount
-    - offersData.totalDiscount
-  );
+  const { total } = await requireClosedOrderAmounts(order);
 
   // Formatear monto para rótulo (ej. 210500 → 0210500)
   const amount = formatShippingLabelCodAmount(total);
@@ -1257,6 +1243,83 @@ async function getOffersForOrderCached(order, { forceFresh = false } = {}) {
   return data;
 }
 
+// Total a cobrar de cada pedido: sale de la base (order-amounts.js), no se recalcula acá.
+const AMOUNTS_CACHE_TTL_MS = 5 * 60 * 1000;
+const closedAmountsCache = new Map();
+let closedNotices = new Map();
+
+function closedAmountsSignature(order) {
+  return [order.total_amount, order.correo_shipping_cost, order.notes, orderOffersSignature(order)].join("|");
+}
+
+function cacheClosedAmounts(order, evidence) {
+  const amounts = resolveOrderAmounts(order, evidence);
+  closedAmountsCache.set(order.id, {
+    signature: closedAmountsSignature(order),
+    at: Date.now(),
+    amounts,
+  });
+  return amounts;
+}
+
+async function getClosedOrderAmounts(order, { forceFresh = false } = {}) {
+  const hit = closedAmountsCache.get(order.id);
+  if (
+    !forceFresh &&
+    hit &&
+    !hit.amounts.unverified &&
+    hit.signature === closedAmountsSignature(order) &&
+    Date.now() - hit.at < AMOUNTS_CACHE_TTL_MS
+  ) {
+    return hit.amounts;
+  }
+  const evidence = await loadOrderAmountsEvidence(supabase, [order]);
+  return cacheClosedAmounts(order, evidence.get(order.id));
+}
+
+/** Para rótulo y ticket: sin total verificado no se imprime un monto a cobrar. */
+async function requireClosedOrderAmounts(order) {
+  const amounts = await getClosedOrderAmounts(order, { forceFresh: true });
+  if (amounts.unverified) {
+    throw new Error("No pude verificar el total del pedido. Revisá la conexión y reintentá.");
+  }
+  return amounts;
+}
+
+document.addEventListener("click", async (event) => {
+  const button = event.target.closest("[data-copy-updated-notice]");
+  if (!button) return;
+  const orderId = button.dataset.copyUpdatedNotice;
+  const order = orders.find((o) => String(o.id) === String(orderId));
+  if (!order) return;
+  button.disabled = true;
+  try {
+    const amounts = await getClosedOrderAmounts(order, { forceFresh: true });
+    const status = evaluateInformedTotal(closedNotices.get(order.id), amounts);
+    if (!status?.updatedText) throw new Error("No pude armar el aviso con el total actual.");
+    await copyUpdatedNotice(supabase, status);
+    button.textContent = "Aviso copiado";
+  } catch (error) {
+    console.error("No se pudo copiar el aviso:", error);
+    button.disabled = false;
+    alert(error.message || "No se pudo copiar el aviso.");
+  }
+});
+
+document.addEventListener("fyl:aviso-copiado", async ({ detail: orderId }) => {
+  try {
+    closedNotices.set(orderId, (await loadClosedNotices(supabase, [orderId])).get(orderId) || []);
+  } catch (error) {
+    console.warn("No se pudo releer el aviso informado:", error);
+  }
+});
+
+function closedAmountsWarningHtml(amounts) {
+  return amounts.warning
+    ? `<div role="alert" style="margin-top: 8px; padding: 8px 10px; border-radius: 6px; background: #fff3cd; color: #664d03; font-size: 13px;">⚠️ ${amounts.warning}</div>`
+    : "";
+}
+
 // Función para cargar pedidos cerrados
 async function loadClosedOrders() {
   if (!supabase) {
@@ -1481,6 +1544,16 @@ async function loadClosedOrders() {
     }
   }
 
+  closedAmountsCache.clear();
+  const evidence = await loadOrderAmountsEvidence(supabase, data || []);
+  for (const order of data || []) cacheClosedAmounts(order, evidence.get(order.id));
+  try {
+    closedNotices = await loadClosedNotices(supabase, (data || []).map((o) => o.id));
+  } catch (error) {
+    console.warn("No se pudieron cargar los avisos informados:", error);
+    closedNotices = new Map();
+  }
+
   orders = data || [];
   displayOrders();
 }
@@ -1509,23 +1582,7 @@ async function renderOrderCard(order) {
     extrasPercentage,
   } = parseClosedOrderPricingExtras(order);
 
-  // Total SIEMPRE recalculado en vivo (bruto + extras - descuento de ofertas/promos).
-  // NO usar order.total_amount directamente: puede haber quedado sin el descuento de
-  // promociones 2x1/2xMonto aplicado (bug corregido 2026-07-23 en order-creator.js/rpc_checkout_cart
-  // aún pendiente en pedidos históricos), lo que mostraba un total mayor al que corresponde
-  // aunque la línea "Descuentos (ofertas/promos)" sí apareciera con el monto correcto.
-  const productsSubtotalForTotal = activeItems.reduce(
-    (sum, item) => sum + (item.quantity || 0) * getClosedOrderUnitPrice(item),
-    0
-  );
-  const total = floorOrderTotalAr(
-    productsSubtotalForTotal
-    + shippingAmount
-    - discountAmount
-    + extrasAmount
-    + (productsSubtotalForTotal * extrasPercentage / 100)
-    - offersData.totalDiscount
-  );
+  const amounts = await getClosedOrderAmounts(order);
 
   // Obtener transporte asignado (manejar si no existe la columna)
   // Priorizar transport_id del customer sobre el del order
@@ -1720,9 +1777,12 @@ async function renderOrderCard(order) {
         </div>
       </div>
       <div class="order-total">
-        <span>Total</span>
-        <span>${formatCurrency(total)}</span>
+        <span>${amounts.shipping ? "Total a cobrar" : "Total"}</span>
+        <span>${formatCurrency(amounts.total)}</span>
       </div>
+      ${amounts.shipping ? `<div style="text-align: right; font-size: 13px; color: #666;">Productos ${formatCurrency(amounts.products)} + envío Correo ${formatCurrency(amounts.shipping)}</div>` : ""}
+      ${closedAmountsWarningHtml(amounts)}
+      ${informedTotalHtml(order.id, evaluateInformedTotal(closedNotices.get(order.id), amounts))}
       <div class="order-actions">
         <button class="btn btn-primary" data-show-detail="${order.id}">Ver Detalle</button>
         <button class="btn btn-secondary" data-revert-order="${order.id}">Volver a Apartados</button>
@@ -2451,6 +2511,8 @@ async function finalizeOrder(orderId) {
     return;
   }
 
+  if (!(await confirmDispatchTotal(supabase, orderId))) return;
+
   const { error } = await supabase.rpc("rpc_mark_order_as_sent", {
     p_order_id: orderId
   });
@@ -2560,9 +2622,7 @@ async function showOrderDetail(orderId) {
     `;
   }).join('');
 
-  // Total SIEMPRE recalculado en vivo, no desde order.total_amount (ver nota en renderOrderCard):
-  // así el descuento de ofertas/promos que se muestra abajo siempre coincide con el total final.
-  const total = floorOrderTotalAr(productsSubtotal + shippingAmount - discountAmount + extrasAmount + (productsSubtotal * extrasPercentage / 100) - offersData.totalDiscount);
+  const amounts = await getClosedOrderAmounts(order, { forceFresh: true });
 
   const labelIdentity = getOrderCardDisplayIdentity(order, customer);
 
@@ -2615,9 +2675,12 @@ async function showOrderDetail(orderId) {
         </div>
         ` : ''}
         <div style="display: flex; justify-content: space-between; padding-top: 16px; border-top: 2px solid #CD844D; font-size: 18px; font-weight: 600;">
-          <span>Total:</span>
-          <span>${formatCurrency(total)}</span>
+          <span>${amounts.shipping ? "Total a cobrar:" : "Total:"}</span>
+          <span>${formatCurrency(amounts.total)}</span>
         </div>
+        ${amounts.shipping ? `<div style="text-align: right; font-size: 13px; color: #666;">Productos ${formatCurrency(amounts.products)} + envío Correo ${formatCurrency(amounts.shipping)}</div>` : ""}
+        ${closedAmountsWarningHtml(amounts)}
+        ${informedTotalHtml(order.id, evaluateInformedTotal(closedNotices.get(order.id), amounts))}
       </div>
     </div>
   `;
@@ -2799,17 +2862,7 @@ async function buildEscposTicketOrder(order) {
     ticket.push("");
   }
 
-  // TOTAL alineado a la derecha — recalculado en vivo (no order.total_amount directo) para
-  // que siempre coincida con la línea "Descuentos (ofertas)" impresa arriba.
-  const extrasPercentAmountForTotal = extrasPercentage > 0 ? (productsSubtotal * extrasPercentage / 100) : 0;
-  const totalAmount = floorOrderTotalAr(
-    productsSubtotal
-    + shippingAmount
-    - discountAmount
-    + extrasAmount
-    + extrasPercentAmountForTotal
-    - offersData.totalDiscount
-  );
+  const { total: totalAmount } = await requireClosedOrderAmounts(order);
   const totalStr = `$${totalAmount.toLocaleString('es-AR')}`;
   ticket.push(padLeft(`TOTAL: ${totalStr}`, TICKET_WIDTH));
   ticket.push("");
@@ -3209,6 +3262,9 @@ function attachEventHandlers() {
       printAllBtn.textContent = 'Imprimiendo...';
 
       try {
+        // Sin total verificado no se imprime nada (rótulo y ticket llevan el monto).
+        await requireClosedOrderAmounts(order);
+
         // 1) Rótulos: solo impresión local (nada de red entre rótulo y ticket)
         try {
           // Validar que el pedido tenga un transporte asignado

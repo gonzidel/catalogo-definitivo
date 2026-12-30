@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from "react";
 import { filterOrdersForColumn, getOrderKanbanColumn } from "@/lib/orders/classification";
 import { orderMatchesCustomerSearch } from "@/lib/orders/customer-search";
 import {
-  formatOrderTotalAr,
   getCustomerFromOrder,
   getOrderDisplayNumber,
 } from "@/lib/orders/domain";
@@ -12,6 +11,7 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { searchOrdersGlobal } from "@/lib/supabase/order-queries";
 import type { AdminOrder, KanbanColumnId, WarehouseIds } from "@/types/orders";
 import type { BoardScope } from "@/lib/orders/board-scope";
+import { OrderTotalInline } from "./OrderAmounts";
 import OrderSearchResultCard from "./OrderSearchResultCard";
 
 const GLOBAL_SEARCH_MIN_LEN = 2;
@@ -217,7 +217,7 @@ export default function KanbanBoardSearch({
                           {hit.columnLabel}
                         </span>
                         <span className="kanban-board-search__hit-amount">
-                          {formatOrderTotalAr(hit.order.total_amount)}
+                          <OrderTotalInline order={hit.order} />
                         </span>
                       </span>
                     </button>

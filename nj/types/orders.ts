@@ -88,6 +88,9 @@ export interface AdminOrder {
   status: OrderStatus | string;
   customer_id: string;
   total_amount: number | null;
+  payment_confirmed_at?: string | null;
+  correo_shipping_cost?: number | null;
+  invoice_status?: string | null;
   notes: string | null;
   payment_method?: string | null;
   source: string | null;

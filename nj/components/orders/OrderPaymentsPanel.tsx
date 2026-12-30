@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import OrderAmounts from "@/components/orders/OrderAmounts";
+import type { OrderWithAmounts } from "@/lib/orders/order-amounts-store";
 import { buildPaymentConfirmedMessage } from "@/lib/orders/closed-order-messages";
 import { buildWhatsAppUrl } from "@/lib/orders/domain";
 import { usePaymentPendingStore } from "@/lib/orders/payment-pending-notifications";
@@ -17,12 +19,14 @@ async function copyText(text: string): Promise<boolean> {
 function PaymentCard({
   customerName,
   phone,
+  order,
   onCopyMessage,
   onAccept,
   onSendAndAccept,
 }: {
   customerName: string;
   phone: string | null;
+  order: OrderWithAmounts | null;
   onCopyMessage: () => void;
   onAccept: () => void;
   onSendAndAccept: () => void;
@@ -46,6 +50,7 @@ function PaymentCard({
           Sin teléfono
         </span>
       )}
+      {order ? <OrderAmounts order={order} /> : null}
       <div className="order-payments__card-actions">
         <button type="button" className="order-payments__btn" onClick={onCopyMessage}>
           Mensaje
@@ -131,6 +136,7 @@ export default function OrderPaymentsPanel({ open, onClose }: OrderPaymentsPanel
                 key={payment.id}
                 customerName={payment.customerName}
                 phone={payment.phone}
+                order={payment.order}
                 onCopyMessage={() => void handleCopyMessage()}
                 onAccept={() => void handleAccept(payment.orderId)}
                 onSendAndAccept={() =>

@@ -1,7 +1,8 @@
 -- 438b: fija el precio de los pedidos que ya estaban cerrados sin cobro probado.
 -- Correr DESPUÉS de 438. Es un INSERT en order_price_locks: no toca orders.
--- Todo o nada: si una promo cambió desde el 30/12 o algún total ya no da el
--- valor de la lista, aborta sin fijar nada.
+-- Todo o nada: si una promo cambió, algún total ya no da el valor de la lista o
+-- hay un cerrado sin cobro que no está en ella, aborta sin fijar nada. La lista
+-- es una foto del 30/12/2026 12:36 ART.
 --
 -- Rollback:
 --   DELETE FROM public.order_price_locks WHERE source = '438b';
@@ -11,10 +12,10 @@ BEGIN;
 CREATE TEMP TABLE _lock_expected (order_number text PRIMARY KEY, expected numeric NOT NULL) ON COMMIT DROP;
 
 INSERT INTO _lock_expected VALUES
-  -- Sin marca de pago (15)
+  -- Sin marca de pago (14)
   ('A60494', 296500),
   ('A60575', 38000),
-  ('A60598', 16000),
+  ('A60598', 48000),
   ('A60607', 293800),
   ('A60452', 44500),
   ('A60687', 12000),
@@ -24,10 +25,9 @@ INSERT INTO _lock_expected VALUES
   ('A60751', 447200),
   ('A60737', 91000),
   ('A60742', 194500),
-  ('A60786', 71000),
   ('A60784', 22000),
   ('A60774', 158300),
-  -- Marcados como pagados por el sistema, sin comprobante de cobro (24)
+  -- Marcados como pagados por el sistema, sin comprobante de cobro (25)
   ('A56449', 299700),
   ('A56466', 54800),
   ('A56377', 91500),
@@ -51,7 +51,8 @@ INSERT INTO _lock_expected VALUES
   ('A60702', 108000),
   ('A60649', 61500),
   ('A60705', 44900),
-  ('A60619', 49800);
+  ('A60619', 49800),
+  ('A60560', 57600);
 
 DO $$
 DECLARE
@@ -85,6 +86,21 @@ BEGIN
 
   IF v_bad IS NOT NULL THEN
     RAISE EXCEPTION '438b: totales distintos de lo aprobado: %', v_bad;
+  END IF;
+
+  SELECT string_agg(o.order_number, ', ' ORDER BY o.order_number)
+  INTO v_bad
+  FROM public.orders o
+  WHERE o.status = 'closed'
+    AND NOT EXISTS (SELECT 1 FROM public.order_price_locks l
+                    WHERE l.order_id = o.id AND l.released_at IS NULL)
+    AND coalesce(o.invoice_status, '') <> 'approved'
+    AND coalesce(o.notes, '') NOT LIKE '%"local_pickup_fulfilled_at"%'
+    AND NOT EXISTS (SELECT 1 FROM public.admin_order_payment_pending p
+                    WHERE p.order_id = o.id AND p.confirmed_at IS NOT NULL);
+
+  IF v_bad IS NOT NULL THEN
+    RAISE EXCEPTION '438b: cerrados sin cobro que no están en la lista aprobada: %', v_bad;
   END IF;
 END;
 $$;

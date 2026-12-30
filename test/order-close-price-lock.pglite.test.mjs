@@ -192,7 +192,7 @@ test("pasar de cerrado a enviado conserva lo fijado", async () => {
   await db.close();
 });
 
-test("rollback: vuelve el cálculo con las promos de hoy y conserva las filas", async () => {
+test("rollback: vuelve el cálculo con las promos de hoy y conserva las filas, liberadas", async () => {
   const db = await lockedDb();
   const { orderId } = await createPromoOrder(db);
   await close(db, orderId);
@@ -200,7 +200,22 @@ test("rollback: vuelve el cálculo con las promos de hoy y conserva las filas", 
   await db.exec(ROLLBACK_438);
   await recalc(db, orderId);
   assert.equal((await totals(db, orderId)).stored, 42000);
-  assert.equal((await activeLocks(db, orderId)).length, 1);
+  assert.equal((await activeLocks(db, orderId)).length, 0);
+  const { rows } = await db.query("SELECT count(*)::int AS n FROM public.order_price_locks");
+  assert.equal(rows[0].n, 1);
+  await db.close();
+});
+
+test("reaplicar 438 después del rollback no revive el precio de un pedido reabierto", async () => {
+  const db = await lockedDb();
+  const { orderId } = await createPromoOrder(db);
+  await close(db, orderId);
+  await db.exec(ROLLBACK_438);
+  await setStatus(db, orderId, "active");
+  await deactivate(db);
+  await db.exec(SQL_438);
+  await recalc(db, orderId);
+  assert.equal((await totals(db, orderId)).stored, 42000);
   await db.close();
 });
 
@@ -242,6 +257,18 @@ test("438b no fija nada si un total ya no da lo aprobado", async () => {
   const db = await createDb({ with436: true });
   const { orderId } = await closedBeforeMigration(db, "A60694");
   await assert.rejects(db.exec(BACKFILL), /totales distintos de lo aprobado/);
+  await db.exec("ROLLBACK");
+  assert.equal((await activeLocks(db, orderId)).length, 0);
+  await db.close();
+});
+
+test("438b no fija nada si hay un cerrado sin cobro fuera de la lista", async () => {
+  const db = await createDb({ with436: true });
+  const { orderId } = await closedBeforeMigration(db, "A60607");
+  await db.query("INSERT INTO public.orders (order_number, status, total_amount) VALUES ('A-NUEVO', 'active', 0)");
+  await db.query("ALTER TABLE public.orders DISABLE TRIGGER trg_orders_a_price_lock");
+  await db.query("UPDATE public.orders SET status = 'closed' WHERE order_number = 'A-NUEVO'");
+  await assert.rejects(db.exec(BACKFILL), /no están en la lista aprobada: A-NUEVO/);
   await db.exec("ROLLBACK");
   assert.equal((await activeLocks(db, orderId)).length, 0);
   await db.close();

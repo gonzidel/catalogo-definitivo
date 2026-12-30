@@ -22,8 +22,10 @@ CREATE TABLE public.customers (id uuid PRIMARY KEY, full_name text, customer_num
 CREATE TABLE public.orders (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(), order_number text, customer_id uuid,
   status text, total_amount numeric, notes text, closed_at timestamptz,
+  payment_confirmed_at timestamptz, invoice_status text, correo_shipping_cost numeric,
   created_at timestamptz DEFAULT now(), updated_at timestamptz DEFAULT now()
 );
+CREATE TABLE public.admin_order_payment_pending (order_id uuid, confirmed_at timestamptz);
 CREATE TABLE public.product_variants (id uuid PRIMARY KEY, product_id uuid, reserved_qty int DEFAULT 0);
 CREATE TABLE public.order_items (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

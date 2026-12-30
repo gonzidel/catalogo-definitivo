@@ -1,6 +1,9 @@
 -- Vuelve a las promos vigentes hoy (definición desplegada antes de 438, la de 430).
--- Deja order_price_locks y sus filas: no se borran datos y sin el trigger ni la
--- función nueva nadie las lee. Para borrarla: DROP TABLE public.order_price_locks;
+-- La función va con los finales de línea CRLF de producción: queda byte a byte igual.
+-- Deja order_price_locks y sus filas (no se borran datos), pero las marca como
+-- liberadas: sin el trigger, reabrir un pedido ya no soltaría su precio y al
+-- volver a aplicar 438 reaparecería uno viejo. Después de reaplicar 438 hay que
+-- correr 438b de nuevo. Para borrar la tabla: DROP TABLE public.order_price_locks;
 
 BEGIN;
 
@@ -142,5 +145,7 @@ $function$
 ;
 
 DROP FUNCTION IF EXISTS public.fn_current_promo_rules();
+
+UPDATE public.order_price_locks SET released_at = now() WHERE released_at IS NULL;
 
 COMMIT;

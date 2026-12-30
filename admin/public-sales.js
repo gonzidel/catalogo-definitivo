@@ -10,7 +10,7 @@ import {
   catalogPriceGuardMessage,
 } from "../scripts/utils/price.js?v=m260607";
 import { loadQZTray, qzConnect, qzGetPrinterConfigDefault } from "./qz-printing.js?v=m260607";
-import { askFalseStock } from "./false-stock-prompt.js?v=m261229";
+import { askFalseStock } from "./false-stock-prompt.js?v=m261230";
 import { isOwnManufactureVariant } from "./own-manufacture.js?v=m261229b";
 
 const TIMEZONE_BUENOS_AIRES = "America/Argentina/Buenos_Aires";

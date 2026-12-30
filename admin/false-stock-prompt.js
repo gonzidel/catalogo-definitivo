@@ -36,6 +36,7 @@ function ensureStyles() {
     .fsp-card button { margin-bottom: 8px; border: 1px solid #d1d5db; background: #fff; }
     .fsp-card button.primary { background: #111827; color: #fff; border-color: #111827; }
     .fsp-card input { border: 1px solid #d1d5db; padding: 0 10px; margin-bottom: 10px; }
+    .fsp-card button small { display: block; font-size: 13px; opacity: .75; }
     .fsp-err { color: #b91c1c; font-size: 13px; margin: 4px 0 0; }
   `;
   document.head.appendChild(style);
@@ -49,17 +50,17 @@ function askOne(supabase, row, origin, originRef) {
     const color = row.color ? ` en ${row.color}` : "";
     back.innerHTML = `
       <div class="fsp-card" role="dialog" aria-labelledby="fsp-title">
-        <h3 id="fsp-title">¿Era el último?</h3>
-        <p>${escapeHtml(row.product_name || "Producto")}${escapeHtml(color)}, talle ${escapeHtml(row.size)}. El sistema quedó en 0.</p>
+        <h3 id="fsp-title">¿Queda alguno más en el estante?</h3>
+        <p>${escapeHtml(row.product_name || "Producto")}${escapeHtml(color)}, talle ${escapeHtml(row.size)}. Con el que acabás de tomar, el sistema quedó en 0.</p>
         <div class="fsp-choices">
-          <button type="button" class="primary" data-act="last">Es la última</button>
-          <button type="button" data-act="more">Hay más</button>
-          <button type="button" data-act="alert">Dar aviso</button>
+          <button type="button" class="primary" data-act="last">No, no queda ninguno</button>
+          <button type="button" data-act="more">Sí, quedan más<small>Cargás cuántos ves</small></button>
+          <button type="button" data-act="alert">No sé, que alguien lo revise<small>El stock queda en 0 hasta que lo revisen</small></button>
         </div>
         <div class="fsp-qty" hidden>
-          <p>¿Cuántas quedan? Sin contar la unidad que acabás de tomar.</p>
+          <p>¿Cuántos quedan en el estante? No cuentes el que acabás de tomar.</p>
           <input inputmode="numeric" pattern="[0-9]*" maxlength="4" data-qty />
-          <button type="button" class="primary" data-act="save-qty">Sumar esa cantidad</button>
+          <button type="button" class="primary" data-act="save-qty">Guardar cantidad</button>
           <button type="button" data-act="back">Volver</button>
         </div>
         <p class="fsp-err" data-err hidden></p>
@@ -109,7 +110,7 @@ function askOne(supabase, row, origin, originRef) {
     };
 
     card.addEventListener("click", (event) => {
-      const act = event.target?.getAttribute?.("data-act");
+      const act = event.target?.closest?.("[data-act]")?.getAttribute("data-act");
       if (!act) return;
       if (act === "more") {
         choices.hidden = true;

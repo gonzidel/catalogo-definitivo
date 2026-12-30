@@ -41,7 +41,7 @@ import {
 import { formatSizeWithFactory } from "./fit-size-labels-display.js?v=m260607";
 import { attachFactorySizesToOrder } from "./fit-order-equivalences.js?v=m260607";
 import { initPauRetiroBell } from "./pau-retiro-bell.js?v=m261229b";
-import { askFalseStock } from "./false-stock-prompt.js?v=m261229";
+import { askFalseStock } from "./false-stock-prompt.js?v=m261230";
 
 console.log("PAU boot: antes de requireAuth()");
 await requireAuth();

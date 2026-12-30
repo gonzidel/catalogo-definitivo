@@ -193,6 +193,7 @@ const mobileStockTotalCounterValue = document.getElementById("mobile-stock-total
 let allData = [];
 const productMainImageUrls = new Map();
 const STOCK_CLOUDINARY_CLOUD = "dnuedzuzm";
+const stockWarehouseIds = { general: null, ventaPublico: null };
 const pendingChanges = new Map(); // id -> { stock_general, stock_venta_publico, price, active }
 const MIN_SEARCH_CHARS = 2;
 let currentProductIds = [];
@@ -2580,6 +2581,9 @@ document.addEventListener("click", async (e) => {
     let error = null;
     
     // Si la fila tiene un talle (size), actualizar variant_size_warehouse_stock y variant_sizes
+    let keptStock = [];
+    stockWarehouseIds.general = generalWarehouseId;
+    stockWarehouseIds.ventaPublico = ventaPublicoWarehouseId;
     if (row.size) {
       // --- Etapa 2: write-path via rpc_set_variant_size_stock_batch ---
       // Reemplaza: upsert directo a variant_size_warehouse_stock x2 + log_stock_change x2
@@ -2593,6 +2597,7 @@ document.addEventListener("click", async (e) => {
           size:         sizeValue,
           warehouse_id: generalWarehouseId,
           stock_qty:    stockGeneral,
+          expected_qty: Number(row.stock_general) || 0,
         },
         {
           variant_id:   variantIdStr,
@@ -2600,6 +2605,7 @@ document.addEventListener("click", async (e) => {
           size:         sizeValue,
           warehouse_id: ventaPublicoWarehouseId,
           stock_qty:    stockVentaPublico,
+          expected_qty: Number(row.stock_venta_publico) || 0,
         },
       ];
 
@@ -2611,6 +2617,12 @@ document.addEventListener("click", async (e) => {
       if (rpcError) {
         console.error("❌ rpc_set_variant_size_stock_batch error:", rpcError);
         msg.textContent = `Error guardando stock por talle: ${rpcError.message}`;
+        saveBtn.disabled = false;
+        return;
+      }
+
+      if (rpcData?.code === "stock_changed") {
+        msg.textContent = stockConflictMessage(rpcData.conflicts);
         saveBtn.disabled = false;
         return;
       }
@@ -2627,6 +2639,8 @@ document.addEventListener("click", async (e) => {
         `${rpcData.skipped_unchanged} sin cambio.`,
         rpcData.details
       );
+
+      keptStock = rpcData.kept || [];
 
       // Stock guardado. Ahora actualizar precio y estado activo en product_variants.
       // (Esta escritura no es sobre stock — se mantendrá separada hasta que haya
@@ -2693,6 +2707,7 @@ document.addEventListener("click", async (e) => {
         row.stock_total = stockGeneral + stockVentaPublico;
         row.price = price;
         row.active = active;
+        applyKeptStock(keptStock);
       }
       const uniqueKey = row.rowId || `${row.id}_${row.size || 'null'}`;
       pendingChanges.delete(uniqueKey);
@@ -3411,6 +3426,7 @@ async function saveAll() {
         size:         row.size,
         warehouse_id: generalWarehouseId,
         stock_qty:    stockGeneral,
+        expected_qty: Number(row.stock_general) || 0,
       });
       rpcSizeItems.push({
         variant_id:   variantId,
@@ -3418,6 +3434,7 @@ async function saveAll() {
         size:         row.size,
         warehouse_id: ventaPublicoWarehouseId,
         stock_qty:    stockVentaPublico,
+        expected_qty: Number(row.stock_venta_publico) || 0,
       });
     } else {
       // Etapa 2: acumular en rpcNoSizeItems → rpc_set_variant_warehouse_stock_batch (165).
@@ -3452,6 +3469,9 @@ async function saveAll() {
   
   // --- Etapa 2: RPC batch para ítems CON talle (164) ---
   let rpcSizeError = null;
+  let keptStock = [];
+  stockWarehouseIds.general = generalWarehouseId;
+  stockWarehouseIds.ventaPublico = ventaPublicoWarehouseId;
   if (rpcSizeItems.length > 0) {
     const { data: rpcData, error: rpcErr } = await supabase.rpc(
       "rpc_set_variant_size_stock_batch",
@@ -3460,10 +3480,15 @@ async function saveAll() {
     if (rpcErr) {
       console.error("❌ rpc_set_variant_size_stock_batch (bulk) error:", rpcErr);
       rpcSizeError = rpcErr;
+    } else if (rpcData?.code === "stock_changed") {
+      msg.textContent = stockConflictMessage(rpcData.conflicts);
+      saveAllBtn.disabled = false;
+      return;
     } else if (!rpcData?.ok) {
       console.error("❌ rpc_set_variant_size_stock_batch (bulk) respondió ok=false:", rpcData);
       rpcSizeError = new Error("Error guardando stock por talle (respuesta inesperada del servidor).");
     } else {
+      keptStock = rpcData.kept || [];
       console.log(
         `✅ rpc_set_variant_size_stock_batch (bulk): ${rpcData.changed_items} cambio(s), ` +
         `${rpcData.skipped_unchanged} sin cambio.`,
@@ -3520,6 +3545,7 @@ async function saveAll() {
         if (change.active !== undefined) row.active = change.active;
       }
     });
+    applyKeptStock(keptStock);
     pendingChanges.clear();
     setPendingCount();
     render();
@@ -3533,6 +3559,35 @@ function discardAll() {
   pendingChanges.clear();
   setPendingCount();
   render();
+}
+
+/**
+ * El stock cambió con la pantalla abierta y no se guardó nada: actualizar la base de comparación,
+ * conservar lo que escribió la persona y explicar qué pasó.
+ */
+function stockConflictMessage(conflicts) {
+  const parts = (conflicts || []).map((c) => {
+    const row = allData.find((r) => String(r.id) === String(c.variant_id) && String(r.size ?? "").trim() === String(c.size));
+    if (row) {
+      const isGeneral = String(c.warehouse_id) === String(stockWarehouseIds.general);
+      row[isGeneral ? "stock_general" : "stock_venta_publico"] = c.current;
+      row.stock_total = (row.stock_general || 0) + (row.stock_venta_publico || 0);
+    }
+    const name = row ? `${row.products?.name || "Producto"} ${row.color || ""}`.trim() : "Producto";
+    return `${name} talle ${c.size}: había ${c.expected}, ahora hay ${c.current} y vos pusiste ${c.wanted}`;
+  });
+  return `El stock cambió mientras editabas. No se guardó nada. ${parts.join("; ")}. Revisá el número y volvé a guardar.`;
+}
+
+/** Talles que no se editaron pero se movieron mientras tanto: mostrar el stock real. */
+function applyKeptStock(kept) {
+  for (const c of kept || []) {
+    const row = allData.find((r) => String(r.id) === String(c.variant_id) && String(r.size ?? "").trim() === String(c.size));
+    if (!row) continue;
+    const isGeneral = String(c.warehouse_id) === String(stockWarehouseIds.general);
+    row[isGeneral ? "stock_general" : "stock_venta_publico"] = c.current;
+    row.stock_total = (row.stock_general || 0) + (row.stock_venta_publico || 0);
+  }
 }
 
 async function runStockLoad() {

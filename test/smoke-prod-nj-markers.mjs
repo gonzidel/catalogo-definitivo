@@ -367,6 +367,27 @@ const MARKERS = [
     admin: true,
   },
   {
+    name: "Admin: guardar un producto no pisa ventas recientes",
+    path: "/admin/products.js",
+    kind: "html",
+    expect: "showStockConflict",
+    admin: true,
+  },
+  {
+    name: "Admin: editar Stock no pisa ventas recientes",
+    path: "/admin/stock.js",
+    kind: "html",
+    expect: "stockConflictMessage",
+    admin: true,
+  },
+  {
+    name: "Admin: pregunta «¿Queda alguno más en el estante?»",
+    path: "/admin/false-stock-prompt.js",
+    kind: "html",
+    expect: "No, no queda ninguno",
+    admin: true,
+  },
+  {
     name: "Admin: pregunta «¿Era el último?»",
     path: "/admin/false-stock-prompt.js",
     kind: "html",

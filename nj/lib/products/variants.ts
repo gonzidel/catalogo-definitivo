@@ -153,20 +153,38 @@ export interface SizeStockRow {
 
 export async function getVariantSizes(variantId: string): Promise<SizeStockRow[]> {
   const supabase = await createSupabaseServerClient();
-  const { data } = await supabase
-    .from("variant_sizes")
-    .select("size, stock_qty, sku")
-    .eq("variant_id", variantId)
-    .order("size");
-  return (data as SizeStockRow[]) ?? [];
+  // variant_sizes.stock_qty suma todos los depósitos; acá se edita solo el general.
+  const [sizesRes, stockRes] = await Promise.all([
+    supabase.from("variant_sizes").select("size, sku").eq("variant_id", variantId).order("size"),
+    supabase
+      .from("variant_size_warehouse_stock")
+      .select("size, stock_qty, warehouses!inner(code)")
+      .eq("variant_id", variantId)
+      .eq("warehouses.code", "general"),
+  ]);
+  const loadError = sizesRes.error ?? stockRes.error;
+  if (loadError) throw new Error(loadError.message);
+  const general = new Map((stockRes.data ?? []).map((r) => [r.size as string, Number(r.stock_qty) || 0]));
+  return (sizesRes.data ?? []).map((r) => ({
+    size: r.size as string,
+    sku: (r.sku as string | null) ?? null,
+    stock_qty: general.get(r.size as string) ?? 0,
+  }));
+}
+
+export interface StockConflict {
+  size: string;
+  expected: number;
+  current: number;
+  wanted: number;
 }
 
 /** Reemplazo completo del stock por talle en depósito general — vía RPC atómica, nunca escritura directa. */
 export async function saveVariantSizes(
   variantId: string,
   skuBase: string,
-  items: { size: string; stock_qty: number }[]
-): Promise<void> {
+  items: { size: string; stock_qty: number; expected_qty?: number }[]
+): Promise<{ generalStock: Record<string, number> | null; conflicts: StockConflict[] }> {
   await requireProductsEdit();
   if (items.length === 0) throw new Error("Definí al menos un talle.");
 
@@ -174,17 +192,22 @@ export async function saveVariantSizes(
   const pItems = items.map((it) => ({
     size: it.size.trim(),
     stock_qty: Math.max(0, Math.floor(it.stock_qty) || 0),
+    ...(it.expected_qty === undefined ? {} : { expected_qty: it.expected_qty }),
     sku: skuBase ? `${skuBase}-${it.size.trim()}` : null,
   }));
 
-  const { error } = await supabase.rpc("rpc_save_product_variant_initial_stock", {
+  const { data, error } = await supabase.rpc("rpc_save_product_variant_initial_stock", {
     p_variant_id: variantId,
     p_items: pItems,
   });
 
   if (error) throw new Error(error.message);
+  if (data?.code === "stock_changed") {
+    return { generalStock: null, conflicts: (data.conflicts as StockConflict[]) ?? [] };
+  }
 
   void maybeGenerateSearchProfileForVariant(variantId);
+  return { generalStock: (data?.general_stock as Record<string, number>) ?? null, conflicts: [] };
 }
 
 export interface VariantImageRow {

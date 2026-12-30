@@ -283,6 +283,13 @@ const MARKERS = [
     admin: true,
   },
   {
+    name: "Admin: Publicaciones arma el link actual de la ficha (/producto/ART?color=)",
+    path: "/admin/publications.js",
+    kind: "html",
+    expect: "buildPublicProductUrl",
+    admin: true,
+  },
+  {
     name: "Admin: PAU campana espera depósito Retiro (landing)",
     path: "/admin/pau.html",
     kind: "html",

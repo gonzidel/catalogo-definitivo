@@ -25,10 +25,7 @@ import {
   sumOrderItemQuantities,
 } from "./orders-domain.js?v=m261224";
 import {
-  closeLockDate,
-  closeLockPromotions,
   evaluateInformedTotal,
-  loadCloseLocks,
   loadOrderAmountsEvidence,
   resolveOrderAmounts,
 } from "./order-amounts.js?v=m261230";
@@ -1156,23 +1153,9 @@ async function getOffersAndPromotionsForOrder(order, referenceDate) {
     return { offers: [], promotions: [], totalDiscount: 0, itemOffers: new Map(), itemPromos: new Map() };
   }
 
-  // Con precio fijado al cierre, el desglose usa las promos de ese momento.
-  const lock = order.id ? closeLocks.get(order.id) : null;
-  const promotions = lock
-    ? closeLockPromotions(
-        lock,
-        new Map(variantIds.map((id) => [id, closedProductIdByVariant.get(String(id)) ?? null]))
-      )
-    : await withPromotionDates(
-        await getActivePromotionsForVariantsAtDate(variantIds, referenceDate)
-      );
-  const lockedOn = lock ? closeLockDate(lock) : null;
-  const promoItems = lockedOn
-    ? items.map((item) => {
-        const loaded = item.created_at ? closeLockDate({ locked_at: item.created_at }) : null;
-        return loaded && loaded > lockedOn ? { ...item, promo_loaded_on: lockedOn } : item;
-      })
-    : items;
+  const promotions = await withPromotionDates(
+    await getActivePromotionsForVariantsAtDate(variantIds, referenceDate)
+  );
   const itemOffersMap = new Map();
   const itemPromosMap = new Map();
 
@@ -1195,7 +1178,7 @@ async function getOffersAndPromotionsForOrder(order, referenceDate) {
   }
 
   const totalDiscount = computeOrderItemsPromoDiscount(
-    promoItems,
+    items,
     promotions,
     getClosedOrderUnitPrice
   );
@@ -1263,8 +1246,6 @@ async function getOffersForOrderCached(order, { forceFresh = false } = {}) {
 // Total a cobrar de cada pedido: sale de la base (order-amounts.js), no se recalcula acá.
 const AMOUNTS_CACHE_TTL_MS = 5 * 60 * 1000;
 const closedAmountsCache = new Map();
-const closedProductIdByVariant = new Map();
-let closeLocks = new Map();
 let closedNotices = new Map();
 
 function closedAmountsSignature(order) {
@@ -1551,13 +1532,12 @@ async function loadClosedOrders() {
   if (variantIds.length > 0) {
     const { data: variantsData, error: variantsError } = await supabase
       .from("product_variants")
-      .select("id, price, product_id")
+      .select("id, price")
       .in("id", variantIds);
     if (!variantsError) {
       (variantsData || []).forEach((v) => {
         const id = v?.id != null ? String(v.id).trim() : "";
         if (id) closedOrdersVariantPriceMap.set(id, v?.price ?? null);
-        if (id) closedProductIdByVariant.set(id, v?.product_id ?? null);
       });
     } else {
       console.warn("⚠️ No se pudieron cargar precios de variantes para fallback legacy:", variantsError.message || variantsError);
@@ -1565,7 +1545,6 @@ async function loadClosedOrders() {
   }
 
   closedAmountsCache.clear();
-  closeLocks = await loadCloseLocks(supabase, (data || []).map((o) => o.id));
   const evidence = await loadOrderAmountsEvidence(supabase, data || []);
   for (const order of data || []) cacheClosedAmounts(order, evidence.get(order.id));
   try {

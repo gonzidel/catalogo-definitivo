@@ -72,9 +72,10 @@ export function evaluateInformedTotal(
 
   const totalFor = (kind: string) => (kind === CORREO_KIND ? amounts.total : amounts.products);
   const current = totalFor(informedRow.kind);
-  const informed = floorOrderTotalAr(
-    parseClosedNoticeAmounts(informedRow.message, informedRow.kind)!.total
-  );
+  // El redondeo a la decena es solo de productos: el envío de Correo va exacto.
+  const informedAmounts = parseClosedNoticeAmounts(informedRow.message, informedRow.kind)!;
+  const informed =
+    informedRow.kind === CORREO_KIND ? informedAmounts.total : floorOrderTotalAr(informedAmounts.total);
 
   const isCorreo = template.kind === CORREO_KIND;
   const updatedText =

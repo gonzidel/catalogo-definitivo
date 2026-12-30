@@ -156,89 +156,22 @@ async function fetchItemLoadedDates(
   return out;
 }
 
-type PromoRow = Pick<
-  OrderPromoDefinition,
-  "promo_type" | "fixed_amount" | "start_date" | "end_date"
-> & { id: string };
-
-type PromoItemRow = { product_id: string | null; variant_id: string | null };
-
-/** Reglas guardadas al cerrar el pedido (order_price_locks, SQL 438). */
-export interface OrderCloseLock {
-  lockedOn: string;
-  promos: Array<PromoRow & { items: PromoItemRow[] }>;
-}
-
-/** null si el pedido no tiene precio fijado o la 438 todavía no está aplicada. */
-export async function loadOrderCloseLock(
-  supabase: SupabaseClient,
-  orderId: string
-): Promise<OrderCloseLock | null> {
-  const { data, error } = await supabase
-    .from("order_price_locks")
-    .select("locked_at, promo_rules")
-    .eq("order_id", orderId)
-    .is("released_at", null)
-    .maybeSingle();
-  if (error) {
-    if (error.code === "42P01" || error.code === "PGRST205") return null;
-    throw new Error(`No se pudo leer el precio fijado del pedido: ${error.message}`);
-  }
-  if (!data) return null;
-  return {
-    lockedOn: toBuenosAiresDate(String(data.locked_at)),
-    promos: (data.promo_rules ?? []) as OrderCloseLock["promos"],
-  };
-}
-
-async function fetchProductIdByVariant(
-  supabase: SupabaseClient,
-  variantIds: string[]
-): Promise<Map<string, string>> {
-  const { data, error } = await supabase
-    .from("product_variants")
-    .select("id, product_id")
-    .in("id", variantIds);
-  if (error) throw new Error(`No se pudieron cargar las promociones: ${error.message}`);
-
-  const productIdByVariant = new Map<string, string>();
-  for (const row of data ?? []) {
-    if (row.product_id) productIdByVariant.set(String(row.id), String(row.product_id));
-  }
-  return productIdByVariant;
-}
-
-function toPromoDefinition(
-  promo: PromoRow,
-  items: PromoItemRow[],
-  variantIds: string[],
-  productIdByVariant: Map<string, string>
-): OrderPromoDefinition {
-  const ids = new Set<string>();
-  for (const item of items) {
-    if (item.variant_id && variantIds.includes(String(item.variant_id))) {
-      ids.add(String(item.variant_id));
-    } else if (item.product_id) {
-      for (const variantId of variantIds) {
-        if (productIdByVariant.get(variantId) === String(item.product_id)) ids.add(variantId);
-      }
-    }
-  }
-  return {
-    promotion_id: String(promo.id),
-    promo_type: String(promo.promo_type),
-    fixed_amount: promo.fixed_amount == null ? null : Number(promo.fixed_amount),
-    start_date: String(promo.start_date),
-    end_date: String(promo.end_date),
-    variant_ids: [...ids],
-  };
-}
-
 async function fetchPromotionsForVariants(
   supabase: SupabaseClient,
   variantIds: string[]
 ): Promise<OrderPromoDefinition[]> {
-  const productIdByVariant = await fetchProductIdByVariant(supabase, variantIds);
+  const { data: variantRows, error: variantsError } = await supabase
+    .from("product_variants")
+    .select("id, product_id")
+    .in("id", variantIds);
+  if (variantsError) {
+    throw new Error(`No se pudieron cargar las promociones: ${variantsError.message}`);
+  }
+
+  const productIdByVariant = new Map<string, string>();
+  for (const row of variantRows ?? []) {
+    if (row.product_id) productIdByVariant.set(String(row.id), String(row.product_id));
+  }
   const productIds = [...new Set(productIdByVariant.values())];
   const orFilters = [`variant_id.in.(${variantIds.join(",")})`];
   if (productIds.length) orFilters.push(`product_id.in.(${productIds.join(",")})`);
@@ -258,39 +191,39 @@ async function fetchPromotionsForVariants(
     .eq("status", "active");
   if (promosError) throw new Error(`No se pudieron cargar las promociones: ${promosError.message}`);
 
-  return (promos ?? []).map((promo) =>
-    toPromoDefinition(
-      promo as PromoRow,
-      piRows.filter((row) => String(row.promotion_id) === String(promo.id)),
-      variantIds,
-      productIdByVariant
-    )
-  );
+  return (promos ?? []).map((promo) => {
+    const ids = new Set<string>();
+    for (const pi of piRows) {
+      if (String(pi.promotion_id) !== String(promo.id)) continue;
+      if (pi.variant_id && variantIds.includes(String(pi.variant_id))) {
+        ids.add(String(pi.variant_id));
+      } else if (pi.product_id) {
+        for (const variantId of variantIds) {
+          if (productIdByVariant.get(variantId) === String(pi.product_id)) ids.add(variantId);
+        }
+      }
+    }
+    return {
+      promotion_id: String(promo.id),
+      promo_type: String(promo.promo_type),
+      fixed_amount: promo.fixed_amount == null ? null : Number(promo.fixed_amount),
+      start_date: String(promo.start_date),
+      end_date: String(promo.end_date),
+      variant_ids: [...ids],
+    };
+  });
 }
 
-/**
- * Promos 2x de las líneas cobrables del pedido. Con precio fijado al cierre valen
- * las reglas guardadas, no las de hoy. Lanza si no puede consultarlas.
- */
+/** Promos 2x de las líneas cobrables del pedido. Lanza si no puede consultarlas. */
 export async function loadOrderPromoPricing(
   supabase: SupabaseClient,
-  orderId: string,
   orderItems: AdminOrderItem[]
 ): Promise<OrderPromoPricing> {
   const eligible = orderItems.filter(isPromoEligibleOrderItem);
   if (!eligible.length) return EMPTY_ORDER_PROMO_PRICING;
 
   const variantIds = [...new Set(eligible.map((item) => String(item.variant_id)))];
-  const lock = await loadOrderCloseLock(supabase, orderId);
-  let promos: OrderPromoDefinition[];
-  if (lock) {
-    const productIdByVariant = await fetchProductIdByVariant(supabase, variantIds);
-    promos = lock.promos.map((promo) =>
-      toPromoDefinition(promo, promo.items, variantIds, productIdByVariant)
-    );
-  } else {
-    promos = await fetchPromotionsForVariants(supabase, variantIds);
-  }
+  const promos = await fetchPromotionsForVariants(supabase, variantIds);
   if (!promos.length) return EMPTY_ORDER_PROMO_PRICING;
 
   const loadedOn = await fetchItemLoadedDates(
@@ -307,7 +240,7 @@ export async function loadOrderPromoPricing(
       variant_id: String(item.variant_id),
       quantity: Number(item.quantity) || 0,
       price_snapshot: Number(item.price_snapshot) || 0,
-      loaded_on: lock && lock.lockedOn < day ? lock.lockedOn : day,
+      loaded_on: day,
     });
   }
   return computeOrderPromoPricing(priced, promos);

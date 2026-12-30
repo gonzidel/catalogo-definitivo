@@ -46,7 +46,7 @@ Regla para código nuevo: no hace falta escribir `total_amount` al tocar renglon
 - A60694: 76400 → 56500 (productos; con envío $13.300 suma $69.800), 12:10 ART.
 - A59317 → 203000 y A60420 → 20000, 12:31 ART.
 
-El aviso copiado, el precio al cierre y el resto de las pantallas: [[91-PRECIO-AL-CIERRE-Y-MONTOS-REALES-2026-12-30]].
+El aviso copiado y el resto de las pantallas: [[91-MONTOS-REALES-2026-12-30]].
 
 ## Evidencia y credenciales
 

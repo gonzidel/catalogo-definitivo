@@ -307,7 +307,7 @@ function promoItemEligibleForDates(item, promo) {
   const start = promo?.start_date ? String(promo.start_date).slice(0, 10) : "";
   const end = promo?.end_date ? String(promo.end_date).slice(0, 10) : "";
   if (!start || !end) return true;
-  const loaded = promoLoadedOn(item?.promo_loaded_on || item?.created_at);
+  const loaded = promoLoadedOn(item?.created_at);
   if (!loaded) return true;
   return loaded >= start && loaded <= end;
 }

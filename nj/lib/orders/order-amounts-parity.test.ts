@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import * as admin from "../../../admin/order-amounts.js";
 import {
@@ -140,4 +141,51 @@ test("A60694: sin total real no se copia; con total real da 56.500 + 13.300", ()
     rewriteClosedNoticeAmounts(correoMessage, evaluation.current),
     admin.rewriteClosedNoticeAmounts(correoMessage, evaluation.current)
   );
+});
+
+test("envío de Correo que no termina en 0: al copiar el aviso nuevo deja de avisar", () => {
+  const amounts = resolveOrderAmounts(
+    order({ total_amount: 24000, correo_shipping_cost: 7513 }),
+    { realTotal: 24000 }
+  );
+  const kind = "customer_closed_correo";
+  const old = notice({
+    kind,
+    message: "Productos: *$16,000*\nEnvío: *$7,513*\nTotal a transferir: $23,513*",
+    copied_at: "2026-12-30T12:00:00Z",
+    dismissed_at: "2026-12-30T12:00:00Z",
+  });
+  const status = evaluateInformedTotal([old], amounts);
+  assert.ok(status?.differs);
+
+  const copied = notice({
+    kind,
+    message: status.updatedText!,
+    copied_at: "2026-12-30T15:00:00Z",
+    dismissed_at: "2026-12-30T15:00:00Z",
+    created_at: "2026-12-30T15:00:00Z",
+  });
+  for (const evaluate of [evaluateInformedTotal, admin.evaluateInformedTotal]) {
+    const after = evaluate([old, copied], amounts);
+    assert.equal(after?.differs, false);
+    assert.equal(after?.informed, 31513);
+  }
+});
+
+test("enviado: decide el estado; vale el total registrado más el envío de Correo", () => {
+  for (const status of ["sent", "devolución"]) {
+    const input = order({ status, total_amount: 343800, correo_shipping_cost: 7513 });
+    for (const resolve of [resolveOrderAmounts, admin.resolveOrderAmounts]) {
+      const amounts = resolve(input, {});
+      assert.equal(amounts.products, 343800);
+      assert.equal(amounts.total, 351313);
+    }
+  }
+  assert.equal(admin.resolveOrderAmounts({ ...order({ status: "sent" }), total_amount: "201666.67" }).total, 201660);
+});
+
+test("el rótulo, el ticket y el detalle de Enviados usan la regla de montos, sin tablas nuevas", () => {
+  const source = readFileSync(new URL("../../../admin/sent-orders.js", import.meta.url), "utf8");
+  assert.equal(source.match(/registeredSentAmounts\(order\)/g)?.length, 4);
+  assert.doesNotMatch(source, /order_price_locks|rpc_order_promo_detail/);
 });

@@ -132,46 +132,6 @@ export async function loadOrderAmountsEvidence(supabase, orders) {
   return out;
 }
 
-/** Reglas de promo fijadas al cerrar (SQL 438). Vacío si todavía no está aplicada. */
-export async function loadCloseLocks(supabase, orderIds) {
-  const locks = new Map();
-  for (let i = 0; i < orderIds.length; i += CHUNK) {
-    const { data, error } = await supabase
-      .from("order_price_locks")
-      .select("order_id, locked_at, promo_rules")
-      .in("order_id", orderIds.slice(i, i + CHUNK))
-      .is("released_at", null);
-    if (error) return locks;
-    for (const row of data || []) locks.set(String(row.order_id), row);
-  }
-  return locks;
-}
-
-export function closeLockDate(lock) {
-  return new Date(lock.locked_at).toLocaleDateString("en-CA", {
-    timeZone: "America/Argentina/Buenos_Aires",
-  });
-}
-
-/** Las reglas guardadas, con la forma que usa computeOrderItemsPromoDiscount. */
-export function closeLockPromotions(lock, productIdByVariant) {
-  const variantIds = [...productIdByVariant.keys()];
-  return (lock.promo_rules || []).map((rule) => ({
-    promotion_id: rule.id,
-    promo_type: rule.promo_type,
-    fixed_amount: rule.fixed_amount,
-    start_date: rule.start_date,
-    end_date: rule.end_date,
-    variant_ids: variantIds.filter((variantId) =>
-      (rule.items || []).some((item) =>
-        item.variant_id
-          ? item.variant_id === variantId
-          : item.product_id === productIdByVariant.get(variantId)
-      )
-    ),
-  }));
-}
-
 // Último total informado a la clienta. Espejo de nj/lib/orders/informed-total.ts.
 export const CLOSED_NOTICE_KINDS = [
   "customer_closed_cod",
@@ -240,9 +200,10 @@ export function evaluateInformedTotal(rows, amounts) {
 
   const totalFor = (kind) => (kind === "customer_closed_correo" ? amounts.total : amounts.products);
   const current = totalFor(informedRow.kind);
-  const informed = floorTen(
-    parseClosedNoticeAmounts(informedRow.message, informedRow.kind).total
-  );
+  // El redondeo a la decena es solo de productos: el envío de Correo va exacto.
+  const informedAmounts = parseClosedNoticeAmounts(informedRow.message, informedRow.kind);
+  const informed =
+    informedRow.kind === "customer_closed_correo" ? informedAmounts.total : floorTen(informedAmounts.total);
 
   const isCorreo = template.kind === "customer_closed_correo";
   const updatedText =

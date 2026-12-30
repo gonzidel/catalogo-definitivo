@@ -212,9 +212,9 @@ Cuando la clienta cierra desde `/nj/dashboard` con **todos los productos confirm
 6. MyM con botón Contra Reembolso → Pagado solo este envío → finalizar sin Pagos.
 7. MyM con botón → Pagado conservar → campana transfer (texto SEDE/MyM) + Pagos.
 
-## Montos del aviso de cierre y precio al cierre (2026-12-30)
+## Montos del aviso de cierre (2026-12-30)
 
-El aviso guardado es una foto del cierre. Al copiarlo o enviarlo, el monto sale del total real vigente, y antes de despachar el panel muestra si difiere de lo informado. En un cerrado sin pagar queda fijo el precio del cierre (SQL `438`). Detalle, inventario y publicación: [[91-PRECIO-AL-CIERRE-Y-MONTOS-REALES-2026-12-30]].
+El aviso guardado es una foto del cierre. Al copiarlo o enviarlo, el monto sale del total real vigente, y antes de despachar el panel muestra si difiere de lo informado. Detalle, inventario y publicación: [[91-MONTOS-REALES-2026-12-30]].
 
 ## Cruces
 

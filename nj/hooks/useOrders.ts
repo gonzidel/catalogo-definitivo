@@ -40,6 +40,7 @@ import {
   loadWarehouses,
   resolveStockPendingOrderRpc,
   rpcCancelOrderFull,
+  rpcDismantleOrder,
   rpcCancelOrderItem,
   rpcCloseOrder,
   rpcDeleteEmptyOrder,
@@ -71,6 +72,7 @@ import {
   type KanbanInboxOwner,
   type KanbanInboxView,
 } from "@/lib/orders/kanban-inbox";
+import type { DismantleReasonId } from "@/lib/orders/dismantle-reasons";
 import type { AdminOrder, AdminOrderItem, KanbanColumnId, WarehouseIds } from "@/types/orders";
 import type { RealtimeChannel, RealtimePostgresInsertPayload } from "@supabase/supabase-js";
 
@@ -170,7 +172,11 @@ interface OrdersState {
   revertOrderToPicked: (orderId: string) => Promise<void>;
   resolveStockPending: (orderId: string) => Promise<void>;
   cancelStockPendingOrder: (orderId: string) => Promise<void>;
-  dismantleOrder: (orderId: string) => Promise<void>;
+  dismantleOrder: (
+    orderId: string,
+    reason: DismantleReasonId,
+    detail?: string
+  ) => Promise<void>;
   /**
    * Retiro → Activos: elimina el pedido. Primero cancela `awaiting_apartado`
    * (sin stock descontado); el resto vía `rpc_cancel_order_full` (restaura
@@ -273,8 +279,8 @@ export type MaybeAutoCloseResult = {
  * esperando en Apartados. Centralizado acá para que TODAS las acciones que puedan dejar
  * un pedido "listo" lo chequeen igual, no solo "Apartar todos" (ver `shouldAutoCloseAfterCustomerRequest`).
  *
- * Si el intento de auto-cierre falla (ej. `rpc_close_order` rechaza por `dismantle_at`
- * ya vencido, carrera con el cron de mantenimiento), la acción que sí tuvo éxito
+ * Si el intento de auto-cierre falla (ej. `rpc_close_order` rechaza porque ya pasó
+ * el límite de cierre, carrera con el cron de mantenimiento), la acción que sí tuvo éxito
  * (apartar/dividir/confirmar) NO se revierte: se devuelve `autoCloseError` para que el
  * caller avise al admin (antes el catch vacío dejaba el stuck silencioso tipo A56955).
  *
@@ -1431,7 +1437,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
     }
   },
 
-  dismantleOrder: async (orderId) => {
+  dismantleOrder: async (orderId, reason, detail) => {
     const snapshot = cloneOrders(get().orders);
     const wasAlreadyExpired = findOrder(get(), orderId)?.status === "expired";
     set((state) => ({
@@ -1441,7 +1447,7 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
 
     try {
       const supabase = getSupabaseBrowserClient();
-      await rpcCancelOrderFull(supabase, orderId);
+      await rpcDismantleOrder(supabase, orderId, reason, detail);
       get().showToast(
         wasAlreadyExpired ? "Pedido vencido desarmado" : "Pedido desarmado — stock restaurado",
         "success"

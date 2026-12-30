@@ -12,6 +12,7 @@ import { isFinalOrderStatus } from "@/lib/orders/classification";
 import { tokenizeCustomerSearch } from "@/lib/orders/customer-search";
 import { enrichOrderItemsWithOfferFlags } from "@/lib/orders/offer-badges";
 import { enrichOrderItemsWithWarehouseLabels } from "@/lib/orders/warehouse-labels";
+import type { DismantleReasonId } from "@/lib/orders/dismantle-reasons";
 import type {
   AdminOrder,
   AdminTransport,
@@ -974,6 +975,25 @@ export async function rpcCancelOrderFull(
   if (error) throw error;
   if (!data || data.ok !== true) {
     throw new Error("No se pudo cancelar el pedido");
+  }
+  return data;
+}
+
+/** Desarma el pedido y guarda el motivo (438). El pedido se borra; el motivo queda. */
+export async function rpcDismantleOrder(
+  supabase: SupabaseClient,
+  orderId: string,
+  reason: DismantleReasonId,
+  detail?: string
+) {
+  const { data, error } = await supabase.rpc("rpc_admin_dismantle_order", {
+    p_order_id: orderId,
+    p_reason: reason,
+    p_detail: detail?.trim() || null,
+  });
+  if (error) throw error;
+  if (!data || data.ok !== true) {
+    throw new Error("No se pudo desarmar el pedido");
   }
   return data;
 }

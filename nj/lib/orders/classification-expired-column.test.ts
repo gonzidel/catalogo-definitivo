@@ -291,12 +291,36 @@ test("≤1 día + reserved → no cerrar (hay que apartar)", () => {
   assert.equal(canCloseOrderFromExpiredColumn(order), false);
 });
 
-test("plazo ya pasado → no cerrar (falta +24hs primero)", () => {
+const HOUR = 60 * 60 * 1000;
+
+test("dentro de las 24 h posteriores al plazo → se puede cerrar", () => {
+  const now = Date.now();
+  const at = (h: number) => new Date(now - h * HOUR).toISOString();
+  assert.equal(canCloseOrderFromExpiredColumn(baseOrder({ dismantle_at: at(1) }), now), true);
+  assert.equal(canCloseOrderFromExpiredColumn(baseOrder({ dismantle_at: at(23) }), now), true);
+  assert.equal(canCloseOrderFromExpiredColumn(baseOrder({ dismantle_at: at(24) }), now), false);
+});
+
+test("retiro diferido (36 h) → sin gracia", () => {
   const now = Date.now();
   const order = baseOrder({
-    dismantle_at: new Date(now - 60 * 60 * 1000).toISOString(),
+    local_deferred_pickup: true,
+    dismantle_at: new Date(now - HOUR).toISOString(),
   });
   assert.equal(canCloseOrderFromExpiredColumn(order, now), false);
+});
+
+test("retiro común con cierre pedido → se puede cerrar aunque pasen días", () => {
+  const now = Date.now();
+  const dismantle_at = new Date(now - 72 * HOUR).toISOString();
+  const notes = JSON.stringify({ customer_requested_close: true });
+  const transportName = "Retira Local";
+  assert.equal(
+    canCloseOrderFromExpiredColumn(baseOrder({ dismantle_at, notes, transportName }), now),
+    true
+  );
+  assert.equal(canCloseOrderFromExpiredColumn(baseOrder({ dismantle_at, transportName }), now), false);
+  assert.equal(canCloseOrderFromExpiredColumn(baseOrder({ dismantle_at, notes }), now), false);
 });
 
 test("status=expired → no cerrar (Desarmar / reopen)", () => {

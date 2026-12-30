@@ -12,6 +12,7 @@ import {
   isCancelledOrderItem,
   isCustomerSourcedOrder,
 } from "@/lib/orders/domain";
+import { getOrderCloseMinimumUnits } from "@/lib/transport/shipping-helpers";
 import type { OrderMsgNotification } from "@/lib/orders/local-wait-notifications";
 import type { AdminOrder } from "@/types/orders";
 
@@ -29,7 +30,9 @@ export function orderQualifiesForExpiryBell(order: AdminOrder): boolean {
   const operationalCount = countRegularProductUnits(
     items.filter((item) => !isCancelledOrderItem(item))
   );
-  return operationalCount >= 4;
+  // Mismo mínimo con el que la clienta puede cerrar: si puede cerrarlo, vale avisarle.
+  const customer = getCustomerFromOrder(order);
+  return operationalCount >= getOrderCloseMinimumUnits(customer?.province, customer?.city);
 }
 
 export function buildExpiryBellNotifications(

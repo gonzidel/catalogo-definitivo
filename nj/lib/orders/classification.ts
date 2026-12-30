@@ -135,11 +135,35 @@ export function isExpiredPendingAdminDisassembly(order: AdminOrder): boolean {
   return hasOrderPassedCustomerEditWindow(order) && hasOperationalItems(order);
 }
 
+const CLOSE_GRACE_MS = 24 * 60 * 60 * 1000;
+
 /**
- * Columna Vencido: mostrar "Cerrar pedido" cuando el plazo todavía no pasó
- * (amarillo / tras +24hs) y no hay reserved/waiting/awaiting_apartado.
- * Usa `dismantle_at` crudo (igual que `rpc_close_order`), no el plazo
- * “customer-facing” que puede ocultar ventanas cortas de 24hs.
+ * Hasta cuándo se puede cerrar un pedido. Espejo de `fn_order_close_limit_at` (438):
+ * si cambia uno, cambiar el otro.
+ * - Sin plazo, o retiro común con el cierre ya pedido: sin límite.
+ * - Retiro diferido (36 h): hasta el plazo, sin gracia.
+ * - Resto: 24 h después del plazo, igual que el cron que lo pasa a `expired`.
+ */
+export function getOrderCloseLimitMs(order: AdminOrder): number {
+  if (!order.dismantle_at) return Infinity;
+  const deadline = new Date(order.dismantle_at).getTime();
+  if (Number.isNaN(deadline)) return Infinity;
+  if (order.local_deferred_pickup) return deadline;
+  const transport = norm(order.transportName);
+  if (
+    (transport === "retira local" || transport === "retiro de local") &&
+    wantsCustomerClose(order)
+  ) {
+    return Infinity;
+  }
+  return deadline + CLOSE_GRACE_MS;
+}
+
+/**
+ * Columna Vencido: mostrar "Cerrar pedido" mientras `rpc_close_order` lo acepte
+ * (ver `getOrderCloseLimitMs`) y no haya reserved/waiting/awaiting_apartado.
+ * Usa `dismantle_at` crudo, no el plazo “customer-facing” que puede ocultar
+ * ventanas cortas de 24hs.
  * No aplica a status=expired (cron): ahí van Desarmar / +24hs reopen / Ya enviado.
  */
 export function canCloseOrderFromExpiredColumn(
@@ -150,10 +174,7 @@ export function canCloseOrderFromExpiredColumn(
   const status = norm(order.status);
   if (status === STATUS.EXPIRED) return false;
   if (status === STATUS.CLOSED || isFinalOrderStatus(order)) return false;
-  if (order.dismantle_at) {
-    const t = new Date(order.dismantle_at).getTime();
-    if (!Number.isNaN(t) && now >= t) return false;
-  }
+  if (now >= getOrderCloseLimitMs(order)) return false;
   const items = order.order_items || [];
   const hasPendingCloseBlockers = items.some((item) => {
     const s = norm(item.status);

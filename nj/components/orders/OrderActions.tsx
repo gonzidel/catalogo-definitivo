@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import {
+  canCloseOrderFromExpiredColumn,
   getPrimaryColumnForActions,
 } from "@/lib/orders/classification";
 import {
@@ -14,6 +15,7 @@ import {
   otherBoardButtonLabel,
   otherBoardTitle,
 } from "@/lib/orders/board-scope";
+import { DISMANTLE_REASONS, type DismantleReasonId } from "@/lib/orders/dismantle-reasons";
 import { fetchPendingStockReturnQty, loadPaymentMethods } from "@/lib/supabase/order-queries";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 import { useOrdersStore } from "@/hooks/useOrders";
@@ -78,6 +80,8 @@ export default function OrderActions({ order, draftMode = false }: OrderActionsP
   const [closeModalOpen, setCloseModalOpen] = useState(false);
   const [resolveModalOpen, setResolveModalOpen] = useState(false);
   const [dismantleModalOpen, setDismantleModalOpen] = useState(false);
+  const [dismantleReason, setDismantleReason] = useState<DismantleReasonId | "">("");
+  const [dismantleDetail, setDismantleDetail] = useState("");
   const [extendModalOpen, setExtendModalOpen] = useState(false);
   const [markSentModalOpen, setMarkSentModalOpen] = useState(false);
   // Cuánto stock vuelve al depósito al desarmar este pedido vencido. Desde 367
@@ -137,8 +141,12 @@ export default function OrderActions({ order, draftMode = false }: OrderActionsP
     setResolveModalOpen(false);
   };
 
+  const canConfirmDismantle =
+    dismantleReason !== "" && (dismantleReason !== "otro" || dismantleDetail.trim() !== "");
+
   const handleDismantleConfirm = async () => {
-    await dismantleOrder(order.id);
+    if (!canConfirmDismantle || !dismantleReason) return;
+    await dismantleOrder(order.id, dismantleReason, dismantleDetail);
     setDismantleModalOpen(false);
   };
 
@@ -250,6 +258,16 @@ export default function OrderActions({ order, draftMode = false }: OrderActionsP
 
         {column === "expired" ? (
           <>
+            {canCloseOrderFromExpiredColumn(order) ? (
+              <button
+                type="button"
+                className="order-card__btn order-card__btn--primary order-card__btn--grow"
+                disabled={busy}
+                onClick={() => setCloseModalOpen(true)}
+              >
+                Cerrar pedido
+              </button>
+            ) : null}
             <button
               type="button"
               className="order-card__btn order-card__btn--grow"
@@ -482,6 +500,33 @@ export default function OrderActions({ order, draftMode = false }: OrderActionsP
                     : "No tiene stock reservado: solo se archiva el pedido."}
               </p>
             ) : null}
+            <label className="order-modal__text" htmlFor={`dismantle-reason-${order.id}`}>
+              ¿Por qué se cae?
+            </label>
+            <select
+              id={`dismantle-reason-${order.id}`}
+              className="order-modal__select"
+              value={dismantleReason}
+              onChange={(e) => setDismantleReason(e.target.value as DismantleReasonId | "")}
+            >
+              <option value="">Elegí un motivo</option>
+              {DISMANTLE_REASONS.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.label}
+                </option>
+              ))}
+            </select>
+            {dismantleReason ? (
+              <input
+                type="text"
+                className="order-modal__select"
+                aria-label="Detalle"
+                placeholder={dismantleReason === "otro" ? "Contá qué pasó" : "Detalle (opcional)"}
+                maxLength={300}
+                value={dismantleDetail}
+                onChange={(e) => setDismantleDetail(e.target.value)}
+              />
+            ) : null}
             <div className="order-modal__actions order-modal__actions--big">
               <button
                 type="button"
@@ -493,7 +538,7 @@ export default function OrderActions({ order, draftMode = false }: OrderActionsP
               <button
                 type="button"
                 className="order-card__btn order-card__btn--danger"
-                disabled={busy}
+                disabled={busy || !canConfirmDismantle}
                 onClick={handleDismantleConfirm}
               >
                 Desarmar

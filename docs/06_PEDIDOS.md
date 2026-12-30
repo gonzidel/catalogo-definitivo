@@ -115,6 +115,7 @@ El equipo puede hablar de un pedido “apartado” o “en espera” según su c
 ### Cierre
 
 - `rpc_close_order` rechaza pedidos vencidos o con ítems `reserved`, `waiting` o `awaiting_apartado`.
+- **PREPARADO, SIN APLICAR (438):** el pedido con envío se puede cerrar hasta 24 h después de `dismantle_at` (la misma gracia del cron). El límite vive en `fn_order_close_limit_at` y su espejo `getOrderCloseLimitMs`. El retiro diferido sigue sin gracia.
 - No vuelve a descontar stock.
 - **TÉCNICA VERIFICADA:** resuelve pago configurado en software: COD (SEDE/MyM/Expreso Norte) a `Contra Reembolso`, resto a `Pagado`, salvo método explícito no pendiente. No convertir Expreso Norte ni el fallback de Andreani en política comercial confirmada.
 - Encola avisos administrativos del pedido cerrado.
@@ -142,6 +143,7 @@ El equipo puede hablar de un pedido “apartado” o “en espera” según su c
 - **HISTÓRICA (hasta 367):** el cron reingresaba stock por fuentes al vencer (incluidos ítems apartados y faltantes), marcaba ítems y pedido `expired` y borraba las fuentes; "Archivar" solo borraba el registro.
 - **TÉCNICA VERIFICADA en trabajo local (2026-09-29), días restantes en el dashboard cliente:** título del header, chip, banner, panel explicativo y campanita usan un único valor, `customerDaysLeft()` en `nj/lib/orders/deadline.ts`. Vencimiento el mismo día calendario: "Hoy". Día calendario siguiente: "Mañana". Desde 2 días calendario: bloques de 24 h redondeados hacia arriba (2 días y 10 horas se muestran como "3 días"). Antes, el título redondeaba hacia arriba y el chip contaba días calendario; como `dismantle_at` cae a las 17:00, antes de esa hora mostraban "3 días" y "2 días" a la vez. La campanita muestra "Faltan N días" durante todo el día calendario ubicado 2 días antes del vencimiento, "mañana" el día anterior y "hoy" el día del vencimiento.
 - **EN EVALUACIÓN, recordatorios:** la UI contiene avisos de 2 y 1 día; documentación histórica contempla 3/2/1 y día de vencimiento; el trabajo YCloud reciente usa plazo cumplido/desarme final. Ninguna cadencia se considera política comercial canónica todavía.
+- **PREPARADO, SIN APLICAR (438/439):** el retiro común con cierre ya pedido deja de vencer solo; desarmar en NJ exige un motivo (`order_dismantle_reasons`); dos avisos de WhatsApp para pedidos web con envío, instalados apagados. Ver `docs/FYL-Obsidian/91-PEDIDOS-WEB-QUE-VENCEN-2026-12-30.md`.
 
 ### Pedido con todos los ítems sin stock: eliminación a los 5 días
 

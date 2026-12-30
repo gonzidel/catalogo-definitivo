@@ -54,7 +54,7 @@ navegador (admin/*.html)
 
 - `config.prod.js` y `scripts/config.local.js` publicaban `QZ_SIGN_SECRET`. No es la clave privada: es la contraseña compartida vieja, que `qz-sign` dejó de aceptar el 2026-05-13 (exige sesión de admin). La clave privada no está publicada ni en la historia de git (TÉCNICA VERIFICADA el 2026-12-29).
 - Los nombres internos `window.qz`, `qzConnect` y `qz-printing.js` se conservan: son la capa que usa GZ para imprimir. No borrarlos.
-- Fuera del repo: borrar en Supabase la función `qz-sign` y los secretos `QZ_PRIVATE_KEY_B64` y `QZ_SIGN_SECRET`, y desinstalar QZ Tray y su certificado de confianza de las PC.
+- Publicado el 2026-12-30 10:30. En Supabase se borraron la función `qz-sign` y los secretos `QZ_PRIVATE_KEY_B64` y `QZ_SIGN_SECRET`. Falta desinstalar QZ Tray y su certificado de confianza de las PC.
 
 ## Qué se agregó
 

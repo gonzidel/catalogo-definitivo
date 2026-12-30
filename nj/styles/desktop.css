@@ -968,8 +968,7 @@
     max-height: min(84dvh, 720px);
   }
 
-  .purchase-guide-sheet,
-  .home-launch-onboarding__sheet {
+  .purchase-guide-sheet {
     width: min(100%, 440px);
   }
 

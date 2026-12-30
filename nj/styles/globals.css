@@ -475,113 +475,6 @@ html[data-exp="full"] .exp-catalog-only {
   background: #ccc;
 }
 
-/* ── Buscador: pulso + globito de aviso "nuevo buscador" ─────────────────── */
-
-/* Capa transparente que se queda con el toque. Si no, al cerrar el aviso
-   el click sigue y abre la categoría que queda debajo (por ejemplo lencería). */
-.search-hint-shield {
-  position: fixed;
-  inset: 0;
-  z-index: 11930;
-  background: transparent;
-  touch-action: manipulation;
-}
-
-/* Capa oscura de toda la pantalla con un "agujero" recortado (box-shadow
-   gigante) exactamente sobre la barra de busqueda + el aviso, para que
-   el resto del inicio quede atenuado y resalten solo esos dos elementos.
-   No recibe toques: los agarra el shield, o la barra si está encima. */
-.search-hint-spotlight {
-  position: fixed;
-  z-index: 11940;
-  border-radius: 22px;
-  box-shadow: 0 0 0 9999px rgba(12, 9, 7, 0.66);
-  pointer-events: none;
-}
-
-.search-bar-inner--hint {
-  z-index: 11950;
-}
-
-@keyframes fyl-hint-ring {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(205, 132, 77, 0.5); }
-  50% { box-shadow: 0 0 0 6px rgba(205, 132, 77, 0); }
-}
-
-.search-bar__field--hint {
-  border-color: #CD844D;
-  animation: fyl-hint-ring 1.8s ease-in-out infinite;
-}
-
-@keyframes fyl-hint-float-pulse {
-  0%, 100% { transform: translateX(-50%) scale(1); }
-  50% { transform: translateX(-50%) scale(1.04); }
-}
-
-.search-hint-float {
-  position: absolute;
-  top: calc(100% + 16px);
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 11950;
-  width: max-content;
-  max-width: 220px;
-  background: #fff;
-  border-radius: 16px;
-  padding: 10px 26px 11px 14px;
-  box-shadow:
-    0 0 0 2px rgba(205, 132, 77, 0.95),
-    0 0 26px 7px rgba(205, 132, 77, 0.55),
-    0 14px 32px rgba(0, 0, 0, 0.3);
-  text-align: left;
-  animation: fyl-hint-float-pulse 1.8s ease-in-out infinite;
-}
-
-.search-hint-float__arrow {
-  position: absolute;
-  top: -24px;
-  left: 20px;
-  width: 26px;
-  height: 24px;
-  color: #CD844D;
-}
-
-.search-hint-float__close {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: #f0f0f0;
-  color: #999;
-  cursor: pointer;
-}
-
-.search-hint-float__title {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 700;
-  line-height: 1.25;
-  color: #222;
-}
-
-.search-hint-float__example {
-  margin: 3px 0 0;
-  font-size: 12px;
-  color: #999;
-}
-
-.search-hint-float__example strong {
-  color: #CD844D;
-  font-weight: 700;
-}
-
 .search-suggest {
   position: absolute;
   top: calc(100% + 6px);
@@ -865,18 +758,6 @@ html[data-exp="full"] .exp-catalog-only {
   font-size: 21px;
   line-height: 1.1;
   color: #9a5a2b;
-}
-
-.info-banner-top--promo .info-banner-top__promo-pill {
-  display: inline-block;
-  padding: 3px 7px;
-  border-radius: 999px;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 1;
-  letter-spacing: 0.06em;
-  color: #fff;
-  background: #9a5a2b;
 }
 
 .info-banner-top--promo .info-banner-top__line {
@@ -5072,6 +4953,17 @@ html[data-exp="full"] .exp-catalog-only {
   font-size: 11.5px;
   margin-top: 4px;
   line-height: 1.35;
+}
+
+/* Marca de texto, no un botón: la acción es el botón verde de abajo. */
+.active-order-header__close-word {
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #fff;
+  color: #15803d;
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
 }
 
 .active-order-header__loading-pill--prep {
@@ -11770,241 +11662,6 @@ body.modal-open nextjs-portal {
   display: none !important;
 }
 
-.home-launch-onboarding {
-  position: fixed;
-  inset: 0;
-  z-index: 12000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 12px;
-  background: rgba(28, 23, 20, 0.44);
-  backdrop-filter: blur(10px);
-}
-
-.home-launch-onboarding__sheet {
-  width: min(100%, 390px);
-  max-height: calc(100dvh - 24px);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  border: 1px solid rgba(229, 214, 201, 0.92);
-  border-radius: 24px;
-  background: #fffaf6;
-  box-shadow: 0 22px 60px rgba(32, 24, 18, 0.3);
-}
-
-.home-launch-onboarding__top {
-  display: grid;
-  grid-template-columns: 38px 1fr auto;
-  align-items: center;
-  gap: 10px;
-  padding: 12px 14px 8px;
-}
-
-.home-launch-onboarding__back,
-.home-launch-onboarding__skip,
-.home-launch-onboarding__next,
-.home-launch-onboarding__dot {
-  font-family: inherit;
-  cursor: pointer;
-}
-
-.home-launch-onboarding__back {
-  width: 34px;
-  height: 34px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid #ead8c8;
-  border-radius: 999px;
-  background: #fff;
-  color: #3b302a;
-  font-size: 1.6rem;
-  line-height: 1;
-}
-
-.home-launch-onboarding__bars {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 5px;
-}
-
-.home-launch-onboarding__bar {
-  height: 4px;
-  border-radius: 999px;
-  background: #eaded4;
-}
-
-.home-launch-onboarding__bar.is-active {
-  background: #cd844d;
-}
-
-.home-launch-onboarding__skip {
-  min-height: 34px;
-  padding: 0 2px;
-  border: 0;
-  background: transparent;
-  color: #806756;
-  font-size: 0.78rem;
-  font-weight: 800;
-}
-
-.home-launch-onboarding__body {
-  min-height: 0;
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-}
-
-.home-launch-onboarding__image-wrap {
-  margin: 0 12px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  aspect-ratio: 4 / 5;
-  max-height: min(380px, 43dvh);
-  overflow: hidden;
-  border-radius: 18px;
-  background: #f6eee7;
-}
-
-.home-launch-onboarding__image {
-  width: 100%;
-  height: 100%;
-  display: block;
-  object-fit: contain;
-}
-
-.home-launch-onboarding__copy {
-  padding: 14px 20px 8px;
-  text-align: center;
-}
-
-.home-launch-onboarding__eyebrow {
-  display: block;
-  margin-bottom: 6px;
-  color: #a36f49;
-  font-size: 0.69rem;
-  font-weight: 900;
-  letter-spacing: 0;
-  line-height: 1.2;
-  text-transform: uppercase;
-}
-
-.home-launch-onboarding__title {
-  margin: 0;
-  color: #2f2925;
-  font-size: 1.42rem;
-  font-weight: 900;
-  line-height: 1.08;
-  letter-spacing: 0;
-}
-
-.home-launch-onboarding__text {
-  margin: 8px auto 0;
-  max-width: 31ch;
-  color: #6f625a;
-  font-size: 0.88rem;
-  font-weight: 600;
-  line-height: 1.38;
-}
-
-.home-launch-onboarding__footer {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  gap: 10px 12px;
-  padding: 8px 14px 14px;
-}
-
-.home-launch-onboarding__dots {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-}
-
-.home-launch-onboarding__dot {
-  width: 8px;
-  height: 8px;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: #decfc3;
-}
-
-.home-launch-onboarding__dot.is-active {
-  width: 22px;
-  background: #cd844d;
-}
-
-.home-launch-onboarding__never {
-  grid-column: 1 / -1;
-  order: -1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  color: #806756;
-  font-size: 0.76rem;
-  font-weight: 800;
-  line-height: 1.2;
-  cursor: pointer;
-}
-
-.home-launch-onboarding__never input {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: #cd844d;
-}
-
-.home-launch-onboarding__next {
-  min-height: 42px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 999px;
-  background: #2f2925;
-  color: #fffaf6;
-  font-size: 0.84rem;
-  font-weight: 900;
-  white-space: nowrap;
-  box-shadow: 0 10px 24px rgba(47, 41, 37, 0.18);
-}
-
-@media (max-width: 370px) {
-  .home-launch-onboarding {
-    padding: 8px;
-  }
-
-  .home-launch-onboarding__sheet {
-    max-height: calc(100dvh - 16px);
-    border-radius: 20px;
-  }
-
-  .home-launch-onboarding__image-wrap {
-    max-height: min(330px, 39dvh);
-  }
-
-  .home-launch-onboarding__copy {
-    padding-inline: 16px;
-  }
-
-  .home-launch-onboarding__title {
-    font-size: 1.3rem;
-  }
-
-  .home-launch-onboarding__text {
-    font-size: 0.82rem;
-  }
-
-  .home-launch-onboarding__next {
-    min-height: 40px;
-    padding-inline: 13px;
-    font-size: 0.78rem;
-  }
-}
-
 /* ── CLS: slots de banners home con geometría estable (skeleton = final) ─── */
 /* Alturas derivadas de componentes reales (card 110px 1:1 + head + padding). */
 .home-banner-slot.home-banner-slot--carousel {
@@ -12469,4 +12126,23 @@ body.modal-open nextjs-portal {
   font-size: 26px;
   line-height: 1;
   cursor: pointer;
+}
+
+/* Talles disponibles en la tarjeta del catálogo (color activo). */
+.card .card-footer-size {
+  /* Renglón propio: al lado de los colores no entran los talles dobles. */
+  grid-area: auto;
+  grid-column: 1 / -1;
+  justify-self: start;
+  padding: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.35;
+  font-weight: 600;
+  color: #4a3f36;
+  overflow-wrap: anywhere;
+}
+
+.card .card-footer-size__label {
+  font-weight: 400;
+  color: #75695f;
 }

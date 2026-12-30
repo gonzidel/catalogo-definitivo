@@ -58,13 +58,13 @@ Fuente: Contexto confirmado por responsable del negocio
 
 ### Mínimos
 
-- **CANÓNICA:** compra web mayorista normal con mínimo de **4 productos surtidos**. Pueden ser productos, modelos, colores y talles diferentes; no significa 4 pares por modelo, 4 unidades del mismo producto ni 4 pares obligatoriamente.
+- **CANÓNICA (decisión de Gonzalo, 2026-12-30):** compra web mayorista con mínimo de **1 producto**, de forma permanente. Reemplaza al mínimo anterior de 4 productos surtidos.
 - **NEGOCIO CONFIRMADO:** local físico con referencia operativa actual de **3 pares**. Esta regla pertenece al canal físico y no debe trasladarse a la web.
-- **NEGOCIO CONFIRMADO:** si el pedido usa `local_deferred_pickup`, el mínimo general de 4 productos **no aplica**.
+- **NEGOCIO CONFIRMADO:** si el pedido usa `local_deferred_pickup`, el mínimo general **no aplica**.
 
-**TÉCNICA VERIFICADA:** Next.js usa `4` como mínimo normal y `1` para determinadas localidades de retiro corto. La ubicación puede decidir si la modalidad está disponible, pero no define la excepción comercial. El acoplamiento geográfico de `getOrderCloseMinimumUnits` está registrado en `11_PROBLEMAS_Y_FIXES.md`.
+**TÉCNICA VERIFICADA:** Next.js usa `1` como mínimo con los flags activos; sin ellos vuelve a `4`, salvo localidades de retiro corto. La ubicación puede decidir si la modalidad está disponible, pero no define la excepción comercial. El acoplamiento geográfico de `getOrderCloseMinimumUnits` está registrado en `11_PROBLEMAS_Y_FIXES.md`.
 
-**EN EVALUACIÓN / temporal (2026-11-03):** promo Cyber Monday en NJ baja el mínimo web a 1 producto vía flags en `nj/lib/config/temp-order-min.ts`. La regla CANÓNICA sigue siendo 4. Detalle y rollback: `docs/FYL-Obsidian/64-TEMP-MINIMO-1-CYBER-MONDAY-2026-11-03.md`.
+**HISTÓRICO:** el mínimo 1 empezó como promo de Cyber Monday (2026-11-03) y quedó fijo el 2026-12-30. Se controla con los flags de `nj/lib/config/temp-order-min.ts`, que quedan en `true`. Antecedente: `docs/FYL-Obsidian/64-TEMP-MINIMO-1-CYBER-MONDAY-2026-11-03.md`.
 
 ### Envíos y pagos conocidos
 

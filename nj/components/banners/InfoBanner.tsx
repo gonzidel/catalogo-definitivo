@@ -20,7 +20,6 @@ export default function InfoBanner() {
             <div className="info-banner-top__content">
               <h3 className="info-banner-top__title">
                 <span className="info-banner-top__title-main">{c.titleLead}</span>
-                <span className="info-banner-top__promo-pill">{c.label}</span>
                 <strong>{c.titleStrong}</strong>
               </h3>
               <p className={`info-banner-top__line ${EXP_FULL_ONLY}`}>

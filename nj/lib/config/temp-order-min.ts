@@ -1,12 +1,10 @@
 /**
- * TEMPORAL — Cyber Monday / mínimo 1
+ * Mínimo de compra web: 1 producto, de forma PERMANENTE.
+ * Decisión de Gonzalo del 2026-12-30 (docs/02_MODELO_NEGOCIO.md).
  *
- * Poner todos los flags en `false` y redeployar para volver al comportamiento
- * original (mínimo 4, recomendados solo si falta mínimo, textos "4 productos",
- * banner COMPRA MÍNIMA con icono-carrito-x4).
- *
- * La regla CANÓNICA del negocio sigue siendo 4 productos surtidos
- * (docs/02_MODELO_NEGOCIO.md). Esto es EN EVALUACIÓN / temporal.
+ * Nació como promo de Cyber Monday: por eso los nombres TEMP_*. No hay fecha de
+ * fin y no hay que apagarlos. Los flags y los textos con 4 quedan solo como
+ * vuelta atrás si el negocio cambia de decisión.
  */
 
 /** false = vuelve el mínimo 4 (salvo zona retiro local corto, que ya es 1). */
@@ -21,7 +19,7 @@ export const TEMP_PUBLIC_COPY_MIN_ONE = true;
 /** false = banner original "COMPRA MÍNIMA / 4 productos combinables". */
 export const TEMP_CYBER_BANNER = true;
 
-/** Copys públicos temporales (solo se usan si TEMP_PUBLIC_COPY_MIN_ONE). */
+/** Copys públicos vigentes (solo se usan si TEMP_PUBLIC_COPY_MIN_ONE). */
 export const TEMP_PUBLIC_COPY = {
   howtoTitle: "Comprá por mayor desde 1 producto",
   howtoLead:
@@ -56,7 +54,6 @@ export function getPublicMinCopy() {
 }
 
 export const TEMP_CYBER_BANNER_COPY = {
-  label: "PROMO",
   titleLead: "Comprá por mayor",
   titleStrong: "desde 1 producto",
   lineFull: "Combiná modelos, talles y colores. Tenés 7 días para sumar más.",

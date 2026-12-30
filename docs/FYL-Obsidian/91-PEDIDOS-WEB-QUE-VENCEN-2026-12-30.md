@@ -27,7 +27,7 @@ Los textos están en `fn_wa_pedidos_web_texto`. Los de Ani son la versión en us
 
 ## Respuestas fuera de horario
 
-Las contesta el bot, que se prepara aparte (su código no está en este repositorio). Consulta `fn_wa_aviso_pedido_vigente(telefono)`. No encender los avisos antes de publicar ese cambio.
+Las contesta el bot, que se prepara aparte (su código no está en este repositorio). Consulta `fn_wa_aviso_pedido_vigente(telefono)`. Publicado en la versión 46 del bot (30/12). Las decisiones de la clienta quedan solo en el chat: hay que mirarlo antes de desarmar. Empezar en modo prueba y contestar después de las 17 para ver cómo las interpreta.
 
 ## Orden de publicación
 

@@ -7,6 +7,7 @@ import {
 } from "@/lib/orders/classification";
 import {
   describeStockPendingConflict,
+  isCustomerSourcedOrder,
   parseOrderNotesObject,
   isNetworkStockPendingReason,
   parseStockPendingReasonConflict,
@@ -498,6 +499,11 @@ export default function OrderActions({ order, draftMode = false }: OrderActionsP
                   : stockImpactQty > 0
                     ? `Al confirmar vuelve${stockImpactQty === 1 ? "" : "n"} ${stockImpactQty} unidad${stockImpactQty === 1 ? "" : "es"} al depósito.`
                     : "No tiene stock reservado: solo se archiva el pedido."}
+              </p>
+            ) : null}
+            {column === "expired" && isCustomerSourcedOrder(order) ? (
+              <p className="order-modal__text">
+                Antes de desarmar, mirá en WhatsApp si contestó el aviso.
               </p>
             ) : null}
             <label className="order-modal__text" htmlFor={`dismantle-reason-${order.id}`}>

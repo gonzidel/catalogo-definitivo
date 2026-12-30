@@ -1527,7 +1527,7 @@ window.loadSentOrders = async function () {
   }
 };
 
-// QZ Tray: conexión vía qz-printing.js
+// GZ: conexión vía qz-printing.js
 
 async function qzGetPrinterConfigTsc() {
   await qzConnect();
@@ -1547,7 +1547,7 @@ async function qzGetPrinterConfigTsc() {
   );
 
   if (!printerName) {
-    throw new Error("No se encontró la impresora TSC TE210. Verificá que el driver esté instalado y QZ Tray en ejecución.");
+    throw new Error("No se encontró la impresora TSC TE210. Verificá que el driver esté instalado y gz-agent.exe corriendo en esta PC.");
   }
 
   console.log("Impresora TSC seleccionada:", printerName);
@@ -1570,8 +1570,8 @@ async function qzGetPrinterConfigPos80() {
   if (!printerName) {
     console.error("❌ No se encontró la impresora POS-80 en la lista:", printers);
     throw new Error(
-      "No se encontró la impresora POS-80 en la lista de QZ Tray. " +
-      "Verificá que la POS-80 aparezca en el menú Printers de QZ."
+      "No se encontró la impresora POS-80 en la lista del agente de impresión. " +
+      "Verificá que la POS-80 aparezca en Impresoras de Windows."
     );
   }
 
@@ -1811,7 +1811,7 @@ async function printTscShippingLabel(shippingLabel, copies = 1) {
     return true;
   } catch (err) {
     console.error("❌ Error imprimiendo rótulo TSC:", err);
-    alert("No se pudo imprimir el rótulo en la impresora TSC. Verifica que QZ Tray esté instalado y la impresora esté conectada.\n\nError: " + (err.message || 'Error desconocido'));
+    alert("No se pudo imprimir el rótulo en la impresora TSC. Verificá que gz-agent.exe esté corriendo en esta PC y la impresora esté conectada.\n\nError: " + (err.message || 'Error desconocido'));
     return false;
   }
 }
@@ -3299,14 +3299,14 @@ async function buildEscposTicketOrder(order) {
 }
 
 /**
- * Imprime el ticket del pedido usando QZ Tray
+ * Imprime el ticket del pedido usando GZ
  * @param {Object} order - Objeto del pedido completo
  * @returns {Promise<void>}
  */
 async function printOrderTicketWithQZ(order) {
   // Verificar si QZ está disponible antes de intentar
   if (typeof qz === 'undefined' || !qz) {
-    throw new Error("QZ Tray no está disponible");
+    throw new Error("GZ no está disponible");
   }
 
   try {
@@ -3368,20 +3368,20 @@ async function printOrderTicketWithQZ(order) {
     console.log("✅ Ticket del pedido enviado a impresora");
 
   } catch (error) {
-    console.error("❌ Error imprimiendo con QZ Tray:", error);
+    console.error("❌ Error imprimiendo con GZ:", error);
     throw error;
   }
 }
 
 /**
- * Imprime el ticket del pedido directamente usando QZ Tray
+ * Imprime el ticket del pedido directamente usando GZ
  * @param {Object} order - Objeto del pedido completo
  * @returns {Promise<void>}
  */
 async function printOrderTicketDirectly(order) {
-  // Verificar que QZ Tray esté disponible
+  // Verificar que GZ esté disponible
   if (typeof qz === 'undefined' || !qz || !qz.websocket) {
-    alert("⚠️ QZ Tray no está disponible. Por favor, instala QZ Tray para imprimir tickets.");
+    alert("⚠️ GZ no está disponible. Verificá que gz-agent.exe esté corriendo en esta PC para imprimir tickets.");
     return;
   }
 
@@ -3429,21 +3429,8 @@ function setupPrintTicketButtons() {
       } catch (error) {
         console.error("❌ Error al imprimir ticket:", error);
         
-        // Mensaje de error mejorado para "Connection blocked"
-        let errorMessage = "Error al imprimir el ticket: " + (error.message || "Error desconocido");
-        
-        if (error.message && error.message.includes("Connection blocked")) {
-          errorMessage = "No se pudo conectar con QZ Tray.\n\n" +
-            "El sitio web está bloqueado por QZ Tray.\n\n" +
-            "Para solucionarlo:\n" +
-            "1. Abrí QZ Tray (buscalo en la bandeja del sistema)\n" +
-            "2. Click derecho en el ícono de QZ Tray\n" +
-            "3. Seleccioná 'Site Manager' o 'Administrador de Sitios'\n" +
-            "4. Agregá esta URL a la lista de sitios permitidos:\n" +
-            `   ${window.location.origin}\n\n` +
-            "5. Guardá los cambios y volvé a intentar";
-        }
-        
+        const errorMessage = "Error al imprimir el ticket: " + (error.message || "Error desconocido");
+
         alert(errorMessage);
       } finally {
         // Rehabilitar el botón

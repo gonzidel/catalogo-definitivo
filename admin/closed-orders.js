@@ -17,11 +17,13 @@ import {
   normalizeLabelNameCompare,
 } from "../scripts/utils/label-names.js?v=m260607";
 import {
+  computeOrderItemsPromoDiscount,
+  floorOrderTotalAr,
   getActiveOrderItems,
   isRetiroBoardOrderForLegacyPedidos,
   parseClosedOrderPricingExtras,
   sumOrderItemQuantities,
-} from "./orders-domain.js?v=m261212";
+} from "./orders-domain.js?v=m261224";
 
 const TIMEZONE_BUENOS_AIRES = "America/Argentina/Buenos_Aires";
 
@@ -239,7 +241,7 @@ function getClosedOrderUnitPrice(item) {
   return resolveOrderItemUnitPrice(item?.price_snapshot, variantPrice);
 }
 
-// QZ Tray: conexión vía qz-printing.js
+// GZ: conexión vía qz-printing.js
 
 // Nombre de impresora ya resuelto (TSC / POS-80). Evita pedirle la lista de impresoras
 // al agente local en cada impresión. Se limpia ante cualquier error de impresión.
@@ -627,19 +629,9 @@ async function printTscShippingLabel(shippingLabel, copies = 1) {
     // Mensaje de error más claro
     let errorMessage = "No se pudo imprimir el rótulo en la impresora TSC.\n\n";
     
-    if (err.message && err.message.includes("QZ Tray no está disponible")) {
-      errorMessage += "❌ QZ Tray no está disponible.\n\n";
-      errorMessage += "Pasos para solucionarlo:\n";
-      errorMessage += "1. Verificá que QZ Tray esté instalado\n";
-      errorMessage += "2. Abrí QZ Tray desde el menú Inicio\n";
-      errorMessage += "3. Verificá que aparezca el ícono de QZ Tray en la bandeja del sistema\n";
-      errorMessage += "4. Recargá esta página y volvé a intentar\n";
-    } else if (err.message && err.message.includes("Unable to establish connection")) {
-      errorMessage += "❌ No se pudo conectar con QZ Tray.\n\n";
-      errorMessage += "Verificá que:\n";
-      errorMessage += "1. QZ Tray esté corriendo (ícono en la bandeja del sistema)\n";
-      errorMessage += "2. No haya firewall o antivirus bloqueando la conexión\n";
-      errorMessage += "3. El certificado esté correctamente configurado\n";
+    if (err.message && err.message.includes("GZ")) {
+      errorMessage += err.message + "\n\n";
+      errorMessage += "Verificá que el ícono de GZ aparezca en la bandeja del sistema, recargá esta página y volvé a intentar.";
     } else {
       errorMessage += "Error: " + (err.message || 'Error desconocido');
     }
@@ -732,13 +724,14 @@ async function prepareShippingLabelFromOrder(order) {
     0
   );
   const extrasPercentAmount = extrasPercentage > 0 ? (productsSubtotal * extrasPercentage / 100) : 0;
-  const total =
+  const total = floorOrderTotalAr(
     productsSubtotal
     + shippingAmount
     - discountAmount
     + extrasAmount
     + extrasPercentAmount
-    - offersData.totalDiscount;
+    - offersData.totalDiscount
+  );
 
   // Formatear monto para rótulo (ej. 210500 → 0210500)
   const amount = formatShippingLabelCodAmount(total);
@@ -1174,7 +1167,9 @@ async function getOffersAndPromotionsForOrder(order, referenceDate) {
     return { offers: [], promotions: [], totalDiscount: 0, itemOffers: new Map(), itemPromos: new Map() };
   }
 
-  const promotions = await getActivePromotionsForVariantsAtDate(variantIds, referenceDate);
+  const promotions = await withPromotionDates(
+    await getActivePromotionsForVariantsAtDate(variantIds, referenceDate)
+  );
   const itemOffersMap = new Map();
   const itemPromosMap = new Map();
 
@@ -1196,55 +1191,42 @@ async function getOffersAndPromotionsForOrder(order, referenceDate) {
     }
   }
 
-  let totalDiscount = 0;
-  const appliedPromotions = new Map();
-
-  for (const promo of promotions) {
-    const variantIdsInPromo = promo.variant_ids || [];
-    const itemsInPromo = [];
-
-    for (const variantId of variantIdsInPromo) {
-      const variantItems = itemVariantMap.get(variantId) || [];
-      itemsInPromo.push(...variantItems);
-    }
-
-    if (itemsInPromo.length === 0) continue;
-
-    let totalQuantity = 0;
-    let totalPrice = 0;
-
-    for (const item of itemsInPromo) {
-      const qty = item.quantity || 0;
-      const price = getClosedOrderUnitPrice(item);
-      totalQuantity += qty;
-      totalPrice += qty * price;
-    }
-
-    if (totalQuantity > 0) {
-      const groups = Math.floor(totalQuantity / 2);
-      const averagePrice = totalPrice / totalQuantity;
-      let discount = 0;
-
-      if (promo.promo_type === '2x1') {
-        discount = groups * averagePrice;
-      } else if (promo.promo_type === '2xMonto' && promo.fixed_amount) {
-        // Items que no completan un par pagan precio normal (no se descuentan).
-        const remainderQty = totalQuantity - groups * 2;
-        const promoPrice = groups * promo.fixed_amount + remainderQty * averagePrice;
-        discount = totalPrice - promoPrice;
-      }
-
-      totalDiscount += discount;
-    }
-  }
+  const totalDiscount = computeOrderItemsPromoDiscount(
+    items,
+    promotions,
+    getClosedOrderUnitPrice
+  );
 
   return {
     offers: [],
-    promotions: Array.from(appliedPromotions.entries()).map(([type, info]) => ({ type, ...info })),
+    promotions: [],
     totalDiscount: totalDiscount,
     itemOffers: itemOffersMap,
     itemPromos: itemPromosMap
   };
+}
+
+async function withPromotionDates(promotions) {
+  if (!supabase || !Array.isArray(promotions) || promotions.length === 0) return promotions || [];
+  const missingDates = promotions.some((promo) => !promo.start_date || !promo.end_date);
+  if (!missingDates) return promotions;
+  const ids = [...new Set(promotions.map((promo) => promo.promotion_id).filter(Boolean))];
+  if (ids.length === 0) return promotions;
+  const { data, error } = await supabase
+    .from("promotions")
+    .select("id, start_date, end_date")
+    .in("id", ids);
+  if (error || !data) return promotions;
+  const byId = new Map(data.map((row) => [String(row.id), row]));
+  return promotions.map((promo) => {
+    const row = byId.get(String(promo.promotion_id));
+    if (!row) return promo;
+    return {
+      ...promo,
+      start_date: promo.start_date || row.start_date,
+      end_date: promo.end_date || row.end_date,
+    };
+  });
 }
 
 // Cache de descuentos de ofertas/promos por pedido. La tarjeta lo calcula al dibujarse;
@@ -1318,7 +1300,8 @@ async function loadClosedOrders() {
         price_snapshot,
         status,
         imagen,
-        variant_id
+        variant_id,
+        created_at
       )
     `;
 
@@ -1350,7 +1333,8 @@ async function loadClosedOrders() {
         price_snapshot,
         status,
         imagen,
-        variant_id
+        variant_id,
+        created_at
       )
     `;
 
@@ -1534,12 +1518,14 @@ async function renderOrderCard(order) {
     (sum, item) => sum + (item.quantity || 0) * getClosedOrderUnitPrice(item),
     0
   );
-  const total = productsSubtotalForTotal
+  const total = floorOrderTotalAr(
+    productsSubtotalForTotal
     + shippingAmount
     - discountAmount
     + extrasAmount
     + (productsSubtotalForTotal * extrasPercentage / 100)
-    - offersData.totalDiscount;
+    - offersData.totalDiscount
+  );
 
   // Obtener transporte asignado (manejar si no existe la columna)
   // Priorizar transport_id del customer sobre el del order
@@ -2576,7 +2562,7 @@ async function showOrderDetail(orderId) {
 
   // Total SIEMPRE recalculado en vivo, no desde order.total_amount (ver nota en renderOrderCard):
   // así el descuento de ofertas/promos que se muestra abajo siempre coincide con el total final.
-  const total = productsSubtotal + shippingAmount - discountAmount + extrasAmount + (productsSubtotal * extrasPercentage / 100) - offersData.totalDiscount;
+  const total = floorOrderTotalAr(productsSubtotal + shippingAmount - discountAmount + extrasAmount + (productsSubtotal * extrasPercentage / 100) - offersData.totalDiscount);
 
   const labelIdentity = getOrderCardDisplayIdentity(order, customer);
 
@@ -2816,13 +2802,14 @@ async function buildEscposTicketOrder(order) {
   // TOTAL alineado a la derecha — recalculado en vivo (no order.total_amount directo) para
   // que siempre coincida con la línea "Descuentos (ofertas)" impresa arriba.
   const extrasPercentAmountForTotal = extrasPercentage > 0 ? (productsSubtotal * extrasPercentage / 100) : 0;
-  const totalAmount =
+  const totalAmount = floorOrderTotalAr(
     productsSubtotal
     + shippingAmount
     - discountAmount
     + extrasAmount
     + extrasPercentAmountForTotal
-    - offersData.totalDiscount;
+    - offersData.totalDiscount
+  );
   const totalStr = `$${totalAmount.toLocaleString('es-AR')}`;
   ticket.push(padLeft(`TOTAL: ${totalStr}`, TICKET_WIDTH));
   ticket.push("");
@@ -2837,14 +2824,14 @@ async function buildEscposTicketOrder(order) {
 }
 
 /**
- * Imprime el ticket del pedido usando QZ Tray
+ * Imprime el ticket del pedido usando GZ
  * @param {Object} order - Objeto del pedido completo
  * @returns {Promise<void>}
  */
 async function printOrderTicketWithQZ(order) {
   // Verificar si QZ está disponible antes de intentar
   if (typeof qz === 'undefined' || !qz) {
-    throw new Error("QZ Tray no está disponible");
+    throw new Error("GZ no está disponible");
   }
 
   try {
@@ -2884,14 +2871,14 @@ async function printOrderTicketWithQZ(order) {
 }
 
 /**
- * Imprime el ticket del pedido directamente usando QZ Tray
+ * Imprime el ticket del pedido directamente usando GZ
  * @param {Object} order - Objeto del pedido completo
  * @returns {Promise<void>}
  */
 async function printOrderTicketDirectly(order) {
-  // Verificar que QZ Tray esté disponible
+  // Verificar que GZ esté disponible
   if (typeof qz === 'undefined' || !qz || !qz.websocket) {
-    alert("⚠️ QZ Tray no está disponible. Por favor, instala QZ Tray para imprimir tickets.");
+    alert("⚠️ GZ no está disponible. Verificá que gz-agent.exe esté corriendo en esta PC para imprimir tickets.");
     return;
   }
 
@@ -3082,9 +3069,9 @@ function attachEventHandlers() {
         return;
       }
 
-      // Verificar que QZ Tray esté disponible
+      // Verificar que GZ esté disponible
       if (typeof qz === 'undefined' || !qz || !qz.websocket) {
-        alert("⚠️ QZ Tray no está disponible. Por favor, instala QZ Tray para imprimir rótulos.");
+        alert("⚠️ GZ no está disponible. Verificá que gz-agent.exe esté corriendo en esta PC para imprimir rótulos.");
         return;
       }
 
@@ -3245,7 +3232,7 @@ function attachEventHandlers() {
           }
 
           if (typeof qz === 'undefined' || !qz || !qz.websocket) {
-            throw new Error("QZ Tray no está disponible.");
+            throw new Error("GZ no está disponible.");
           }
 
           // Cantidad = lo que se ve en pantalla, ya guardada (espera guardados en curso)
@@ -3287,7 +3274,7 @@ function attachEventHandlers() {
         } else if (labelsSuccess || ticketSuccess) {
           alert(`Se imprimió ${labelsSuccess ? 'rótulos' : ''}${labelsSuccess && ticketSuccess ? ' y ' : ''}${ticketSuccess ? 'ticket' : ''}, pero hubo un error con ${!labelsSuccess ? 'rótulos' : 'ticket'}.`);
         } else {
-          alert("Error al imprimir. Verifica que QZ Tray esté disponible y que el pedido tenga transporte asignado.");
+          alert("Error al imprimir. Verificá que gz-agent.exe esté corriendo en esta PC y que el pedido tenga transporte asignado.");
         }
 
       } catch (error) {
@@ -4037,7 +4024,7 @@ async function enrichShippingListOrdersWithCorrectedTotal(list, referenceDate) {
   if (orderIds.length === 0) return list;
 
   const [{ data: itemsData, error: itemsError }, { data: notesData, error: notesError }] = await Promise.all([
-    supabase.from("order_items").select("order_id, variant_id, quantity, price_snapshot, status").in("order_id", orderIds),
+    supabase.from("order_items").select("id, order_id, variant_id, quantity, price_snapshot, status, created_at").in("order_id", orderIds),
     supabase.from("orders").select("id, notes, correo_shipping_cost, shipping_amount").in("id", orderIds),
   ]);
 
@@ -4075,8 +4062,9 @@ async function enrichShippingListOrdersWithCorrectedTotal(list, referenceDate) {
       });
 
       const extrasPercentAmount = extrasPercentage > 0 ? (productsSubtotal * extrasPercentage / 100) : 0;
-      const correctedTotal =
-        productsSubtotal + shippingAmount - discountAmount + extrasAmount + extrasPercentAmount - offersData.totalDiscount;
+      const correctedTotal = floorOrderTotalAr(
+        productsSubtotal + shippingAmount - discountAmount + extrasAmount + extrasPercentAmount - offersData.totalDiscount
+      );
 
       return { ...order, total_amount: correctedTotal };
     })

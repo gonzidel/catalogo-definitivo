@@ -18,7 +18,7 @@ Fecha: Marzo 2026
 - Permitir a clientes **registrados** ver precios, agregar al carrito y **confirmar pedidos** (checkout con reserva de stock).
 - Dar al equipo interno un **panel administrativo** para productos, stock, pedidos, ventas y reportes.
 - Soportar **venta al público** en punto de venta (múltiples cajas) con clientes y créditos.
-- Integrar **impresión** (etiquetas, tickets) mediante QZ Tray con certificado/firma segura.
+- Integrar **impresión** (etiquetas, tickets) mediante GZ, el agente local propio (`gz-agent/`).
 - Mantener **una sola fuente de verdad** para catálogo y stock (Supabase).
 
 ---
@@ -91,7 +91,7 @@ Fecha: Marzo 2026
 | Mover stock | `move-stock.html` | Movimientos entre almacenes. |
 | OFERTA | `offers.html` | Ofertas por color y promociones (2x1, 2xMonto). |
 | Búsqueda | `search.html` | Búsqueda avanzada de productos y stock. |
-| ETIQUETAS | `labels.html` | Impresión de etiquetas (QZ Tray). |
+| ETIQUETAS | `labels.html` | Impresión de etiquetas (GZ). |
 | Colaboradores | `collaborators.html` | Solo super_admin: gestión de admins y permisos. |
 | Imágenes faltantes | `missing-images.html` | Detección y carga de imágenes para variantes. |
 | Completar tags | `complete-tags.html` | Tags jerárquicos y detalles de productos. |
@@ -121,10 +121,10 @@ Fecha: Marzo 2026
 - **Conceptos**: Clientes de venta al público (customer_number), créditos, ventas con sale_number, ítems por venta. Múltiples “cajas” (p. ej. caja 2, caja 3) con vistas dedicadas.
 - **Funcionalidades**: Alta/consulta de ventas, aplicación de créditos, anulación (`rpc_void_public_sale`), permitir agregar sin stock según política (`public_sale_allow_add_without_stock`).
 
-### 4.6 Impresión (QZ Tray)
+### 4.6 Impresión (GZ)
 
 - **Objetivo**: Imprimir etiquetas y tickets sin popups de seguridad repetidos.
-- **Implementación**: Certificado propio; firma del mensaje en backend (Edge Function `qz-sign`) con llave privada en Supabase Secrets; cliente QZ en el navegador usa certificado público (`qz-site.crt`). “Remember this decision” habilitado.
+- **Implementación**: agente local `gz-agent.exe` en cada PC que imprime; el navegador le habla por `admin/gz-shim.js`. Sin certificados ni firma.
 - **Uso**: Desde admin (p. ej. etiquetas en `labels.html`, tickets en flujos de venta).
 
 ### 4.7 Otros flujos
@@ -183,9 +183,9 @@ La vista pública del catálogo es `catalog_public_view` (productos activos, var
 |------|------------|
 | Frontend | HTML, CSS, JS (ES modules), sin framework; PWA (manifest + Service Worker). |
 | Estilos | `styles.css`, estilos por página; tema #CD844D, Poppins. |
-| Backend / DB | Supabase: PostgreSQL, Auth, RLS, Edge Functions (qz-sign, upload-image, meta-feed, passkeys, auto_tags). |
+| Backend / DB | Supabase: PostgreSQL, Auth, RLS, Edge Functions (upload-image, meta-feed, passkeys, auto_tags). |
 | Hosting | Firebase Hosting (raíz = carpeta del proyecto; rewrites a index.html para SPA). |
-| Impresión | QZ Tray, Edge Function `qz-sign`, certificado y llave privada (PKCS#8 DER, base64 en secrets). |
+| Impresión | GZ (`gz-agent/`), agente local propio. |
 | Imágenes | Cloudinary (upload/optimización vía Edge Function `upload-image`); URLs en `variant_images`. |
 | Config | `scripts/config.js` (Supabase URL/anon key); opcional `config.local.js` (gitignored). |
 | Build / Deploy | `node scripts/generate-config.mjs`; `deploy.js` / `deploy.ps1`; Firebase CLI. |
@@ -196,8 +196,7 @@ La vista pública del catálogo es `catalog_public_view` (productos activos, var
 
 - **RLS**: Políticas en tablas para que clientes solo accedan a sus datos (carrito, pedidos, perfil) y admins según permisos.
 - **Auth**: Rutas admin protegidas por sesión y pertenencia a `admins`; módulos filtrados por `admin_permissions`.
-- **Secrets**: Claves sensibles en Supabase Secrets (p. ej. `QZ_PRIVATE_KEY_B64`); no en frontend. Husky + escaneo de secretos en pre-commit.
-- **Certificado QZ**: CN acorde al dominio en producción; uso interno con certificado autofirmado aceptable.
+- **Secrets**: Claves sensibles en Supabase Secrets ; no en frontend. Husky + escaneo de secretos en pre-commit.
 
 ---
 
@@ -205,7 +204,7 @@ La vista pública del catálogo es `catalog_public_view` (productos activos, var
 
 - Clientes pueden ver catálogo, agregar al carrito y completar checkout con reserva de stock correcta.
 - Admins pueden gestionar productos, stock, pedidos, ventas diarias y venta al público sin bloqueos.
-- Impresión con QZ Tray funciona con “Remember this decision” y sin exponer la llave privada.
+- Impresión con GZ funciona sin popups.
 - PWA instalable y uso offline básico; rendimiento aceptable en móvil.
 - Una sola fuente de verdad (Supabase) para catálogo, stock y pedidos.
 
@@ -213,9 +212,9 @@ La vista pública del catálogo es `catalog_public_view` (productos activos, var
 
 ## 9. Documentos de referencia
 
-- `README.md`: puesta en marcha local, QZ Tray, configuración Supabase/Firebase.
+- `README.md`: puesta en marcha local, impresión con GZ, configuración Supabase/Firebase.
 - Migraciones en `supabase/canonical/`: esquema completo y evolución (checkout, RLS, daily_sales, public_sales, quick_actions, meta_feed, etc.).
-- Archivos de troubleshooting y configuración en la raíz (QZ, upload, deploy, etc.) para detalles de operación.
+- Archivos de troubleshooting y configuración en la raíz (upload, deploy, etc.) para detalles de operación.
 - Páginas de diagnóstico (`admin/debug-auth.html`, `debug-*.html`) y tests (`test-*.html`) para desarrollo; no son parte del flujo de usuario final.
 
 ---

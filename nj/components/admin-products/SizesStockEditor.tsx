@@ -11,6 +11,8 @@ interface SizesStockEditorProps {
 export default function SizesStockEditor({ variantId, skuBase }: SizesStockEditorProps) {
   const [sizesText, setSizesText] = useState("");
   const [stock, setStock] = useState<Record<string, number>>({});
+  /** Cantidades que tenía la base al mostrarlas; el servidor las compara para no pisar ventas. */
+  const [loaded, setLoaded] = useState<Record<string, number>>({});
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<{ text: string; error?: boolean } | null>(null);
 
@@ -20,7 +22,8 @@ export default function SizesStockEditor({ variantId, skuBase }: SizesStockEdito
       const map: Record<string, number> = {};
       for (const r of rows) map[r.size] = r.stock_qty;
       setStock(map);
-    });
+      setLoaded(map);
+    }).catch(() => setStatus({ text: "No se pudo cargar el stock. Recargá la página.", error: true }));
   }, [variantId]);
 
   function handleGenerate() {
@@ -36,7 +39,11 @@ export default function SizesStockEditor({ variantId, skuBase }: SizesStockEdito
   }
 
   async function handleSave() {
-    const items = Object.entries(stock).map(([size, stock_qty]) => ({ size, stock_qty }));
+    const items = Object.entries(stock).map(([size, stock_qty]) => ({
+      size,
+      stock_qty,
+      ...(loaded[size] === undefined ? {} : { expected_qty: loaded[size] }),
+    }));
     if (items.length === 0) {
       setStatus({ text: "Generá los talles primero.", error: true });
       return;
@@ -44,7 +51,22 @@ export default function SizesStockEditor({ variantId, skuBase }: SizesStockEdito
     setSaving(true);
     setStatus(null);
     try {
-      await saveVariantSizes(variantId, skuBase, items);
+      const { generalStock, conflicts } = await saveVariantSizes(variantId, skuBase, items);
+      if (conflicts.length > 0) {
+        setLoaded((prev) => ({ ...prev, ...Object.fromEntries(conflicts.map((c) => [c.size, c.current])) }));
+        const detail = conflicts
+          .map((c) => `talle ${c.size}: había ${c.expected}, ahora hay ${c.current} y vos pusiste ${c.wanted}`)
+          .join("; ");
+        setStatus({
+          text: `El stock cambió mientras editabas (${detail}). No se guardó nada. Revisá el número y volvé a guardar.`,
+          error: true,
+        });
+        return;
+      }
+      if (generalStock) {
+        setStock((prev) => Object.fromEntries(Object.keys(prev).map((s) => [s, generalStock[s] ?? prev[s]])));
+        setLoaded(generalStock);
+      }
       setStatus({ text: "Stock guardado." });
     } catch (e) {
       setStatus({ text: e instanceof Error ? e.message : "Error guardando stock", error: true });

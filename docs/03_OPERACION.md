@@ -42,7 +42,7 @@ La aplicación Next.js `nj/` agrega o reemplaza parcialmente:
 - El checkout crea o amplía un pedido operativo y descuenta stock.
 - Administración aparta, divide, marca espera/falta, devuelve, cierra, envía o desarma.
 - El tablero Next.js separa Activos, Apartados, Espera, Cerrados, Stock Pendiente, Cancelados y Vencido.
-- GZ Agent (`gz-agent/`) reemplaza a QZ Tray para impresión local; archivos QZ permanecen como historia.
+- GZ Agent (`gz-agent/`) es la impresión local. QZ Tray se retiró del repo el 2026-12-29.
 
 ### Facturación y cobranza
 

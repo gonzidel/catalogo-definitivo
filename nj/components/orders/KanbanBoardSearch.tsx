@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { filterOrdersForColumn, getOrderKanbanColumn } from "@/lib/orders/classification";
 import { orderMatchesCustomerSearch } from "@/lib/orders/customer-search";
 import {
-  formatPriceAr,
+  formatOrderTotalAr,
   getCustomerFromOrder,
   getOrderDisplayNumber,
 } from "@/lib/orders/domain";
@@ -217,7 +217,7 @@ export default function KanbanBoardSearch({
                           {hit.columnLabel}
                         </span>
                         <span className="kanban-board-search__hit-amount">
-                          {formatPriceAr(hit.order.total_amount)}
+                          {formatOrderTotalAr(hit.order.total_amount)}
                         </span>
                       </span>
                     </button>

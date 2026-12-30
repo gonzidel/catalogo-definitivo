@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex" />
+  <title>Falso stock | Admin</title>
+  <link rel="stylesheet" href="../styles.css" />
+  <style>
+    .fs-wrap { max-width: 720px; margin: 12px auto 32px; padding: 0 12px; }
+    .fs-top { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+    .fs-top a { padding: 6px 10px; border: 1px solid #ddd; border-radius: 6px; text-decoration: none; color: inherit; font-size: 13px; }
+    .fs-top h1 { font-size: 18px; margin: 0; }
+    .fs-note { font-size: 14px; color: #374151; margin: 0 0 12px; }
+    #fs-tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+    #fs-tabs button { min-height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #d1d5db; background: #fff; }
+    #fs-tabs button.active { background: #111827; color: #fff; border-color: #111827; }
+    .fs-row { border: 1px solid #e5e7eb; border-radius: 10px; padding: 12px; margin-bottom: 10px; }
+    .fs-row p { margin: 0 0 8px; font-size: 15px; line-height: 1.35; }
+    .fs-meta, .fs-fix { font-size: 13px; color: #4b5563; }
+    .fs-row button { min-height: 44px; padding: 0 16px; border-radius: 8px; border: 0; background: #111827; color: #fff; }
+    #fs-error { color: #b91c1c; }
+  </style>
+</head>
+<body>
+  <main class="fs-wrap">
+    <div class="fs-top">
+      <a href="./index.html">← Admin</a>
+      <h1>Falso stock</h1>
+    </div>
+    <p class="fs-note">Avisos para corregir a mano. El stock se cambia desde Stock. Listo solo cierra el aviso.</p>
+    <div id="fs-tabs">
+      <button type="button" class="active" data-status="open">Abiertos</button>
+      <button type="button" data-status="done">Resueltos</button>
+    </div>
+    <p id="fs-error" hidden></p>
+    <p id="fs-empty" hidden>No hay avisos abiertos.</p>
+    <div id="fs-list"></div>
+  </main>
+  <script src="gz-shim.js"></script>
+  <script src="/config.prod.js"></script>
+  <script type="module" src="../scripts/config.js"></script>
+  <script defer src="../scripts/vendor/supabase-js.bundle.min.js?v=m260607"></script>
+  <script type="module" src="../scripts/supabase-client.js?v=m260607"></script>
+  <script type="module" src="./falso-stock.js?v=m261229"></script>
+</body>
+</html>

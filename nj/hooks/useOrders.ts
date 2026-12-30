@@ -34,6 +34,7 @@ import {
   fetchOrderById,
   fetchOrdersInitial,
   fetchVariantSizeStockQty,
+  isOwnManufactureVariant,
   fetchFirstOrderCustomerIds,
   emitCustomerOrderNotification,
   loadWarehouses,
@@ -122,6 +123,7 @@ interface OrdersState {
   confirmAllCancelledItems: (orderId: string) => Promise<void>;
   markItemMissing: (orderId: string, itemId: string) => Promise<void>;
   /** Existencias que figuran hoy en la web para variante+talle (para el aviso al presionar ✕). */
+  /** Existencias que se puede ofrecer llevar a 0. En FYL (fabricación propia) siempre 0. */
   getVariantSizeStockQty: (variantId: string, size: string) => Promise<number>;
   /** Lleva a 0 el stock de variante+talle: admin confirmó que no hay existencia real. */
   zeroVariantSizeStock: (
@@ -986,7 +988,9 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
     if (!variantId || !size) return 0;
     try {
       const supabase = getSupabaseBrowserClient();
-      return await fetchVariantSizeStockQty(supabase, variantId, size);
+      const qty = await fetchVariantSizeStockQty(supabase, variantId, size);
+      if (qty > 0 && (await isOwnManufactureVariant(supabase, variantId))) return 0;
+      return qty;
     } catch {
       return 0;
     }
@@ -996,8 +1000,11 @@ export const useOrdersStore = create<OrdersState>((set, get) => ({
     if (!variantId || !size) return;
     try {
       const supabase = getSupabaseBrowserClient();
-      await rpcZeroVariantSizeStock(supabase, variantId, size, itemId ?? null);
-      get().showToast("Existencias llevadas a 0", "success");
+      const result = await rpcZeroVariantSizeStock(supabase, variantId, size, itemId ?? null);
+      get().showToast(
+        result?.skipped ? "FYL se fabrica a pedido: el stock no se tocó" : "Existencias llevadas a 0",
+        "success"
+      );
     } catch (err) {
       get().showToast(getErrorMessage(err), "error");
     }

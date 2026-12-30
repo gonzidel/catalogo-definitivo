@@ -79,7 +79,7 @@ Las rutas de escritura observadas pasan por RPCs como:
 - `rpc_set_variant_warehouse_stock_batch`
 - `rpc_save_product_variant_initial_stock`
 - `rpc_move_size_stock`
-- `rpc_admin_zero_variant_size_stock`
+- `rpc_admin_zero_variant_size_stock` (desde el SQL `435`, 2026-12-29, no toca el stock del proveedor FYL: fabricación propia, stock ficticio a propósito)
 - RPCs de venta pública y anulación con trazabilidad
 
 Hay guardas contra escritura directa en capas derivadas. Antes de sumar otra escritura de stock debe comprobarse que respeta esas guardas, registra movimiento y mantiene sincronizadas las proyecciones.
@@ -153,3 +153,10 @@ En el NJ el aviso aparece al guardar en editar pedido y en crear pedido. El admi
 - **Desconocido:** quién autoriza ajustes manuales, qué diferencias requieren aprobación y cuál es el procedimiento de inventario físico.
 - **Desconocido:** si todos los canales externos descuentan por las RPCs canónicas o existen ventas fuera del sistema.
 - **Desconocido:** definición comercial completa de `reserved_qty`, incluidos aumentos, disminuciones, componentes y tratamiento de vencimiento/cancelación/retiro diferido.
+
+## Guardar no pisa ventas recientes (SQL 437, en producción en el admin desde el 2026-12-30)
+
+- Productos (admin y NJ) y `/admin/stock` mandan `expected_qty`: la cantidad que mostraba la pantalla.
+- Talle sin editar: se conserva el stock actual. Talle editado cuyo stock cambió mientras tanto: no se guarda nada, la función devuelve `code: "stock_changed"` y la pantalla muestra el número actual; el segundo guardado aplica lo decidido.
+- Sin `expected_qty` las funciones se comportan como antes (carga masiva por QR, importación, productos incompletos, `fyl-products`, variantes sin talle).
+- Orden: primero SQL 437, después el admin. Al revés no rompe nada, pero no protege.

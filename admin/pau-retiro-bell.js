@@ -3,6 +3,7 @@
 // con ítems waiting de depósito (deferred_stock_pending o fuente local/VP).
 
 import { normalizeSize } from "../scripts/utils/size-normalizer.js?v=m260607";
+import { isOwnManufactureVariant } from "./own-manufacture.js?v=m261229b";
 
 const RETIRO_EXPLICIT_ORIGINS = new Set(["public_sales", "retiro", "admin_local"]);
 const FINAL_ORDER_STATUSES = new Set([
@@ -406,6 +407,7 @@ export function initPauRetiroBell(supabase, options = {}) {
       if (error || !sizeRow) return;
       const stockQty = Number(sizeRow.stock_qty) || 0;
       if (stockQty <= 0) return;
+      if (await isOwnManufactureVariant(supabase, variantId)) return;
       const ok = confirm(
         `En la web todavía figuran ${stockQty} en existencia de este producto (talle ${normalized}).\n` +
           "Como ya confirmaste que no hay stock real, ¿querés llevarlas a 0?"

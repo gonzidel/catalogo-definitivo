@@ -2223,6 +2223,51 @@ async function checkProductHasImages(rows) {
  * @param {HTMLTableRowElement} row - Fila de la tabla
  * @returns {Promise<boolean>} - true si se guardó correctamente
  */
+/** Cantidad que tenía la base cuando se mostró el talle; sin dato, el guardado es absoluto como antes. */
+function loadedQtyOf(input) {
+  const n = Number.parseInt(input?.dataset?.loadedQty ?? "", 10);
+  return Number.isInteger(n) && n >= 0 ? n : null;
+}
+
+/** El stock cambió con la pantalla abierta: mostrarlo y dejar que la persona decida. No se guardó nada. */
+function showStockConflict(row, conflicts) {
+  const parts = [];
+  for (const c of conflicts) {
+    const input = Array.from(row.querySelectorAll(".sizes-list .size-stock")).find(
+      (inp) => inp.dataset.size?.trim() === String(c.size)
+    );
+    if (input) {
+      input.dataset.loadedQty = String(c.current);
+      input.style.outline = "2px solid #c2410c";
+      input.title = `Ahora hay ${c.current}`;
+    }
+    parts.push(`talle ${c.size}: había ${c.expected}, ahora hay ${c.current} y vos pusiste ${c.wanted}`);
+  }
+  const color = row.querySelector(".v-color")?.value?.trim() || "este color";
+  const message = `El stock de ${color} cambió mientras editabas (${parts.join("; ")}). No se guardó el stock de este color. Revisá el número y volvé a guardar.`;
+  row.dataset.stockConflict = message;
+  for (const el of [row.querySelector(".row-status-message"), statusEl]) {
+    if (!el) continue;
+    el.textContent = message;
+    el.style.color = "#c00";
+  }
+}
+
+/** Después de guardar, la base manda: actualizar lo que la persona no haya vuelto a tocar. */
+function syncSavedStock(row, sentItems, generalStock) {
+  if (!generalStock) return;
+  const sent = new Map(sentItems.map((it) => [it.size, it.stock_qty]));
+  row.querySelectorAll(".sizes-list .size-stock").forEach((input) => {
+    const size = input.dataset.size?.trim();
+    if (!sent.has(size) || generalStock[size] === undefined) return;
+    const current = Number(generalStock[size]) || 0;
+    if ((Number.parseInt(input.value || "0", 10) || 0) === sent.get(size)) input.value = String(current);
+    input.dataset.loadedQty = String(current);
+    input.style.outline = "";
+    input.title = "";
+  });
+}
+
 async function saveVariantSizes(variantId, row) {
   // Validar que row sea el elemento correcto
   if (!row || !row.dataset) {
@@ -2293,6 +2338,7 @@ async function saveVariantSizes(variantId, row) {
       const sizeObj = {
         size: String(size).trim(),
         stock_qty: Number(stock_qty),
+        expected_qty: loadedQtyOf(inp),
         sku: skuBase ? `${skuBase}-${size}` : null,
       };
       sizes.push(sizeObj);
@@ -2327,6 +2373,7 @@ async function saveVariantSizes(variantId, row) {
       variant_id: variantId,
       size: String(s.size || "").trim(),
       stock_qty: s.stock_qty || 0,
+      expected_qty: s.expected_qty,
       sku: s.sku || null,
     };
     
@@ -2368,8 +2415,10 @@ async function saveVariantSizes(variantId, row) {
   const pItems = payload.map((p) => ({
     size: p.size,
     stock_qty: p.stock_qty,
+    ...(p.expected_qty === null ? {} : { expected_qty: p.expected_qty }),
     sku: p.sku,
   }));
+  delete row.dataset.stockConflict;
 
   const errMsgTransactional =
     "No se pudo guardar el stock de los talles. No se aplicaron cambios completos. Reintentá o revisá en Stock.";
@@ -2388,6 +2437,11 @@ async function saveVariantSizes(variantId, row) {
     return false;
   }
 
+  if (rpcData?.code === "stock_changed") {
+    showStockConflict(row, rpcData.conflicts || []);
+    return false;
+  }
+
   if (!rpcData || rpcData.ok !== true) {
     console.error(`❌ [VARIANTE ${variantId}] RPC stock inicial respuesta inválida:`, rpcData);
     if (statusEl) {
@@ -2400,6 +2454,8 @@ async function saveVariantSizes(variantId, row) {
   console.log(
     `✅ [VARIANTE ${variantId}] Stock general guardado (RPC): warehouse_id=${rpcData.warehouse_id}, total_qty=${rpcData.total_qty}`
   );
+
+  syncSavedStock(row, pItems, rpcData.general_stock);
 
   const upsertedData = Array.isArray(rpcData.variant_sizes)
     ? rpcData.variant_sizes
@@ -3752,11 +3808,14 @@ function addVariantRow(prefill = {}) {
     
     // Preservar valores de stock existentes antes de regenerar
     const existingStocks = new Map();
+    const loadedStocks = new Map();
     list.querySelectorAll(".size-stock").forEach((inp) => {
       const size = inp.dataset.size?.trim();
       const stock = inp.value || "0";
       if (size) {
         existingStocks.set(size, stock);
+        const loaded = loadedQtyOf(inp);
+        if (loaded !== null) loadedStocks.set(size, loaded);
       }
     });
     
@@ -3788,6 +3847,7 @@ function addVariantRow(prefill = {}) {
       // Agregar handler para guardar automáticamente cuando cambia el stock (si ya existe la variante)
       const stockInput = box.querySelector(".size-stock");
       if (stockInput) {
+        if (loadedStocks.has(s)) stockInput.dataset.loadedQty = String(loadedStocks.get(s));
         let saveTimeout;
         stockInput.addEventListener("input", () => {
           // Debounce: guardar después de 500ms de inactividad
@@ -4341,7 +4401,7 @@ function addVariantRow(prefill = {}) {
         }
       } else {
         if (rowStatusEl) {
-          rowStatusEl.textContent = "⚠️ Error guardando talles";
+          rowStatusEl.textContent = tr.dataset.stockConflict || "⚠️ Error guardando talles";
           rowStatusEl.style.color = "#c00";
         }
       }
@@ -4469,6 +4529,9 @@ function addVariantRow(prefill = {}) {
           <input type="number" class="size-stock" data-size="${size}" min="0" value="${stock_qty || '0'}" style="width:50px;padding:3px;font-size:11px" placeholder="0" autocomplete="off"/>
         `;
         
+        // Solo un producto ya guardado tiene stock en la base para comparar.
+        if (prefill.id) box.querySelector(".size-stock").dataset.loadedQty = String(Number(stock_qty) || 0);
+
         // Agregar handler para eliminar talle
         const removeBtn = box.querySelector(".remove-size-btn");
         if (removeBtn) {
@@ -7231,7 +7294,7 @@ async function saveProduct(shouldReset = true) {
     const sizesSaved = await saveVariantSizes(finalVariantId, row);
     if (!sizesSaved) {
       console.error(`❌ No se pudieron guardar talles para variante ${finalVariantId}`);
-      statusEl.textContent = `Error: No se pudieron guardar los talles para la variante "${color}". Verifica que los talles estén definidos correctamente.`;
+      statusEl.textContent = row.dataset.stockConflict || `Error: No se pudieron guardar los talles para la variante "${color}". Verifica que los talles estén definidos correctamente.`;
       statusEl.style.color = "#c00";
       if (saveBtn) saveBtn.disabled = false;
       if (preSaveBtn) preSaveBtn.disabled = false;

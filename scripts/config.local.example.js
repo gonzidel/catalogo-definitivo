@@ -11,9 +11,6 @@ export const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiO
 export const SUPABASE_SERVICE_ROLE_KEY = ""; // Coloca aquí tu service_role key
 export const USE_SUPABASE = true;
 
-// La firma QZ usa JWT del usuario contra la Edge Function.
-// No coloques QZ_SIGN_SECRET en archivos del navegador.
-export const QZ_SIGN_SECRET = "";
 // PostgREST — prueba Fase A (scripts/phase-a-verify-postgrest.mjs): variables en el shell, por ejemplo:
 //   $env:SUPABASE_ANON_KEY="..."
 //   $env:FYL_POSTGREST_ADMIN_ACCESS_TOKEN="eyJ..."    # access_token sesión admin

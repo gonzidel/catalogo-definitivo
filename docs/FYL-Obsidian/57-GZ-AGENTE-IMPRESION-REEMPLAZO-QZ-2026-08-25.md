@@ -2,7 +2,7 @@
 
 ## Problema
 
-El admin usaba **QZ Tray** para imprimir tickets ESC/POS y rótulos ZPL/TSPL desde el navegador (WebSocket local `qz-tray.js` + firma digital con certificado propio + Edge Function `qz-sign`). Nunca se logró estabilizar del todo: el diálogo de "confiar en este sitio" volvía a aparecer, la firma con certificado era frágil (SHA-1 vs SHA-512, certificado servido mal, `QZ_PRIVATE_KEY_B64` desalineado), y cada instalación en una PC de venta/depósito requería instalar QZ Tray + importar certificado + configurar `authcert.override`. Documentado en detalle en `docs/QZ-TRAY-LOCAL-TRUST-WINDOWS.md`, `ANALISIS_DOCUMENTO_QZ_TRAY.md`, `IMPORTACION_CERTIFICADO_QZ_PASO_A_PASO.md` (quedan como referencia histórica, ya no aplican).
+El admin usaba **QZ Tray** para imprimir tickets ESC/POS y rótulos ZPL/TSPL desde el navegador (WebSocket local `qz-tray.js` + firma digital con certificado propio + Edge Function `qz-sign`). Nunca se logró estabilizar del todo: el diálogo de "confiar en este sitio" volvía a aparecer, la firma con certificado era frágil (SHA-1 vs SHA-512, certificado servido mal, `QZ_PRIVATE_KEY_B64` desalineado), y cada instalación en una PC de venta/depósito requería instalar QZ Tray + importar certificado + configurar `authcert.override`. Documentado en detalle en `docs/QZ-TRAY-LOCAL-TRUST-WINDOWS.md`, `ANALISIS_DOCUMENTO_QZ_TRAY.md`, `IMPORTACION_CERTIFICADO_QZ_PASO_A_PASO.md` (borrados el 2026-12-29; están en la historia de git).
 
 ## Solución
 
@@ -50,7 +50,11 @@ navegador (admin/*.html)
 - En `admin/qz-printing.js` (módulo compartido): fetch a `/certs/qz-site.crt`, todo el flujo `setCertificatePromise`/`setSignaturePromise`/`setSignatureAlgorithm("SHA512")` contra la Edge Function `qz-sign`, y el manejo especial de "Connection blocked / Site Manager".
 - Mensajes de error que mencionaban "QZ Tray no está disponible" / certificado → ahora dicen "verificá que `gz-agent.exe` esté corriendo".
 
-**Quedan como referencia histórica, sin uso activo:** `certs/` (certificado autofirmado), `docs/QZ-*`, `*QZ_TRAY*.md` en la raíz, la Edge Function `supabase/functions/qz-sign`, el secret `QZ_PRIVATE_KEY_B64` en Supabase. No hace falta borrarlos ni desplegarlos para que la impresión funcione, pero se pueden dar de baja cuando se audite deuda técnica.
+**Retiro completo (2026-12-29, pedido por el dueño: "ya no se usa, ahora usamos solo GZ"):** se quitaron del repo `certs/`, los documentos y scripts de QZ, `supabase/functions/qz-sign`, el flujo de firma de `qz-printing.js`/`gz-shim.js` y `QZ_SIGN_SECRET` de `scripts/generate-config.mjs`.
+
+- `config.prod.js` y `scripts/config.local.js` publicaban `QZ_SIGN_SECRET`. No es la clave privada: es la contraseña compartida vieja, que `qz-sign` dejó de aceptar el 2026-05-13 (exige sesión de admin). La clave privada no está publicada ni en la historia de git (TÉCNICA VERIFICADA el 2026-12-29).
+- Los nombres internos `window.qz`, `qzConnect` y `qz-printing.js` se conservan: son la capa que usa GZ para imprimir. No borrarlos.
+- Publicado el 2026-12-30 10:30. En Supabase se borraron la función `qz-sign` y los secretos `QZ_PRIVATE_KEY_B64` y `QZ_SIGN_SECRET`. Falta desinstalar QZ Tray y su certificado de confianza de las PC.
 
 ## Qué se agregó
 
@@ -90,7 +94,6 @@ Rollback: revertir el commit de la rama `fix/closed-orders-print-rapido` y volve
 
 - **Drift de calibración física en la Zebra**: el usuario detectó que la impresión se va corriendo levemente etiqueta a etiqueta hasta que la impresora salta una para recalibrarse contra el sensor de gap. Es un tema de calibración física de la impresora (o del valor `^LL` en el ZPL vs el largo real de la etiqueta), no de software — pendiente decidir si se ataca con `~JC` (auto-calibración ZPL) o calibración manual en la impresora. El usuario decidió no tocarlo por ahora.
 - **QR del ticket sigue tardando ~1-2s**: se descarga desde `api.qrserver.com` (servicio externo), igual que hacía QZ Tray — no es una regresión de GZ. Si se quiere bajar ese tiempo, habría que generar el QR localmente en `gz-agent` (librería `qrcode` de Node) en vez de pedirlo a internet.
-- Certificados/Edge Function QZ sin dar de baja formalmente (ver arriba).
 
 ## Instalación en una PC de venta/depósito
 

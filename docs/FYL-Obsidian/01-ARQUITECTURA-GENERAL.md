@@ -9,7 +9,7 @@
 - Backend: Supabase (PostgreSQL, Auth, RLS, RPCs `rpc_*`).
 - Hosting: Firebase Hosting.
 - Imagenes: Cloudinary.
-- Impresion/etiquetas: QZ Tray.
+- Impresion/etiquetas: GZ (`gz-agent/`).
 
 ## Carpetas
 

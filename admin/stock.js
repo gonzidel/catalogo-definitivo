@@ -4,6 +4,7 @@ import { supabase } from "../scripts/supabase-client.js?v=m260607";
 import { can, preloadAuthState } from "./auth-state.js?v=m260607";
 import { normalizeSize, compareCatalogSizes } from "../scripts/utils/size-normalizer.js?v=m260607";
 import { printProductLabelsZebra } from "./qz-printing.js?v=m260607";
+import { isClothing, printClothingLabels } from "./clothing-label.js?v=m261231";
 import { wrapSupabase, createAbortScope, FYL_ERROR_KIND, classifyError } from "../scripts/net/fyl-fetch.js";
 import { getSizeEquivalences } from "./fit-module-api.js?v=m260607";
 import { buildFactoryLookup, formatSizeWithFactory } from "./fit-size-labels-display.js?v=m260607";
@@ -1542,6 +1543,8 @@ function renderVariants(productData) {
                               data-size="${size.size || ''}"
                               data-sku="${size.sku || ''}"
                               data-qr-code="${size.qr_code || ''}"
+                              data-category="${productData.product.category || ''}"
+                              data-price="${variant.price ?? ''}"
                               ${!canEditStock ? 'disabled' : ''}>
                         Imprimir
                       </button>
@@ -2864,7 +2867,18 @@ document.addEventListener("click", async (e) => {
     
     // Imprimir usando la cantidad de carga
     try {
-      await printProductLabelsZebra(sku, productName, color, size, qty, qrCode);
+      if (isClothing(printBtn.getAttribute("data-category"))) {
+        const price = printBtn.getAttribute("data-price");
+        const printed = await printClothingLabels(
+          Array.from({ length: qty }, () => ({ productName, color, size, qrData: qrCode, price }))
+        );
+        if (!printed) {
+          msg.textContent = "Impresión cancelada.";
+          return;
+        }
+      } else {
+        await printProductLabelsZebra(sku, productName, color, size, qty, qrCode);
+      }
       msg.textContent = `✅ ${qty} etiqueta(s) enviada(s) a imprimir`;
     } catch (error) {
       console.error("Error imprimiendo etiquetas:", error);

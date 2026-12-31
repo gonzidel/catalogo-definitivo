@@ -3,6 +3,7 @@ import { requireAuth } from "./admin-auth.js?v=m260607";
 import { supabase } from "../scripts/supabase-client.js?v=m260607";
 import { compareCatalogSizes } from "../scripts/utils/size-normalizer.js?v=m260607";
 import { loadQZ, qzConnect, qzGetPrinterConfig } from "./qz-printing.js?v=m260607";
+import { isClothing, printClothingLabels } from "./clothing-label.js?v=m261231";
 
 await requireAuth();
 
@@ -454,7 +455,7 @@ async function showLabelProductDetail(product) {
   try {
     const { data: variants, error } = await supabase
       .from("product_variants")
-      .select("id, sku, color, active")
+      .select("id, sku, color, price, active")
       .eq("product_id", product.id);
 
     if (error) throw error;
@@ -597,6 +598,7 @@ async function showLabelProductDetail(product) {
                  data-name="${escapeHtml(product.name)}"
                  data-color="${escapeHtml(color)}"
                  data-size="${escapeHtml(sizeData.size)}"
+                 data-price="${variant.price ?? ""}"
                  data-stock="${stockTotal}"
                  data-stock-deposito="${stockDeposito}"
                  data-stock-local="${stockLocal}">
@@ -688,7 +690,14 @@ function setupDetailEventListeners() {
 
       // Usar qr_code si está disponible, sino usar sku como fallback
       const qrData = qrCode || sku;
-      printProductLabelsZebra(sku, name, color, size, qty, qrData);
+      if (isClothing(currentProduct?.category)) {
+        const price = row.dataset.price;
+        printClothingBatch(
+          Array.from({ length: qty }, () => ({ productName: name, color, size, qrData, price }))
+        );
+      } else {
+        printProductLabelsZebra(sku, name, color, size, qty, qrData);
+      }
     });
   });
 
@@ -736,7 +745,7 @@ function setupDetailEventListeners() {
       const size = row.dataset.size;
       const qrData = qrCode || sku;
       for (let i = 0; i < qty; i++) {
-        flatItems.push({ sku, productName: name, color, size, qrData });
+        flatItems.push({ sku, productName: name, color, size, qrData, price: row.dataset.price });
       }
     });
 
@@ -745,7 +754,8 @@ function setupDetailEventListeners() {
     btn.disabled = true;
     btn.textContent = "Imprimiendo...";
     try {
-      await printLabelBatchZebra(flatItems);
+      if (isClothing(currentProduct?.category)) await printClothingBatch(flatItems);
+      else await printLabelBatchZebra(flatItems);
     } finally {
       btn.disabled = false;
       btn.textContent = originalText;
@@ -1021,6 +1031,19 @@ async function printProductLabelsZebra(sku, productName, color, size, copies, qr
     }
 
     alert(errorMessage);
+  }
+}
+
+/** Ropa: etiqueta vertical con precio (clothing-label.js), para cantidad suelta o "Imprimir Todo". */
+async function printClothingBatch(items) {
+  try {
+    await printClothingLabels(items);
+  } catch (err) {
+    console.error("❌ Error imprimiendo etiquetas de ropa:", err);
+    updateQZStatus(false);
+    alert(
+      "No se pudo imprimir las etiquetas.\n\nVerifica que:\n- gz-agent.exe esté corriendo en esta PC\n- La impresora esté conectada\n- Tengas sesión activa"
+    );
   }
 }
 

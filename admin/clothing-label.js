@@ -56,13 +56,24 @@ ${right ? labelFragment(right, RIGHT_X) : ""}
 ^XZ`;
 }
 
+/** Precio de lista actual por variante. Se lee al imprimir: el de la pantalla puede haber quedado viejo. */
+async function fetchPrices(supabase, items) {
+  const ids = [...new Set(items.map((i) => i.variantId))];
+  const { data, error } = await supabase.from("product_variants").select("id, price").in("id", ids);
+  if (error) throw error;
+  return new Map((data || []).map((v) => [String(v.id), v.price]));
+}
+
 /**
  * Imprime etiquetas de ropa: una entrada por etiqueta física, de a dos por fila.
  * Devuelve false si se canceló porque falta el precio. Los errores los maneja quien llama.
- * @param {{productName:string,color:string,size:string,qrData:string,price:number|string}[]} items
+ * @param {object} supabase cliente ya autenticado
+ * @param {{variantId:string,productName:string,color:string,size:string,qrData:string}[]} labels
  */
-export async function printClothingLabels(items) {
-  if (!items || items.length === 0) return false;
+export async function printClothingLabels(supabase, labels) {
+  if (!labels || labels.length === 0) return false;
+  const prices = await fetchPrices(supabase, labels);
+  const items = labels.map((l) => ({ ...l, price: prices.get(String(l.variantId)) }));
   const missing = [...new Set(
     items.filter((i) => !formatLabelPrice(i.price)).map((i) => `${i.productName} ${i.color}`.trim())
   )];

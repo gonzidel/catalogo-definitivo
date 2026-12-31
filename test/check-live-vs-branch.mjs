@@ -116,9 +116,13 @@ async function fetchLive(file) {
   return normalize(body);
 }
 
-/** Primer commit de `range` cuya versión de `file` es igual a la publicada. */
+/**
+ * Primer commit de `range` cuya versión de `file` es igual a la publicada.
+ * `--full-history`: sin eso git omite versiones que sí están en la rama cuando dos PR
+ * tocaron el mismo archivo y el merge se quedó con una (PR 65 y 66, publications.js).
+ */
 function findCommit(file, live, range) {
-  const commits = git("log", ...range, "--format=%H", "--max-count=300", "--", file)
+  const commits = git("log", ...range, "--full-history", "--format=%H", "--max-count=300", "--", file)
     .split("\n")
     .filter(Boolean);
   for (const commit of commits) {

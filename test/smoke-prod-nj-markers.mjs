@@ -388,6 +388,20 @@ const MARKERS = [
     admin: true,
   },
   {
+    name: "Admin: etiqueta de ropa vertical con precio",
+    path: "/admin/clothing-label.js",
+    kind: "html",
+    expect: "buildClothingRowZpl",
+    admin: true,
+  },
+  {
+    name: "Admin: Etiquetas usa el diseño de ropa",
+    path: "/admin/labels.js",
+    kind: "html",
+    expect: "printClothingBatch",
+    admin: true,
+  },
+  {
     name: "Admin: pregunta «¿Queda alguno más en el estante?»",
     path: "/admin/false-stock-prompt.js",
     kind: "html",

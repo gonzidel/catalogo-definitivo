@@ -91,6 +91,16 @@ export function resolveImageSrc(img: CatalogImage): string {
   return img.url ?? img.secure_url ?? "";
 }
 
+/**
+ * Miniatura para <img> comunes (fuera de next/image). Solo toca originales de
+ * Cloudinary (/image/upload/v123/…): pesan 1-5 MB y nunca deben ir en una miniatura.
+ * Cualquier otra URL se devuelve igual.
+ */
+export function thumbnailUrl(src: string, width = 200): string {
+  if (!/res\.cloudinary\.com\/[^/]+\/image\/upload\/v\d+\//.test(src)) return src;
+  return cloudinaryUrlFromLegacy(src, width);
+}
+
 /** URL alta resolución para lightbox PDP (~pantalla completa). */
 export function lightboxImageUrl(src: string): string {
   if (!src) return "";

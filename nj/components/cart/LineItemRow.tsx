@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
+import { thumbnailUrl } from "@/lib/cloudinary";
 import { fetchOrderItemImageUrl } from "@/lib/supabase/order-item-image";
 
 export function formatItemARS(n: number) {
@@ -183,7 +184,7 @@ export default function LineItemRow({
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={resolvedImage}
+                src={thumbnailUrl(resolvedImage)}
                 alt={fullTitle}
                 className="line-item-row__img"
               />
@@ -191,7 +192,7 @@ export default function LineItemRow({
           ) : (
             // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={resolvedImage}
+              src={thumbnailUrl(resolvedImage)}
               alt={fullTitle}
               className="line-item-row__img"
             />

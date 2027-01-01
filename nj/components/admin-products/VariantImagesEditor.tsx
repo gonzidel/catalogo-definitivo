@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { thumbnailUrl } from "@/lib/cloudinary";
 import {
   deleteVariantImage,
   listVariantImages,
@@ -161,7 +162,7 @@ export default function VariantImagesEditor({
           <div key={img.id} style={{ textAlign: "center" }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
-              src={img.secure_url || img.url}
+              src={thumbnailUrl(img.secure_url || img.url)}
               alt=""
               width={70}
               height={70}

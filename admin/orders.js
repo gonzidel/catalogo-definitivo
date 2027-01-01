@@ -193,6 +193,7 @@ async function getSupabase() {
 // Módulo orders.js cargado
 
 // Importar función centralizada de normalización de tamaños
+import { thumbnailUrl } from "../scripts/utils/image-thumb.js?v=m260607";
 import { normalizeSize } from "../scripts/utils/size-normalizer.js?v=m260607";
 
 const STATUS = {
@@ -3985,7 +3986,7 @@ function generateOrderSummary(order) {
     const quantity = item.quantity || 0;
     
     const imageHtml = item.imagen 
-      ? `<img src="${item.imagen}" alt="${productName}" class="order-summary-item-image" onerror="this.style.display='none'">`
+      ? `<img src="${thumbnailUrl(item.imagen)}" alt="${productName}" class="order-summary-item-image" onerror="this.style.display='none'">`
       : '<div class="order-summary-item-image" style="background: #f0f0f0; display: flex; align-items: center; justify-content: center; color: #999; font-size: 10px;">Sin img</div>';
     
     return `
@@ -4180,7 +4181,7 @@ function renderOrderItemGroup(items, customer = {}, offersData = { itemOffers: n
   const displaySize = (base.size || "-").toString().trim() || "-";
   const titleBase = `${base.product_name} - ${displayColor} - ${displaySize}`;
   const imageHtml = base.imagen
-    ? `<img src="${base.imagen}" alt="${base.product_name}" class="item-thumb" onerror="this.remove()" />`
+    ? `<img src="${thumbnailUrl(base.imagen)}" alt="${base.product_name}" class="item-thumb" onerror="this.remove()" />`
     : "";
 
   let offerPromoBadge = "";
@@ -4333,7 +4334,7 @@ function renderOrderItem(item, customer = {}, offersData = { itemOffers: new Map
   const compactLine = `${item.product_name} - ${displayColor} - ${displaySize} - x${displayQty}`;
 
   const imageHtml = item.imagen
-    ? `<img src="${item.imagen}" alt="${item.product_name}" class="item-thumb" onerror="this.remove()" />`
+    ? `<img src="${thumbnailUrl(item.imagen)}" alt="${item.product_name}" class="item-thumb" onerror="this.remove()" />`
     : "";
 
   // Mostrar leyenda de oferta o promoción

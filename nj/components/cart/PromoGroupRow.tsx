@@ -5,6 +5,7 @@ import {
   formatPromoTitle,
   type PromoGroupableItem,
 } from "@/lib/cart/promo-groups";
+import { thumbnailUrl } from "@/lib/cloudinary";
 import { formatItemARS } from "@/components/cart/LineItemRow";
 
 export interface PromoChildControls {
@@ -58,7 +59,7 @@ function StackedThumbs({ items }: { items: PromoGroupableItem[] }) {
         // eslint-disable-next-line @next/next/no-img-element
         <img
           key={thumb.key}
-          src={thumb.src}
+          src={thumbnailUrl(thumb.src)}
           alt=""
           className={`promo-group-thumbs__img promo-group-thumbs__img--${idx}`}
         />
@@ -148,7 +149,7 @@ export default function PromoGroupRow({
                 {item.imagen ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
-                    src={item.imagen}
+                    src={thumbnailUrl(item.imagen)}
                     alt={item.product_name}
                     className="promo-group-child__img"
                   />

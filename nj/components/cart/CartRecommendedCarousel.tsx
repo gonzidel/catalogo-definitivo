@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { thumbnailUrl } from "@/lib/cloudinary";
 import { getColorEffectivePrice } from "@/lib/utils/variant-price";
 
 interface CatalogRow {
@@ -170,7 +171,7 @@ export default function CartRecommendedCarousel({ daysLeft, remaining }: Props) 
                     {img ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        src={img}
+                        src={thumbnailUrl(img, 384)}
                         alt={p.Articulo}
                         loading="lazy"
                         className="cart-reco__img"

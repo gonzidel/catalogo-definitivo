@@ -7,6 +7,7 @@ import {
 } from "../scripts/transport-canonical.js";
 import { isClosedOrderFromLocalZoneWithShipping } from "../scripts/local-zone-helpers.js";
 import { parseARSNumber, resolveOrderItemUnitPrice } from "../scripts/utils/price.js?v=m260607";
+import { thumbnailUrl } from "../scripts/utils/image-thumb.js?v=m260607";
 import { formatDniDisplay } from "../scripts/utils/dni.js?v=m260607";
 import {
   buildCustomerLabelNamePoolDetailed,
@@ -2532,7 +2533,7 @@ async function showOrderDetail(orderId) {
 
     const subtotal = (item.quantity || 0) * displayPrice;
     const imageHtml = item.imagen
-      ? `<img src="${item.imagen}" alt="${item.product_name}" class="item-thumb" onerror="this.remove()" />`
+      ? `<img src="${thumbnailUrl(item.imagen)}" alt="${item.product_name}" class="item-thumb" onerror="this.remove()" />`
       : "";
 
     let offerPromoBadge = '';

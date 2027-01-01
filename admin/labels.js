@@ -1,4 +1,5 @@
 // admin/labels.js
+import { thumbnailUrl } from "../scripts/utils/image-thumb.js?v=m260607";
 import { requireAuth } from "./admin-auth.js?v=m260607";
 import { supabase } from "../scripts/supabase-client.js?v=m260607";
 import { compareCatalogSizes } from "../scripts/utils/size-normalizer.js?v=m260607";
@@ -516,7 +517,7 @@ async function showLabelProductDetail(product) {
     // Renderizar
     let html = `
       <div class="product-detail-header">
-        ${imageUrl ? `<img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(product.name)}" class="product-detail-image" />` : ""}
+        ${imageUrl ? `<img src="${escapeHtml(thumbnailUrl(imageUrl))}" alt="${escapeHtml(product.name)}" class="product-detail-image" />` : ""}
         <div class="product-detail-info">
           <h2 class="product-detail-title">${escapeHtml(product.name)}</h2>
           <div class="product-detail-sku">SKU: ${escapeHtml(displaySku)}</div>

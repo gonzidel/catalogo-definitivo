@@ -1,4 +1,5 @@
 ﻿// admin/search.js
+import { thumbnailUrl } from "../scripts/utils/image-thumb.js?v=m260607";
 import { requireAuth } from "./admin-auth.js?v=m260607";
 import { supabase } from "../scripts/supabase-client.js?v=m260607";
 
@@ -663,7 +664,7 @@ function showImageModal(imageUrl) {
     });
   }
   
-  document.getElementById("modal-image").src = imageUrl;
+  document.getElementById("modal-image").src = thumbnailUrl(imageUrl, 800);
   modal.style.display = "flex";
 }
 

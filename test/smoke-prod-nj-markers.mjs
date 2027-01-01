@@ -465,6 +465,13 @@ const MARKERS = [
     admin: true,
   },
   {
+    name: "Admin: Productos achica las fotos antes de subirlas",
+    path: "/admin/products.js",
+    kind: "html",
+    expect: "compressImage(file)",
+    admin: true,
+  },
+  {
     name: "Talles en las tarjetas del catálogo",
     path: "/Calzado",
     kind: "html",

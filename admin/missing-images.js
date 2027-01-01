@@ -1,4 +1,5 @@
 ﻿// admin/missing-images.js
+import { compressImage } from "../scripts/utils/compress-image.js?v=m260607";
 import { supabase, supabaseReady } from "../scripts/supabase-client.js?v=m260607";
 import { maybeGenerateSearchProfileForVariant } from "./search-profile-auto.js?v=m260607";
 
@@ -481,7 +482,7 @@ async function uploadImagesToCloudinary(variantId, files, category, skuBase, col
 
     try {
       // Convertir archivo a base64
-      const base64 = await fileToBase64(file);
+      const base64 = await fileToBase64(await compressImage(file));
 
       // Llamar Edge Function
       const { data, error } = await supabase.functions.invoke("upload-image", {

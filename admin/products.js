@@ -1,4 +1,5 @@
 ﻿// admin/products.js
+import { compressImage } from "../scripts/utils/compress-image.js?v=m260607";
 import { supabase } from "../scripts/supabase-client.js?v=m260607";
 import { preloadAuthState, can, isAdminUser, isAuthStateReady } from "./auth-state.js?v=m260607";
 import { isSuperAdmin } from "./permissions-helper.js?v=m260607";
@@ -2703,7 +2704,7 @@ async function uploadImagesToCloudinary(row, files) {
       }
 
       // Convertir archivo a base64
-      const base64 = await fileToBase64(file);
+      const base64 = await fileToBase64(await compressImage(file));
 
       // Verificar que tenemos un cliente de Supabase válido
       if (!supabase) {

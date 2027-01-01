@@ -19,6 +19,7 @@ import {
   clearRecentSearches,
   type RecentSearch,
 } from "@/lib/search/recent-searches";
+import { thumbnailUrl } from "@/lib/cloudinary";
 import { formatARS } from "@/lib/utils/catalog";
 
 const SUGGEST_DEBOUNCE_MS = 280;
@@ -423,7 +424,7 @@ export default function SearchBar() {
                     {s.type === "product" && s.thumb ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
-                        src={s.thumb}
+                        src={thumbnailUrl(s.thumb)}
                         alt=""
                         className="search-suggest__thumb"
                         width={40}

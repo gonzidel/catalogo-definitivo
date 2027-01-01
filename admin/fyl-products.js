@@ -1,5 +1,6 @@
 ﻿// admin/fyl-products.js
 import { supabase } from "../scripts/supabase-client.js?v=m260607";
+import { thumbnailUrl } from "../scripts/utils/image-thumb.js?v=m260607";
 import { preloadAuthState, can, isAdminUser } from "./auth-state.js?v=m260607";
 
 // Verificar permisos de stock
@@ -358,7 +359,7 @@ function renderFactoryWaitPanel() {
     `).join("");
 
     const imgHtml = row.imageUrl
-      ? `<img class="factory-wait-row__img" src="${escapeHtml(row.imageUrl)}" alt="" loading="lazy" onerror="this.style.display='none'">`
+      ? `<img class="factory-wait-row__img" src="${escapeHtml(thumbnailUrl(row.imageUrl))}" alt="" loading="lazy" onerror="this.style.display='none'">`
       : `<div class="factory-wait-row__img factory-wait-row__img--placeholder" aria-hidden="true">👟</div>`;
 
     return `
@@ -844,7 +845,7 @@ function renderProducts() {
         <div class="product-card mobile-product-card" data-product-id="${product.id}">
           <div class="product-card-header">
             <div class="product-card-header-top">
-              ${product.image_url ? `<img src="${escapeHtml(product.image_url)}" alt="${escapeHtml(product.name)}" class="product-card-image" onerror="this.style.display='none'">` : ''}
+              ${product.image_url ? `<img src="${escapeHtml(thumbnailUrl(product.image_url))}" alt="${escapeHtml(product.name)}" class="product-card-image" onerror="this.style.display='none'">` : ''}
               <div class="product-card-header-text">
                 <div class="product-card-title">${escapeHtml(product.name)}</div>
                 <div class="product-card-meta">
@@ -941,7 +942,7 @@ function renderProducts() {
         <div class="product-card" data-product-id="${product.id}">
           <div class="product-card-header">
             <div class="product-card-header-top">
-              ${product.image_url ? `<img src="${escapeHtml(product.image_url)}" alt="${escapeHtml(product.name)}" class="product-card-image" onerror="this.style.display='none'">` : ''}
+              ${product.image_url ? `<img src="${escapeHtml(thumbnailUrl(product.image_url))}" alt="${escapeHtml(product.name)}" class="product-card-image" onerror="this.style.display='none'">` : ''}
               <div class="product-card-header-text">
                 <div class="product-card-title">${escapeHtml(product.name)}</div>
                 <div class="product-card-meta">

@@ -451,6 +451,20 @@ const MARKERS = [
     admin: true,
   },
   {
+    name: "Admin: miniaturas livianas (helper, no fotos originales)",
+    path: "/scripts/utils/image-thumb.js",
+    kind: "html",
+    expect: "t_fyl_thumb",
+    admin: true,
+  },
+  {
+    name: "Admin: Pedidos usa miniaturas livianas",
+    path: "/admin/orders.js",
+    kind: "html",
+    expect: "thumbnailUrl(item.imagen)",
+    admin: true,
+  },
+  {
     name: "Talles en las tarjetas del catálogo",
     path: "/Calzado",
     kind: "html",

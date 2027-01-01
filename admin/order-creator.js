@@ -4,6 +4,7 @@
 console.log("📦 order-creator.js: Iniciando carga del módulo...");
 
 import { supabase as supabaseClient } from "../scripts/supabase-client.js?v=m260607";
+import { thumbnailUrl } from "../scripts/utils/image-thumb.js?v=m260607";
 import { normalizeSize } from "../scripts/utils/size-normalizer.js?v=m260607";
 import { PROVINCE_CITIES_DATA } from './argentina-cities-data.js?v=m260607';
 import {
@@ -1877,7 +1878,7 @@ function displayProductResults(products, query = "") {
   const productsHtml = groupedList.map(product => `
     <div class="product-result-item">
       <div style="display: flex; gap: 12px; align-items: start;">
-        ${product.imagen ? `<img src="${product.imagen}" style="width: 60px; height: 60px; object-fit: cover; border-radius: 6px;" onerror="this.style.display='none'">` : '<div style="width: 60px; height: 60px; background: #f0f0f0; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #999; font-size: 12px;">Sin img</div>'}
+        ${product.imagen ? `<img src="${thumbnailUrl(product.imagen)}" style="width: 60px; height: 60px; object-fit: cover; border-radius: 6px;" onerror="this.style.display='none'">` : '<div style="width: 60px; height: 60px; background: #f0f0f0; border-radius: 6px; display: flex; align-items: center; justify-content: center; color: #999; font-size: 12px;">Sin img</div>'}
         <div style="flex: 1;">
           <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
             <div>

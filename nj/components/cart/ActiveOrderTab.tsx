@@ -43,6 +43,7 @@ import {
   TEMP_MIN_ONE_ENABLED,
   TEMP_RECOMMENDED_ALWAYS_ON,
 } from "@/lib/config/temp-order-min";
+import { thumbnailUrl } from "@/lib/cloudinary";
 import { CATALOG_SOURCE } from "@/lib/utils/catalog";
 import { endExclusive, tryBeginExclusive } from "@/lib/cart/intra-tab-lock";
 import { clearCheckoutOperation } from "@/lib/cart/checkout-operation";
@@ -551,7 +552,7 @@ function AlternativesPanel({
                 >
                   {alt["Imagen Principal"] && (
                     <img
-                      src={alt["Imagen Principal"]}
+                      src={thumbnailUrl(alt["Imagen Principal"], 384)}
                       alt={alt.Articulo}
                       className="active-order-alt-card__img"
                     />

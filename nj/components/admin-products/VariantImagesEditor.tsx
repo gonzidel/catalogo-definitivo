@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { thumbnailUrl } from "@/lib/cloudinary";
+import { compressImage } from "@/lib/images/compress-image";
 import {
   deleteVariantImage,
   listVariantImages,
@@ -72,7 +73,7 @@ export default function VariantImagesEditor({
         continue;
       }
       try {
-        const base64 = await fileToBase64(file);
+        const base64 = await fileToBase64(await compressImage(file));
         await uploadVariantImage(variantId, base64, category, skuBase, color, position);
         position++;
         ok++;

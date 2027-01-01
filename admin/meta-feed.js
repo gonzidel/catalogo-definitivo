@@ -2,6 +2,7 @@
 // Módulo admin para gestionar Meta Catalog Feed
 // Usa Edge Function (NO RPC directo) para evitar problemas de RLS/privilegios
 
+import { thumbnailUrl } from "../scripts/utils/image-thumb.js?v=m260607";
 import { supabase, supabaseReady } from "../scripts/supabase-client.js?v=m260607";
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from "../scripts/config.js";
 
@@ -239,7 +240,7 @@ async function loadPreview() {
         <td>${escapeHtml(row.title)}</td>
         <td>${escapeHtml(row.price)}</td>
         <td>${escapeHtml(row.availability)}</td>
-        <td><img src="${escapeHtml(row.image_link)}" style="width: 50px; height: 50px; object-fit: cover;" onerror="this.src='https://via.placeholder.com/50'" /></td>
+        <td><img src="${escapeHtml(thumbnailUrl(row.image_link))}" style="width: 50px; height: 50px; object-fit: cover;" onerror="this.src='https://via.placeholder.com/50'" /></td>
       </tr>
     `
       )

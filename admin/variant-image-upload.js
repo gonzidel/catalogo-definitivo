@@ -1,5 +1,6 @@
 ﻿// admin/variant-image-upload.js — subida de imágenes de variante (misma lógica que products.js)
 import { supabase } from "../scripts/supabase-client.js?v=m260607";
+import { compressImage } from "../scripts/utils/compress-image.js?v=m260607";
 import { preloadAuthState, can, isAdminUser } from "./auth-state.js?v=m260607";
 import { maybeGenerateSearchProfile } from "./search-profile-auto.js?v=m260607";
 
@@ -163,7 +164,7 @@ export async function uploadVariantImages({
         continue;
       }
 
-      const base64 = await fileToBase64(file);
+      const base64 = await fileToBase64(await compressImage(file));
       let data;
       let error;
       const maxRetries = 3;
